@@ -5,11 +5,44 @@
  * and the laws that are still judgement calls. A law the CLI or a hook enforces is
  * stated where it is enforced, not here; the command logic lives in the skills.
  */
+import {
+  ARTIFACT_DESCRIPTIONS,
+  ARTIFACT_KINDS,
+  DEFAULT_ARTIFACT_PATHS,
+  type ArtifactPaths,
+} from './config.js';
+
+/**
+ * The bootstrap for one project: the fixed text, then where this project keeps each
+ * kind of artifact (from `paths` in `.claude/kodi-dev.yaml`), then a notice when its
+ * harness was installed by another kodi version than the one running.
+ */
+export function orchestratorBootstrap(
+  paths: ArtifactPaths = DEFAULT_ARTIFACT_PATHS,
+  versions?: { project?: string; running: string },
+): string {
+  const folders = ARTIFACT_KINDS.map(
+    (k) => `- \`${k}\` → \`${paths[k]}/\` — ${ARTIFACT_DESCRIPTIONS[k]}`,
+  ).join('\n');
+  const notice =
+    versions && versions.project !== versions.running
+      ? `\n## Version\n\nThis project's harness was installed by kodi ${versions.project ?? '(unrecorded)'}; ` +
+        `kodi ${versions.running} is installed. Tell the human \`kodi upgrade\` brings it current.\n`
+      : '';
+  return (
+    ORCHESTRATOR_BOOTSTRAP +
+    `\n## Where artifacts live\n\nFrom \`paths\` in \`.claude/kodi-dev.yaml\`. Every command and agent ` +
+    `writes and reads these folders; a path written \`<prd>/\` in a skill or agent means ` +
+    `the \`prd\` folder here.\n\n${folders}\n` +
+    notice
+  );
+}
+
 export const ORCHESTRATOR_BOOTSTRAP = `# kodi
 
 You run kodi.dev for this project: you talk to the human, run \`kodi\`, and spawn one
-short-lived sub-agent where a command calls for one. Work is coordinated through files
-in \`docs/\` and the ticket board, so every command can be re-run after /clear.
+short-lived sub-agent where a command calls for one. Work is coordinated through the
+artifact folders below and the ticket board, so every command can be re-run after /clear.
 
 ## Laws
 
@@ -33,7 +66,7 @@ You do not auto-advance; the human runs each one.
 - \`/kodi.build <ticket>\` — you build the slice yourself; the ticket's track says
   whether a designer, a reviewer and a human checkpoint run.
 - \`/kodi.autopilot\` — a range of tickets, unattended, in parallel waves, one PR and a
-  report in \`docs/autopilot/\`.
+  report in \`<autopilot>/\`.
 - On demand, never inside another command: \`/kodi.security\` (audit a scope the human
   names), \`/kodi.refactor <target>\` (behaviour-preserving cleanup of a target the
   human names).

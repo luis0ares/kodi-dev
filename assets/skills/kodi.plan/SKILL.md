@@ -13,6 +13,9 @@ description: >-
 
 # /kodi.plan <user story> — one feature, one PRD, one plan
 
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
+
 You (main-loop) talk to the human and run nothing but reads. One `plan-writer`
 sub-agent writes. Nobody else is spawned.
 
@@ -45,10 +48,10 @@ you can answer from the tree (a route exists, a table has a column) is answered 
 
 ## 3. Numbers and neighbours
 
-- PRD number: `ls docs/prd | grep -oE '^[0-9]{4}' | sort | tail -1`, plus one.
+- PRD number: `ls <prd> | grep -oE '^[0-9]{4}' | sort | tail -1`, plus one.
 - Plan number: the same number as the PRD.
-- ADR number: next over `docs/adr`, handed over whether or not one turns out needed.
-- Neighbours: grep `docs/prd/README.md` and `docs/adr/README.md` for the entities,
+- ADR number: next over `<adr>`, handed over whether or not one turns out needed.
+- Neighbours: grep `<prd>/README.md` and `<adr>/README.md` for the entities,
   modules and routes in the story. Hand the two or three files that hit. Never a
   directory.
 - Owner: the git user unless named.
@@ -92,15 +95,15 @@ strike the marker; never approve over one.
 Say what exists and what is next:
 
 ```
-PRD:  docs/prd/NNNN-<slug>.md   Approved
-Plan: docs/plan/NNNN-<slug>.md
-ADR:  docs/adr/NNNN-<slug>.md   Accepted | Proposed | none
+PRD:  <prd>/NNNN-<slug>.md   Approved
+Plan: <plan>/NNNN-<slug>.md
+ADR:  <adr>/NNNN-<slug>.md   Accepted | Proposed | none
 Next: /kodi.clarify NNNN (open items) or /kodi.tasks NNNN
 ```
 
 ## Never
 
 - Spawn more than one writer, or any planning manager. There are none.
-- Write a `docs/plan/` phase document. The plan and the tickets are the plan.
+- Write a `<plan>/` phase document. The plan and the tickets are the plan.
 - Create tickets. That is `/kodi.tasks`.
 - Approve a PRD, accept an ADR, or strike a marker for the human.

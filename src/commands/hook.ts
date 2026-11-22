@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
-import { ORCHESTRATOR_BOOTSTRAP } from '../bootstrap.js';
+import { orchestratorBootstrap } from '../bootstrap.js';
+import { artifactPaths, loadBoardConfig, stateFilePath, findProjectRoot } from '../config.js';
+import { existsSync } from 'node:fs';
+import { version as KODI_VERSION } from '../../package.json';
 import {
   formatFile,
   guardAdr,
@@ -23,10 +26,11 @@ export function registerHookCommand(program: Command) {
     .command('session-start')
     .description('Emit the orchestrator bootstrap as SessionStart additionalContext')
     .action(() => {
+      const input = readInput();
       const payload = {
         hookSpecificOutput: {
           hookEventName: 'SessionStart',
-          additionalContext: ORCHESTRATOR_BOOTSTRAP,
+          additionalContext: sessionContext(input.cwd ?? process.cwd()),
         },
       };
       process.stdout.write(JSON.stringify(payload));
@@ -53,8 +57,22 @@ export function registerHookCommand(program: Command) {
   return hook;
 }
 
+/** The bootstrap for the project at `cwd`; an unreadable config falls back to the defaults. */
+export function sessionContext(cwd: string, running = KODI_VERSION): string {
+  const root = findProjectRoot(cwd);
+  if (!existsSync(stateFilePath(root))) return orchestratorBootstrap();
+  try {
+    const cfg = loadBoardConfig(root);
+    return orchestratorBootstrap(artifactPaths(cfg), { project: cfg.kodiVersion, running });
+  } catch {
+    return orchestratorBootstrap();
+  }
+}
+
 /** The event JSON on stdin; an empty or unreadable payload reads as no input. */
 function readInput(): HookInput {
+  // A hook always gets a pipe; a terminal means a human ran it by hand, with no event.
+  if (process.stdin.isTTY) return {};
   try {
     return JSON.parse(readFileSync(0, 'utf-8') || '{}') as HookInput;
   } catch {

@@ -7,6 +7,7 @@ import { registerPrCommand } from './commands/pr.js';
 import { registerServeCommand } from './commands/serve.js';
 import { registerGuardCommand, registerTicketsCommand } from './commands/tickets.js';
 import { registerUpdateCommand } from './commands/update.js';
+import { registerUpgradeCommand } from './commands/upgrade.js';
 import { checkForUpdate } from './update-check.js';
 
 import { version, name, description } from '../package.json';
@@ -27,6 +28,7 @@ registerHookCommand(program);
 registerInitCommand(program);
 registerAddCommand(program);
 registerUpdateCommand(program, name, version);
+registerUpgradeCommand(program, name, version);
 
 program
   .parseAsync(process.argv)

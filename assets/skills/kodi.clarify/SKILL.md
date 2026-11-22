@@ -13,12 +13,15 @@ description: >-
 
 # /kodi.clarify <prd number or path> — close what the plan left open
 
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
+
 Runs after `/kodi.plan`, before `/kodi.tasks`, as many times as needed. One
 `plan-writer` sub-agent scans and writes; you ask.
 
 ## 1. Resolve the pair
 
-`docs/prd/NNNN-*.md` and `docs/plan/NNNN-*.md`. Either missing → stop and say which.
+`<prd>/NNNN-*.md` and `<plan>/NNNN-*.md`. Either missing → stop and say which.
 A PRD with `status: Approved` and no open marker → say there is nothing to clarify
 unless the human names a doubt; then pass that doubt as the first question's topic.
 

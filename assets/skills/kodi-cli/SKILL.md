@@ -11,6 +11,9 @@ description: >-
 
 # kodi CLI — tickets & pull requests
 
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
+
 `kodi` proxies the board provider (local / Azure DevOps) behind a
 **validated template**. The provider is read from `.claude/kodi-dev.yaml` (written
 by `kodi init`); you rarely pass it explicitly.
@@ -42,12 +45,12 @@ kodi tickets create \
   --ac "CSV upload works" \
   --ac "Rows are validated" \
   --non-goal "No XLSX support" \
-  --dep KODI-001 \
+  --dep 1 \
   --track standard \
   --touch backend/app/datasets/ --touch frontend/src/modules/datasets/import.tsx \
-  --prd docs/prd/0001 \
-  --adr docs/adr/0002 \
-  --security docs/security/KODI-014-sqli-login.md \
+  --prd <prd>/0001 \
+  --adr <adr>/0002 \
+  --security <security>/14-sqli-login.md \
   --yes
 ```
 
@@ -69,26 +72,26 @@ kodi tickets list                 # all tickets
 kodi tickets list-ready           # tickets with no unmet dependency (+ the blocked set)
 kodi tickets tree                 # dependency tree of every not-done ticket, with status
 kodi tickets waves --from 1779 --to 1782 --parallel 2 --done 1779   # autopilot waves (read-only)
-kodi guard KODI-003               # what the ticket's track asks of its build (read-only)
-kodi tickets get KODI-003         # show one ticket
+kodi guard 3               # what the ticket's track asks of its build (read-only)
+kodi tickets get 3         # show one ticket
 kodi tickets next-id              # compute the next ticket key
-kodi tickets deps KODI-003        # read dependencies
-kodi tickets deps KODI-003 --add KODI-001 --add KODI-002 --yes   # declare deps
+kodi tickets deps 3        # read dependencies
+kodi tickets deps 3 --add 1 --add 2 --yes   # declare deps
 ```
 
 ### Transition & edit
 
 ```bash
-kodi tickets set-status KODI-003 "In progress" --yes
-kodi tickets start KODI-003 --yes             # → In progress, assigns you, cuts slice/kodi-KODI-003
-kodi tickets start KODI-003 --worktree --yes  # …or an isolated worktree instead
-kodi tickets start KODI-004 --no-branch --yes # bundling onto a branch another `start` already cut
-kodi tickets start KODI-005 --autopilot proposal-links --yes  # the worktree an autopilot run shares
-kodi tickets start KODI-006 --autopilot proposal-links --wave --yes  # one ticket's own wave worktree
-kodi tickets amend KODI-003 -s "New summary" --ac "New AC" --notes "…" --yes
-kodi tickets link-pr KODI-003 <pr-url-or-id> --yes
-kodi tickets hand-off KODI-003 --yes          # → To review; the local board's close (no PR)
-kodi tickets delete KODI-003 --yes
+kodi tickets set-status 3 "In progress" --yes
+kodi tickets start 3 --yes             # → In progress, assigns you, cuts slice/kodi-3
+kodi tickets start 3 --worktree --yes  # …or an isolated worktree instead
+kodi tickets start 4 --no-branch --yes # bundling onto a branch another `start` already cut
+kodi tickets start 5 --autopilot proposal-links --yes  # the worktree an autopilot run shares
+kodi tickets start 6 --autopilot proposal-links --wave --yes  # one ticket's own wave worktree
+kodi tickets amend 3 -s "New summary" --ac "New AC" --notes "…" --yes
+kodi tickets link-pr 3 <pr-url-or-id> --yes
+kodi tickets hand-off 3 --yes          # → To review; the local board's close (no PR)
+kodi tickets delete 3 --yes
 ```
 
 - `start` always cuts (or reuses) a `slice/kodi-<id>` branch — pass that name to
@@ -120,7 +123,7 @@ kodi tickets iterations                     # every iteration, dates, current on
 kodi tickets list                           # default: current iteration + unscheduled tickets
 kodi tickets list --iteration "Sprint 12"   # one specific iteration instead
 kodi tickets list --all-iterations          # disable the filter — every ticket, every sprint
-kodi tickets amend KODI-003 --iteration "Sprint 12" --yes   # assign after the fact
+kodi tickets amend 3 --iteration "Sprint 12" --yes   # assign after the fact
 ```
 
 - **`local` has no iteration concept** — `kodi tickets iterations` and any
@@ -231,12 +234,12 @@ kodi pr abandon 42 --yes
 ## Typical slice flow
 
 ```bash
-kodi tickets start KODI-003 --yes   # → In progress, cuts slice/kodi-KODI-003 (assigns you)
+kodi tickets start 3 --yes   # → In progress, cuts slice/kodi-3 (assigns you)
 # … implement on the branch (or inside the worktree, with --worktree) …
 kodi gate --scoped                  # the checks CLAUDE.md declares for what changed
-git push -u origin slice/kodi-KODI-003
-kodi pr create --source slice/kodi-KODI-003 --target main \
+git push -u origin slice/kodi-3
+kodi pr create --source slice/kodi-3 --target main \
   -t "feat: CSV import" -s "…" --type feature --feature "…" \
-  --issue "AB#1196" --testing unit --yes   # opens the PR, then KODI-003 → To review
+  --issue "AB#1196" --testing unit --yes   # opens the PR, then 3 → To review
 # human reviews & merges → human moves the ticket to Done
 ```

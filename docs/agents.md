@@ -11,6 +11,12 @@ Every agent knows its **role**, not your stack. The stack lives in a thin `CLAUD
 engineer agent builds a FastAPI service or a Next.js app without being rewritten. No agent
 pins a model: every sub-agent inherits the session's model.
 
+Every artifact folder — PRDs, plans, ADRs, tickets, autopilot reports, security
+reports, diagrams — is defined once, in `paths` in `.claude/kodi-dev.yaml`, asked folder
+by folder by `kodi init`. Skills and agents write `<prd>/`, `<plan>/`… for those folders;
+the SessionStart context lists them, and agents read the file. `CLAUDE.md` names none.
+The diagrams below show the defaults.
+
 Three laws hold across every command, as judgement:
 
 - **Ask, never assume.** Every genuine decision (mode, scope, an ADR change, a ticket

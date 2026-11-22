@@ -37,6 +37,7 @@ make install               # build + install the kodi binary globally from sourc
 
 `kodi init` is the one command you must run before anything else. It:
 
+- records the **kodi version** and asks where each **artifact folder** goes;
 - wires **six hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
 - installs the **commands** (`/kodi.discover`, `/kodi.plan`, `/kodi.clarify`,
   `/kodi.tasks`, `/kodi.build`, `/kodi.autopilot`) plus the on-demand ones
@@ -59,7 +60,7 @@ upgraded project ends up with exactly the current roster. In 1.5.0 that is the w
 hub-and-spoke planning roster (`architect`, `ux-lead`, `detail`, `phases`, `qa-planning`
 and their leaves), the briefing agents (`brief`, `brownfield-wu`, `greenfield-wu`) and
 the skills `discover`, `oplan`, `oreplan`, `tickets`, `retickets`, `ticket-start`,
-`security`, `refactor`. In 1.7.0 it is the nested build roster (`build-orchestrator`,
+`security`, `refactor`. In 1.7.0 it was the nested build roster (`build-orchestrator`,
 `backend-engineer`, `frontend-engineer`, `backend-qa`, `frontend-qa`), the rule
 `ticket-completion.md`, and the `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "5"` env entry
 an earlier init wrote (a value you set yourself is kept).
@@ -122,7 +123,8 @@ editing the YAML.
 | Field          | Meaning                                                                            | Set for |
 | -------------- | ---------------------------------------------------------------------------------- | ------- |
 | `provider`     | Board provider: `local` \| `azure`                                                 | always  |
-| `prefix`       | Local ticket key prefix (default `KODI`)                                           | `local` |
+| `kodiVersion`  | The kodi version that last installed this project's harness (`init`, `upgrade`)    | always  |
+| `paths`        | Where each kind of artifact is written — see [Artifact folders](#artifact-folders) | always  |
 | `organization` | Azure DevOps org URL                                                               | `azure` |
 | `project`      | Azure DevOps project name                                                          | `azure` |
 | `team`         | Azure team that owns the board                                                     | `azure` |
@@ -131,6 +133,32 @@ editing the YAML.
 | `repository`   | Repo for PRs (bare name)                                                           | `azure` |
 | `columns`      | Status → column map (`todo`/`inProgress`/`toReview`/`done`)                        | `azure` |
 | `prTarget`     | Default target branch for `kodi pr create`, chosen from the remote's real branches | `azure` |
+
+### Artifact folders
+
+`kodi init` asks for each folder, one at a time, prefilled with what the project
+already uses or the default below (`--path <kind>=<folder>` answers one without a
+prompt). These are the only place the folders are defined: `CLAUDE.md` and the agents
+name none. The CLI, the hooks and the SessionStart context read them from here, and the
+skills and agents write `<prd>/`, `<plan>/`… for the folder configured here.
+
+| Kind        | Holds                                                           | Default          |
+| ----------- | --------------------------------------------------------------- | ---------------- |
+| `prd`       | PRDs, the product vision (PRD 0000) included                    | `docs/prd`       |
+| `plan`      | technical plans and their tasks files                           | `docs/plan`      |
+| `adr`       | architecture decision records (guarded by the `guard-adr` hook) | `docs/adr`       |
+| `tickets`   | tickets on the local board (asked only for `local`)             | `docs/tickets`   |
+| `autopilot` | autopilot run reports                                           | `docs/autopilot` |
+| `security`  | security audit reports                                          | `docs/security`  |
+| `diagrams`  | diagrams                                                        | `docs/diagrams`  |
+
+A kind missing from the file takes its default, so a config written by an older kodi
+keeps working. Changing a folder does not move what is already in the old one.
+
+**Ticket keys.** `kodi init` no longer asks for a key prefix: a new local board numbers
+its tickets `1`, `2`, `3`, like an Azure board. A config that already has a `prefix`
+(say `KODI`) keeps it, and keeps minting `KODI-007`; re-running `init` or `upgrade`
+preserves it.
 
 ### Additional configuration (not set by `kodi init`)
 
@@ -146,7 +174,15 @@ Example — a project on the `azure` board provider, with both additional fields
 
 ```yaml
 provider: azure
-prefix: KODI
+kodiVersion: 1.8.0
+paths:
+  prd: docs/prd
+  plan: docs/plan
+  adr: docs/architecture/decisions
+  tickets: docs/tickets
+  autopilot: docs/autopilot
+  security: docs/security
+  diagrams: docs/diagrams
 organization: https://dev.azure.com/acme
 project: MyProject
 team: MyProject Team
@@ -226,32 +262,50 @@ Asking for the update is the opt-in, so `kodi update` ignores both the once-a-da
 and `KODI_NO_AUTO_UPDATE`/CI. It also waits up to 10s for the registry, where the daily check gives up after 1.5s. It exits non-zero when an update was wanted but could not be
 installed (registry unreachable, no npm, permissions, …).
 
+### Upgrade a project
+
+```bash
+kodi upgrade                   # latest kodi from npm, then this project's harness with it
+kodi upgrade --no-self-update  # the project only, to the kodi already installed
+```
+
+`upgrade` installs the latest kodi first (as `kodi update` does) and, when the binary
+changed, re-runs itself with the new one, since only the new one carries the new agents
+and skills. It then reinstalls everything kodi ships into the project — agents, skills,
+hooks, permissions, retired assets removed — keeps `kodi-dev.yaml` as it is, and records
+the new `kodiVersion`. A project with no `kodiVersion` (set up before 1.8.0, or never)
+goes through `kodi init` again, its current answers offered as defaults. A project set up
+by a newer kodi than the installed one is refused. Like `init`, it is denied to agents.
+
+When the installed kodi differs from a project's `kodiVersion`, the SessionStart context
+says so, so the session can point you at `kodi upgrade`.
+
 ### Tickets
 
 ```bash
-kodi tickets create -t "Title" -s "Summary" --ac "criterion" --dep KODI-001 \
+kodi tickets create -t "Title" -s "Summary" --ac "criterion" --dep 1 \
   --track standard --touch src/api/users/   # track: trivial | standard | risky
 kodi tickets list                    # open tickets (Done is not fetched)
 kodi tickets list --all              # …including the Done column
 kodi tickets list-ready              # dependency-aware readiness (+ the blocked set)
-kodi tickets get KODI-001            # any ticket, Done or not (alias: `tickets show`)
-kodi tickets deps KODI-001 --add KODI-002   # read or declare dependencies
-KODI_HUMAN=1 kodi tickets set-status KODI-001 Done --human   # Done is the human's
-kodi tickets amend KODI-001 --file patch.yaml
-kodi tickets start KODI-001 --yes             # → In progress, assigns you, cuts slice/kodi-KODI-001
-kodi tickets start KODI-001 --push --yes      # …and publish it (`git push -u origin`) so a PR can open
-kodi tickets start KODI-001 --worktree --yes  # …or an isolated worktree instead
-kodi tickets start KODI-002 --no-branch --yes # bundling onto a branch another `start` already cut
-kodi tickets start KODI-003 --autopilot proposal-links --base origin/develop --yes  # the run's worktree
-kodi tickets start KODI-004 --autopilot proposal-links --wave --yes  # one ticket's own worktree in a wave
-kodi tickets waves --from KODI-003 --to KODI-009 --parallel 2       # an autopilot range as waves (read-only)
-kodi guard KODI-001                           # what the ticket's track asks of its build (read-only)
-kodi tickets hand-off KODI-001 --yes          # → To Review; the local board's close (azure: kodi pr create)
+kodi tickets get 1            # any ticket, Done or not (alias: `tickets show`)
+kodi tickets deps 1 --add 2   # read or declare dependencies
+KODI_HUMAN=1 kodi tickets set-status 1 Done --human   # Done is the human's
+kodi tickets amend 1 --file patch.yaml
+kodi tickets start 1 --yes             # → In progress, assigns you, cuts slice/kodi-1
+kodi tickets start 1 --push --yes      # …and publish it (`git push -u origin`) so a PR can open
+kodi tickets start 1 --worktree --yes  # …or an isolated worktree instead
+kodi tickets start 2 --no-branch --yes # bundling onto a branch another `start` already cut
+kodi tickets start 3 --autopilot proposal-links --base origin/develop --yes  # the run's worktree
+kodi tickets start 4 --autopilot proposal-links --wave --yes  # one ticket's own worktree in a wave
+kodi tickets waves --from 3 --to 9 --parallel 2       # an autopilot range as waves (read-only)
+kodi guard 1                           # what the ticket's track asks of its build (read-only)
+kodi tickets hand-off 1 --yes          # → To Review; the local board's close (azure: kodi pr create)
 kodi tickets iterations                       # list every iteration/sprint (azure only)
 kodi tickets list --iteration "Sprint 12"     # one specific iteration instead of the current one
 kodi tickets list --all-iterations            # disable iteration filtering — every ticket, every sprint
 kodi tickets create ... --iteration "Sprint 12" --yes   # assign to an iteration on create
-kodi tickets amend KODI-001 --iteration "Sprint 12" --yes   # …or after the fact
+kodi tickets amend 1 --iteration "Sprint 12" --yes   # …or after the fact
 ```
 
 `start` always cuts (or reuses) a `slice/kodi-<id>` git branch, based on the current
@@ -394,7 +448,7 @@ kodi init                    # once per project — wires the harness + board
 /kodi.plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001, approved by you
 /kodi.clarify 0001                   # → up to five questions, answers written back
 /kodi.tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
-/kodi.build KODI-001                 # → build one slice, scoped checks, PR to To Review
+/kodi.build 1                 # → build one slice, scoped checks, PR to To Review
 /kodi.autopilot                      # → a range of tickets in parallel waves, one PR, a report
 /kodi.security diff                  # → audit a scope you name → docs/security/ reports
 /kodi.refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name

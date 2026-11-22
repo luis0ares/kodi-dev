@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { artifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
 import {
   changedFiles,
@@ -186,7 +187,7 @@ function isRunningAutopilotBranch(root: string, branch: string, read: (args: str
   for (const block of porcelain.split('\n\n')) {
     const path = /^worktree (.+)$/m.exec(block)?.[1];
     if (!path || /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] !== branch) continue;
-    const dir = join(path, 'docs', 'autopilot');
+    const dir = join(path, configuredPaths(path).autopilot);
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.md'))) {
       const text = readFileSync(join(dir, f), 'utf-8');
@@ -234,13 +235,22 @@ export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
   return ALLOW;
 }
 
+/** The project's artifact folders; an unreadable config reads as the defaults. */
+function configuredPaths(dir: string) {
+  try {
+    return artifactPaths(loadBoardConfig(dir));
+  } catch {
+    return artifactPaths();
+  }
+}
+
 /** Whether a document's own header says it is Accepted: YAML frontmatter or a Status line. */
 export function isAccepted(text: string): boolean {
   const head = text.split('\n').slice(0, 25).join('\n');
   return /^(?:\*\*)?status(?::\*\*|\*\*:|:)\s*accepted\b/im.test(head);
 }
 
-/** PreToolUse Edit|Write: an Accepted ADR is not edited in place. */
+/** PreToolUse Edit|Write: an Accepted ADR, in the configured adr folder, is not edited in place. */
 export function guardAdr(input: HookInput, deps: HookDeps = {}): HookResult {
   const file = input.tool_input?.file_path;
   if (!file) return ALLOW;
@@ -248,7 +258,8 @@ export function guardAdr(input: HookInput, deps: HookDeps = {}): HookResult {
   const abs = isAbsolute(file) ? file : resolve(cwd, file);
   const root = repoRoot(cwd, deps.read ?? execRead) ?? cwd;
   const rel = relative(root, abs);
-  if (!/^docs\/adr\//.test(rel) || !existsSync(abs)) return ALLOW;
+  const adr = configuredPaths(root).adr;
+  if (!rel.startsWith(`${adr}/`) || !existsSync(abs)) return ALLOW;
   if (!isAccepted(readFileSync(abs, 'utf-8'))) return ALLOW;
   return {
     code: 2,

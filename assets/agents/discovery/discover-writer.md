@@ -27,6 +27,9 @@ the human's answers, verbatim, and the investigator's map when the project is
 brownfield. You invent nothing. A gap in the inputs is an open question you list, not
 a sentence you write.
 
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names. Read that file once for them.
+
 ## Inputs
 
 ```
@@ -44,8 +47,9 @@ Existing docs to respect: <paths, brownfield only>
 ### `CLAUDE.md` (repo root, thin)
 
 Loaded into every context, so only what every agent needs every time: one line of
-identity, the stack per project, the gate commands, the provider, the docs index, the
-rules index. Rules and conventions only. No status, no history, no decisions. If one
+identity, the stack per project, the gate commands, the provider, the rules index.
+Rules and conventions only. It names no artifact folder: where PRDs, plans, ADRs,
+tickets and reports live is `paths` in `.claude/kodi-dev.yaml`, and nowhere else. No status, no history, no decisions. If one
 exists, propose a diff in your handoff instead of overwriting it; the main-loop
 shows the diff to the human.
 
@@ -80,7 +84,7 @@ where a test goes, how a branch is named, what never gets committed. One file ea
 command. Never a rule the tree already enforces. Never overwrite an existing rule;
 propose the diff.
 
-### `docs/prd/0000-product-vision.md`
+### `<prd>/0000-product-vision.md`
 
 ```
 ---
@@ -108,7 +112,7 @@ created: <date>
 
 Under 150 lines. This file replaces `briefing.md`; there is no briefing.
 
-### Founding ADRs, `docs/adr/NNNN-<slug>.md`
+### Founding ADRs, `<adr>/NNNN-<slug>.md`
 
 Greenfield: one per stack or infrastructure choice the human made (language and
 framework per project, database, auth, async, deploy, board and PR tooling).
@@ -118,7 +122,7 @@ ADR records. Shape of the existing ADRs: title line, `**Status:** Proposed · **
 brownfield ADR states what the code does today, names the files that prove it, and
 takes no new position.
 
-### As-built PRDs, brownfield, `docs/prd/NNNN-<slug>.md`, one per approved module
+### As-built PRDs, brownfield, `<prd>/NNNN-<slug>.md`, one per approved module
 
 What the module does today, deduced from routes, screens, tables and tests. Requirements
 `R-001…` written as present-tense facts, each with the file that proves it. Status

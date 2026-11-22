@@ -37,7 +37,7 @@ export type TicketDrivers = z.infer<typeof TicketDriversSchema>;
 export const TicketSchema = z.object({
   key: z
     .string()
-    .regex(/^[A-Z][A-Z0-9]*-\d+$/, 'key must look like PREFIX-123')
+    .regex(/^(?:[A-Z][A-Z0-9]*-)?\d+$/, 'key must look like 123, or PREFIX-123')
     .optional(),
   title: z.string().min(3, 'title must be at least 3 characters'),
   slug: z

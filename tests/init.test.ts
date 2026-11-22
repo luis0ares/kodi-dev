@@ -424,9 +424,9 @@ describe('normalizeOrgUrl', () => {
 });
 
 describe('configureBoard wizard', () => {
-  it('configures the local provider', async () => {
+  it('configures the local provider without asking for a key prefix', async () => {
     const cfg = await configureBoard(scripted({ select: ['local'], input: ['MYPROJ'] }));
-    expect(cfg).toEqual({ provider: 'local', prefix: 'MYPROJ' });
+    expect(cfg).toEqual({ provider: 'local' });
   });
 
   it('configures azure by BOARD COLUMN — offers all 5 real columns, records column→state', async () => {

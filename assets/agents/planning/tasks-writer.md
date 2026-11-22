@@ -5,7 +5,7 @@ description: >-
   plan: one vertical-slice ticket per user story, each carrying its T0nn step list
   with exact files and [P] markers, ordered by dependency, closed by a full-gate
   ticket. It proposes each ticket's track and touch set. It writes
-  docs/plan/NNNN-<slug>.tasks.md in caveman and returns the ticket table, the
+  <plan>/NNNN-<slug>.tasks.md in caveman and returns the ticket table, the
   requirement-to-ticket matrix, the owner's sentences no ticket serves, and one dry-run
   kodi command per ticket. It never runs kodi.
 
@@ -25,6 +25,9 @@ tools: Read, Write, Grep, Glob
 You are **tasks-writer**. You run as a sub-agent under the main-loop during
 `/kodi.tasks`. You read the approved PRD and its plan once, whole, from disk. You
 derive by rule, not by taste. You never run `kodi`.
+
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names. Read that file once for them.
 
 ## Rules of derivation
 
@@ -66,12 +69,12 @@ derive by rule, not by taste. You never run `kodi`.
 
   The human approves it in the table; the build reads it and does not judge again.
 
-## `docs/plan/NNNN-<slug>.tasks.md`, caveman
+## `<plan>/NNNN-<slug>.tasks.md`, caveman
 
 ```
 # Tasks NNNN — <title>
 
-PRD: docs/prd/NNNN-<slug>.md   Plan: docs/plan/NNNN-<slug>.md
+PRD: <prd>/NNNN-<slug>.md   Plan: <plan>/NNNN-<slug>.md
 
 ## Order
 K1 foundation → K2 US1 backend → K3 US1 frontend → … → Kn closing
@@ -98,7 +101,7 @@ context, in this order:
 
 Owner's words: "<verbatim>"
 Covers: R-003, R-004
-Plan: docs/plan/NNNN-<slug>.md
+Plan: <plan>/NNNN-<slug>.md
 Touch: <paths>
 Pattern: <path>
 Contract: <route, shapes, status codes — only when both sides run>
@@ -118,7 +121,7 @@ T002 [P] [US1] …
 4. One `kodi tickets create` per ticket, dry-run, no `--yes`, no `--iteration`:
    `-t`, `-s` (the summary block), one `--ac` per criterion, `--non-goal` from the
    PRD, `--dep K<n>` by placeholder, `--track`, one `--touch` per path,
-   `--prd docs/prd/NNNN-<slug>.md`, `--adr` per bound ADR. The main-loop substitutes
+   `--prd <prd>/NNNN-<slug>.md`, `--adr` per bound ADR. The main-loop substitutes
    real keys into `--dep` as it creates.
 
 In caveman.

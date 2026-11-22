@@ -6,7 +6,7 @@ description: >-
   named by a short slug. It asks for the range, checks the build can be done, asks for
   an optional complement, then asks the human nothing: one engineer per ticket of a
   wave builds in its own worktree, a reviewer checks each diff, each ticket merges into
-  the run branch, and the run ends with one PR and a report under docs/autopilot/. Use
+  the run branch, and the run ends with one PR and a report under <autopilot>/. Use
   whenever the user runs /kodi.autopilot, or says "implement from 1779 to 1782", "build
   these tickets on autopilot", "take the chain all the way to 1759 without asking me",
   "run all of this PRD's tickets and give me a report at the end". For one ticket with
@@ -14,6 +14,9 @@ description: >-
 ---
 
 # /kodi.autopilot [from <start> to <finish>] [complement] — build a range, unattended
+
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
 
 The human is in the loop twice: the opening questions and the final report. A run
 takes hours and moves the board, so the opening is where a mistake is still cheap.
@@ -73,8 +76,8 @@ Run this once the range is picked, before asking for the complement. A run that 
 without this check duplicates someone's work, takes their ticket over (`kodi tickets
 start` assigns it to the caller), or builds on code that is not on its base.
 
-Use keys as `kodi tickets list` prints them. On Azure that is the bare id (`1779`, not
-`KODI-1779`).
+Use keys as `kodi tickets list` prints them: on Azure the bare id (`1779`), never with a
+prefix added.
 
 ```bash
 git fetch origin
@@ -115,7 +118,7 @@ ticket in the range needs it.
   it to `waves` as `--done`.
 
 **A resumed run** is one with a report for this range saying `status: running`, found in
-`.claude/worktrees/*/docs/autopilot/`. It keeps that worktree, branch and report; the
+`.claude/worktrees/*/<autopilot>/`. It keeps that worktree, branch and report; the
 report's ticket table says where to re-enter (section 4). Tickets it lists are this
 run's own, so they are not findings.
 
@@ -150,8 +153,8 @@ worktree. kodi cuts these worktrees with git, so Claude Code's `.worktreeinclude
 not reach them.
 
 Create the report in the run's worktree at
-`docs/autopilot/<id>-<start>-<finish>-<slug>.md`, in the shape of section 6, with
-`status: running`. `<id>` is four digits, one above the highest in `docs/autopilot/`
+`<autopilot>/<id>-<start>-<finish>-<slug>.md`, in the shape of section 6, with
+`status: running`. `<id>` is four digits, one above the highest in `<autopilot>/`
 across `origin/<target>` and `.claude/worktrees/*`. Commit it alone and push the run
 branch. From here the report changes only in commits of its own, made by this session.
 

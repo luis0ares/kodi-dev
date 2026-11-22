@@ -19,10 +19,10 @@ import { TICKET_STATUSES, type TicketStatus } from './types';
 export const MAX_FILE_BYTES = 1024 * 1024; // 1 MiB
 
 /** Frontmatter/index `key` shape (SR-1/SR-4 key filter). */
-export const KEY_RE = /^[A-Z][A-Z0-9]*-\d+$/;
+export const KEY_RE = /^(?:[A-Z][A-Z0-9]*-)?\d+$/;
 
 /** A composed filename: `<KEY>-<slug>.md` (data-model §2; I4). */
-const FILE_RE = /^([A-Z][A-Z0-9]*-\d+)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+const FILE_RE = /^((?:[A-Z][A-Z0-9]*-)?\d+)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 
 /** SR-4: prototype-pollution keys never survive the rebuild. */
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

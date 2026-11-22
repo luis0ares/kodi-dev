@@ -70,11 +70,11 @@ const SLUG_TO_STATUS: ReadonlyMap<string, TicketStatus> = new Map(
 );
 
 /** Frontmatter `key` shape (SR-1). Exported so the legacy-detection guard reuses the same regex. */
-export const KEY_RE = /^[A-Z][A-Z0-9]*-\d+$/;
+export const KEY_RE = /^(?:[A-Z][A-Z0-9]*-)?\d+$/;
 /** Strict kebab-case `slug` (SR-1): no `.`/`/`/`\`, no leading/trailing/double hyphen, non-empty. */
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A composed `file`: `<folder-slug>/<KEY>-<slug>.md`. */
-const FILE_RE = /^([A-Z][A-Z0-9]*-\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
+const FILE_RE = /^((?:[A-Z][A-Z0-9]*-)?\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
 
 /** Folder slug for a status (frozen map). Throws on an unknown status. */
 export function slugForStatus(status: TicketStatus): string {

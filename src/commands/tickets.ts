@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
-import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
+import {
+  artifactPaths,
+  DEFAULT_WORKTREES_DIR,
+  findProjectRoot,
+  loadBoardConfig,
+} from '../config.js';
 import { DEFAULT_REMOTE, startAutopilotGit, startSliceGit, startWaveGit } from '../git.js';
 import { LegacyDataError, type LegacyDataReport } from '../providers/local.js';
 import { resolveProvider } from '../providers/index.js';
@@ -671,7 +676,8 @@ function treeNodeToJson(node: TreeNode): unknown {
  * not migrate, and instructs the user how to proceed.
  */
 function renderLegacyRefusal(report: LegacyDataReport): string {
-  const list = report.folders.map((f) => `docs/tickets/${f}`).join(' and ');
+  const base = artifactPaths(loadBoardConfig()).tickets;
+  const list = report.folders.map((f) => `${base}/${f}`).join(' and ');
   const files = `${report.ticketCount} ticket file${report.ticketCount === 1 ? '' : 's'}`;
   return (
     `Refusing to create: legacy ticket data detected under ${list} (at least ${files}).\n` +

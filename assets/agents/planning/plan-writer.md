@@ -13,7 +13,7 @@ description: >-
   <example>
   Context: The owner typed a user story and answered the grilling.
   user: "Write the spec and the plan."
-  assistant: "plan-writer (PLAN mode) will write docs/prd/NNNN and docs/plan/NNNN from the owner's words and the answers."
+  assistant: "plan-writer (PLAN mode) will write <prd>/NNNN and <plan>/NNNN from the owner's words and the answers."
   <commentary>PRD plus technical plan from the verbatim story is this agent's first mode.</commentary>
   </example>
   <example>
@@ -34,12 +34,15 @@ the human; the main-loop does. The owner's user story, verbatim, is the anchor o
 everything you write. When a sentence of yours and a sentence of theirs disagree,
 yours is wrong.
 
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names. Read that file once for them.
+
 ## Reading
 
-`docs/prd/` and `docs/adr/` are megabytes. The brief names the two or three files that
+`<prd>/` and `<adr>/` are megabytes. The brief names the two or three files that
 neighbour this feature; read those with `Grep` first and `Read` with `offset`/`limit`
 around the hit. Never a directory, never a whole big file. Grep the neighbouring PRDs
-for the `R-nnn` ids you must not collide with. Grep `docs/adr/README.md` for the ADRs
+for the `R-nnn` ids you must not collide with. Grep `<adr>/README.md` for the ADRs
 whose subject the story touches, and read their `## Decision` only.
 
 ## Mode PLAN
@@ -55,7 +58,7 @@ Owner: <name>   Date: <YYYY-MM-DD>
 Neighbours (read nothing else): <paths>
 ```
 
-### `docs/prd/NNNN-<slug>.md`, short prose
+### `<prd>/NNNN-<slug>.md`, short prose
 
 ```
 ---
@@ -99,7 +102,7 @@ One line per default you chose where the story was silent.
   experience, the rest.
 - Everything else gets a default under `## Assumptions`.
 
-### `docs/plan/NNNN-<slug>.md`, caveman
+### `<plan>/NNNN-<slug>.md`, caveman
 
 Caveman: no articles, no filler, no hedging, fragments fine. Exact paths, names,
 routes, status codes, commands. Still technical, still complete. Permissions and
@@ -108,7 +111,7 @@ irreversible steps keep full sentences even here.
 ```
 # Plan NNNN — <title>
 
-PRD: docs/prd/NNNN-<slug>.md
+PRD: <prd>/NNNN-<slug>.md
 ADRs bound: <number + one-line decision each>
 PRDs neighbouring: <file + why>
 
@@ -147,7 +150,7 @@ path you did not verify is marked `(new)`.
 
 ### ADR, only when forced
 
-Draft `docs/adr/NNNN-<slug>.md` only when the feature binds code outside itself: a
+Draft `<adr>/NNNN-<slug>.md` only when the feature binds code outside itself: a
 table shared across modules, a new dependency, a new queue, a change to a bucket or
 boundary, a new external service. Existing ADR shape, status `Proposed`, one page.
 When an accepted ADR forbids what the story asks, draft nothing: quote the ADR line

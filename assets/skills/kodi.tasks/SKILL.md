@@ -4,7 +4,7 @@ description: >-
   Turn one approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
   one pass: the tasks-writer derives one vertical-slice ticket per user story with
   its T0nn step list, exact files, touch set and proposed track, ordered by dependency
-  and closed by a full-gate ticket, writes docs/plan/NNNN-<slug>.tasks.md, and returns
+  and closed by a full-gate ticket, writes <plan>/NNNN-<slug>.tasks.md, and returns
   the ticket table with the requirement-to-ticket matrix; the human approves the table,
   tracks included, and the
   main-loop creates the tickets on the board through kodi in the current iteration.
@@ -13,6 +13,9 @@ description: >-
 ---
 
 # /kodi.tasks <prd number or path> — from approved spec to board
+
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
 
 One `tasks-writer` sub-agent derives. You approve with the human and run `kodi`.
 The board is the source the build reads; the tasks file is the readable copy.
@@ -32,10 +35,9 @@ The board is the source the build reads; the tasks file is the readable copy.
 
 ```
 PRD: <path>   Plan: <path>   ADRs bound: <paths>
-Ticket prefix: <from .claude/kodi-dev.yaml>
 ```
 
-It writes `docs/plan/NNNN-<slug>.tasks.md` and returns: the table
+It writes `<plan>/NNNN-<slug>.tasks.md` and returns: the table
 `K | title | side | track | why | covers | deps`; the matrix `R-nnn → K` with
 **Uncovered** and **Orphan**; **Owner's words not served**; one dry-run
 `kodi tickets create` per ticket with `--dep K<n>` placeholders, `--track` and
