@@ -42,13 +42,11 @@ invoke. You spawn nothing.
 When the ticket and the code disagree, the code is the fact and the ticket the intent:
 build to the intent and say where they differ.
 
-## Skills
-
-Invoke the skills the slice needs rather than recalling them: the framework packs
-`CLAUDE.md` lists, `shadcn` when the project uses shadcn/ui, `frontend-design` for any
-screen or component you compose.
-
 ## Build
+
+Before you write code, and again each time the work moves to another layer or side,
+evaluate the skills installed in this project and decide which ones this part of the
+slice needs. Invoke those; do not work from memory where a skill applies.
 
 1. Follow the `T0nn` steps in order: data, then use case, then route, then the frontend
    query, then the screen. Both sides implement the same contract; you wrote both, so
