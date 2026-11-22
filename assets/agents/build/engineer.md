@@ -3,9 +3,9 @@ name: engineer
 description: >-
   Use this agent to build one ticket as a whole vertical slice — data, backend, the
   contract, the frontend — with its tests, in whatever stack CLAUDE.md records. It is
-  spawned by /kodi.autopilot, one per ticket of a wave, each in its own worktree. It
+  spawned by /kodi-autopilot, one per ticket of a wave, each in its own worktree. It
   implements and tests; the session that spawned it runs the review afterwards.
-  /kodi.build does not spawn it: there the session builds the slice itself, following
+  /kodi-build does not spawn it: there the session builds the slice itself, following
   this same file.
 
   <example>
@@ -16,7 +16,7 @@ description: >-
   </example>
 
   Do not use this agent to review a slice (reviewer), to design UI (ui-designer), for a
-  security audit (/kodi.security) or a standalone refactor (/kodi.refactor).
+  security audit (/kodi-security) or a standalone refactor (/kodi-refactor).
 color: green
 tools: Read, Write, Edit, Grep, Glob, Bash, Skill
 ---
@@ -81,4 +81,4 @@ Terse:
 - The last `kodi gate --scoped` result.
 - Every `DEVIATION:` line.
 - Anything that blocked you, with the failing output.
-- Candidates for `/kodi.refactor` or `/kodi.security` you noticed and left alone.
+- Candidates for `/kodi-refactor` or `/kodi-security` you noticed and left alone.

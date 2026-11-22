@@ -3,7 +3,8 @@
 Usage: python3 -I extract.py <projects-dir> [<projects-dir> ...]
 Prints one JSON object per build run. The default anchors a run on a
 build-orchestrator sub-agent (kodi <= 1.6); KODI_BENCH_FLAT=1 anchors it on a
-/kodi.build or /kodi.autopilot invocation in the main transcript (kodi >= 1.7).
+/kodi-build or /kodi-autopilot (kodi.build before 1.9) invocation in the main
+transcript (kodi >= 1.7).
 """
 import glob, json, os, re, sys
 from datetime import datetime
@@ -147,7 +148,7 @@ def nested_runs(proj):
 
 
 def flat_runs(proj):
-    """Flat-roster builds (1.7.0+): a /kodi.build or /kodi.autopilot invocation in the
+    """Flat-roster builds (1.7.0+): a /kodi-build or /kodi-autopilot (or dotted) invocation in the
     main transcript, measured until the next message the human typed. Counts the
     session's own turns plus every sub-agent it spawned in that window."""
     for sess in sorted(glob.glob(os.path.join(proj, '*.jsonl'))):
@@ -163,7 +164,7 @@ def flat_runs(proj):
             m = r.get('message') or {}
             c = m.get('content') if isinstance(m, dict) else None
             text = c if isinstance(c, str) else ''
-            hit = re.search(r'<command-name>/?(kodi\.(?:build|autopilot))</command-name>', text)
+            hit = re.search(r'<command-name>/?(kodi[.-](?:build|autopilot))</command-name>', text)
             if r.get('type') == 'user' and hit:
                 starts.append((i, hit.group(1)))
         for n, (i, skill) in enumerate(starts):

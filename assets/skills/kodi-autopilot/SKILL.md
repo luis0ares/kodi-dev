@@ -1,5 +1,5 @@
 ---
-name: kodi.autopilot
+name: kodi-autopilot
 description: >-
   Build a range of board tickets unattended, from a starting ticket to a finishing
   ticket, in sequential waves of tickets that are safe to build at once, on one branch
@@ -7,13 +7,13 @@ description: >-
   an optional complement, then asks the human nothing: one engineer per ticket of a
   wave builds in its own worktree, a reviewer checks each diff, each ticket merges into
   the run branch, and the run ends with one PR and a report under <autopilot>/. Use
-  whenever the user runs /kodi.autopilot, or says "implement from 1779 to 1782", "build
+  whenever the user runs /kodi-autopilot, or says "implement from 1779 to 1782", "build
   these tickets on autopilot", "take the chain all the way to 1759 without asking me",
   "run all of this PRD's tickets and give me a report at the end". For one ticket with
-  the human in the loop, use /kodi.build.
+  the human in the loop, use /kodi-build.
 ---
 
-# /kodi.autopilot [from <start> to <finish>] [complement] — build a range, unattended
+# /kodi-autopilot [from <start> to <finish>] [complement] — build a range, unattended
 
 Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
 `.claude/kodi-dev.yaml` names; the session context lists them.
@@ -30,7 +30,7 @@ tell the human to update kodi.
 
 ## 1. Ask
 
-Ask even when the invocation already says everything: `/kodi.autopilot implement from
+Ask even when the invocation already says everything: `/kodi-autopilot implement from
 abc123 to xyz123 doing potato potato` fills in the first option of each question, it
 does not replace them. Use `AskUserQuestion`, four options at most; `Other` lets the
 human type any answer. In this order, because each needs the one before:
@@ -66,7 +66,7 @@ human type any answer. In this order, because each needs the one before:
      session needs a permission mode that will not prompt.
 
 **The complement** goes verbatim into every spawn and into the report. It wins over a
-ticket when they disagree, as in `/kodi.build`. It cannot change how the run works —
+ticket when they disagree, as in `/kodi-build`. It cannot change how the run works —
 the worktrees and branches, no questions after the go-ahead, the report — and when it
 asks for that, the summary and the report say it was not obeyed.
 
@@ -388,10 +388,10 @@ none did. A red gate fixed by scoped checks says exactly that.
 - **Picks:** <numbered: what was open, what was chosen, what was rejected and why>
 
 ## Refactor recommendations
-Candidates for /kodi.refactor: the target and why.
+Candidates for /kodi-refactor: the target and why.
 
 ## Follow-ups
-Everything else worth doing later, candidates for /kodi.security included.
+Everything else worth doing later, candidates for /kodi-security included.
 ```
 
 ## 7. Tell the human

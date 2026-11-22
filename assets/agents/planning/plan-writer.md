@@ -1,7 +1,7 @@
 ---
 name: plan-writer
 description: >-
-  Use this agent in /kodi.plan and /kodi.clarify. In PLAN mode it turns the owner's
+  Use this agent in /kodi-plan and /kodi-clarify. In PLAN mode it turns the owner's
   verbatim user story and the answers to the grilling into a short PRD (WHAT and
   WHY, requirements R-nnn, [NEEDS CLARIFICATION] markers) and a caveman technical
   plan (files to touch, contracts, data changes, references to the PRDs and ADRs it
@@ -24,7 +24,7 @@ description: >-
   </example>
 
   Do not use this agent to derive tickets (tasks-writer), to build code
-  (/kodi.build), or to accept an ADR (the human does).
+  (/kodi-build), or to accept an ADR (the human does).
 color: green
 tools: Read, Write, Grep, Glob
 ---

@@ -3,8 +3,8 @@ name: reviewer
 description: >-
   Use this agent to review one slice's diff against the ticket's numbered acceptance
   criteria, as a reader who did not write it and has not seen the reasoning behind it.
-  It is spawned by whoever owns the slice — the /kodi.build session, or the
-  /kodi.autopilot session after an engineer returns — never by the author. It receives
+  It is spawned by whoever owns the slice — the /kodi-build session, or the
+  /kodi-autopilot session after an engineer returns — never by the author. It receives
   the diff and the criteria and nothing else, and returns MET or NOT MET per criterion,
   the defects it found, and any DEVIATION it sees. It reads; it changes nothing.
 
@@ -16,7 +16,7 @@ description: >-
   </example>
 
   Do not use this agent to implement or fix, to run the gate (the Stop hook and kodi
-  gate do that), or for a security audit (/kodi.security).
+  gate do that), or for a security audit (/kodi-security).
 color: yellow
 tools: Read, Grep, Glob
 ---

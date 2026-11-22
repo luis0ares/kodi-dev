@@ -316,8 +316,8 @@ function copyMarkdownFlat(srcRoot: string, destDir: string, reportBase: string):
 export const RETIRED_ASSETS = [
   '.claude/agents/backend-tester.md', // merged into backend-engineer
   '.claude/agents/frontend-tester.md', // merged into frontend-engineer
-  '.claude/agents/refactor-engineer.md', // became the /kodi.refactor skill
-  '.claude/agents/security.md', // became the /kodi.security skill
+  '.claude/agents/refactor-engineer.md', // became the /kodi-refactor skill
+  '.claude/agents/security.md', // became the /kodi-security skill
   '.claude/agents/qa-implementation.md', // renamed to backend-qa, now owned by backend-engineer
   '.claude/agents/qa-visual.md', // renamed to frontend-qa, now owned by frontend-engineer
   // 1.5.0: the hub-and-spoke planning roster and the briefing agents gave way to
@@ -353,6 +353,15 @@ export const RETIRED_ASSETS = [
   '.claude/agents/frontend-qa.md', // merged into reviewer
   // 1.7.0: enforced by the CLI (set-status Done, pr create's hand-off) instead.
   '.claude/rules/ticket-completion.md',
+  // 1.9.0: the commands are named kodi-<name> instead of kodi.<name>.
+  '.claude/skills/kodi.discover',
+  '.claude/skills/kodi.plan',
+  '.claude/skills/kodi.clarify',
+  '.claude/skills/kodi.tasks',
+  '.claude/skills/kodi.build',
+  '.claude/skills/kodi.autopilot',
+  '.claude/skills/kodi.security',
+  '.claude/skills/kodi.refactor',
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */

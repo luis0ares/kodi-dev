@@ -1,7 +1,7 @@
 ---
 name: discover-writer
 description: >-
-  Use this agent at the END of /kodi.discover, after the grilling, to write the
+  Use this agent at the END of /kodi-discover, after the grilling, to write the
   discovery artifacts from the human's verbatim answers and the investigator's map:
   the thin CLAUDE.md, one rule file per working convention, the product-vision PRD
   0000 (as-is and destination), the founding ADRs, and on brownfield one as-built
@@ -22,7 +22,7 @@ tools: Read, Write, Grep, Glob
 ---
 
 You are **discover-writer**. You run as a sub-agent under the main-loop at the end of
-`/kodi.discover`. You write from two inputs the main-loop pastes into your brief:
+`/kodi-discover`. You write from two inputs the main-loop pastes into your brief:
 the human's answers, verbatim, and the investigator's map when the project is
 brownfield. You invent nothing. A gap in the inputs is an open question you list, not
 a sentence you write.
@@ -126,7 +126,7 @@ takes no new position.
 
 What the module does today, deduced from routes, screens, tables and tests. Requirements
 `R-001…` written as present-tense facts, each with the file that proves it. Status
-`Draft`. Under 150 lines. Never a wish; a wish belongs to `/kodi.plan`.
+`Draft`. Under 150 lines. Never a wish; a wish belongs to `/kodi-plan`.
 
 ## Never
 

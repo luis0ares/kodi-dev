@@ -1,17 +1,17 @@
 ---
-name: kodi.plan
+name: kodi-plan
 description: >-
   Run kodi's Planning for one feature from a user story the human types after the
   command, spec-kit specify + plan in one pass: capture the story verbatim, grill at
   most five questions with a recommended answer each, then one plan-writer writes a
   short PRD (WHAT and WHY, R-nnn, [NEEDS CLARIFICATION]) and a caveman technical plan
   (files, contracts, data, bound PRDs and ADRs), plus an ADR only when the feature
-  forces one; the human approves both. Use whenever the user runs /kodi.plan <story>,
+  forces one; the human approves both. Use whenever the user runs /kodi-plan <story>,
   or says "plan this feature", "spec this out", "I want to implement X", "let's plan
   this" — anytime an idea should become a PRD and a plan.
 ---
 
-# /kodi.plan <user story> — one feature, one PRD, one plan
+# /kodi-plan <user story> — one feature, one PRD, one plan
 
 Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
 `.claude/kodi-dev.yaml` names; the session context lists them.
@@ -87,7 +87,7 @@ per request; show the diff. On yes: PRD `status: Approved`, ADR `**Status:**
 Accepted` with the human's name and date, or it stays `Proposed` and the feature
 does not proceed to tasks.
 
-**Open markers block approval.** Point the human at `/kodi.clarify` or let them
+**Open markers block approval.** Point the human at `/kodi-clarify` or let them
 strike the marker; never approve over one.
 
 ## 6. Close
@@ -98,12 +98,12 @@ Say what exists and what is next:
 PRD:  <prd>/NNNN-<slug>.md   Approved
 Plan: <plan>/NNNN-<slug>.md
 ADR:  <adr>/NNNN-<slug>.md   Accepted | Proposed | none
-Next: /kodi.clarify NNNN (open items) or /kodi.tasks NNNN
+Next: /kodi-clarify NNNN (open items) or /kodi-tasks NNNN
 ```
 
 ## Never
 
 - Spawn more than one writer, or any planning manager. There are none.
 - Write a `<plan>/` phase document. The plan and the tickets are the plan.
-- Create tickets. That is `/kodi.tasks`.
+- Create tickets. That is `/kodi-tasks`.
 - Approve a PRD, accept an ADR, or strike a marker for the human.

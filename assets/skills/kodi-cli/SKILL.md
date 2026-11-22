@@ -105,7 +105,7 @@ kodi tickets delete 3 --yes
   branch/worktree creation entirely — use it when
   bundling several tickets onto one branch: only the first `start` in the batch
   omits it. `--worktree` and `--no-branch` are mutually exclusive (rejected).
-- `--autopilot <slug>` is what `/kodi.autopilot` uses: one worktree at
+- `--autopilot <slug>` is what `/kodi-autopilot` uses: one worktree at
   `.claude/worktrees/<slug>` on a branch named `<slug>`, instead of `slice/kodi-<id>`.
   The first ticket of a run cuts it, each later ticket reuses it. It refuses a slug that
   is not lowercase kebab-case, that names `sourceBranch` or `prTarget`, or that already

@@ -1,16 +1,16 @@
 ---
-name: kodi.build
+name: kodi-build
 description: >-
   Build one board ticket as a vertical slice in this session: start it with kodi, read
   its track with kodi guard, build both sides with their tests, have a read-only
   reviewer check the diff against the criteria when the track asks, bring every
   deviation to the human, and close with a PR that hands the ticket off. Use whenever
-  the user runs /kodi.build <ticket>, or says "start ticket 14", "build this
+  the user runs /kodi-build <ticket>, or says "start ticket 14", "build this
   ticket", "begin the next slice", "pick up the next ready ticket", "kick off the
   build".
 ---
 
-# /kodi.build [ticket…] — build one vertical slice
+# /kodi-build [ticket…] — build one vertical slice
 
 You build the slice yourself, in this session. You spawn at most two short-lived
 sub-agents, each once per round: `ui-designer` and `reviewer`, when the ticket's track
@@ -18,7 +18,7 @@ asks for them.
 
 ## 1. Ask, then start
 
-Ask every question below, even when the invocation already answers it. `/kodi.build
+Ask every question below, even when the invocation already answers it. `/kodi-build
 1780 in a worktree, use the new endpoint` fills in the first option of each question;
 it does not replace them. Use `AskUserQuestion`, four options at most; `Other` lets the
 human type any answer. In this order, because each needs the one before:
@@ -114,5 +114,5 @@ and wait for their go-ahead before the PR.
 ## 6. Report
 
 To the human: the per-criterion outcome, every deviation and the ruling on it, the
-last check result, the PR link, and anything worth a later `/kodi.security` or
-`/kodi.refactor`.
+last check result, the PR link, and anything worth a later `/kodi-security` or
+`/kodi-refactor`.

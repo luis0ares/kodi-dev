@@ -39,9 +39,9 @@ make install               # build + install the kodi binary globally from sourc
 
 - records the **kodi version** and asks where each **artifact folder** goes;
 - wires **six hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
-- installs the **commands** (`/kodi.discover`, `/kodi.plan`, `/kodi.clarify`,
-  `/kodi.tasks`, `/kodi.build`, `/kodi.autopilot`) plus the on-demand ones
-  (`/kodi.security`, `/kodi.refactor`), the **sub-agents**, and a `docs/` scaffold;
+- installs the **commands** (`/kodi-discover`, `/kodi-plan`, `/kodi-clarify`,
+  `/kodi-tasks`, `/kodi-build`, `/kodi-autopilot`) plus the on-demand ones
+  (`/kodi-security`, `/kodi-refactor`), the **sub-agents**, and a `docs/` scaffold;
 - configures your **board provider**, and writes `.claude/kodi-dev.yaml` — every field
   it can write, and every field it can't, is listed in full in [Configuration
   reference](#configuration-reference-kodi-devyaml) below.
@@ -63,7 +63,9 @@ the skills `discover`, `oplan`, `oreplan`, `tickets`, `retickets`, `ticket-start
 `security`, `refactor`. In 1.7.0 it was the nested build roster (`build-orchestrator`,
 `backend-engineer`, `frontend-engineer`, `backend-qa`, `frontend-qa`), the rule
 `ticket-completion.md`, and the `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "5"` env entry
-an earlier init wrote (a value you set yourself is kept).
+an earlier init wrote (a value you set yourself is kept). In 1.9.0 the commands were
+renamed from `kodi.<name>` to `kodi-<name>` (`/kodi.build` is now `/kodi-build`), so the
+old `.claude/skills/kodi.*` folders are removed.
 
 ### Hooks
 
@@ -215,18 +217,18 @@ way from the prompt to the ticket.
 
 | Command                            | Writer                | Output                                                                                                                         |
 | ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `/kodi.discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                           |
-| `/kodi.plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                         |
-| `/kodi.clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                             |
-| `/kodi.tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                          |
-| `/kodi.build <ticket>`             | the session           | the session builds the slice; `ui-designer` and a read-only `reviewer` when the track asks → PR to To Review                   |
-| `/kodi.autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/` |
-| `/kodi.security`, `/kodi.refactor` | main-loop             | audit reports / a tidied target                                                                                                |
+| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                           |
+| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                         |
+| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                             |
+| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                          |
+| `/kodi-build <ticket>`             | the session           | the session builds the slice; `ui-designer` and a read-only `reviewer` when the track asks → PR to To Review                   |
+| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/` |
+| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                |
 
-`/kodi.plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
+`/kodi-plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
 five questions with a recommended answer each, then a short PRD with inline
 `[NEEDS CLARIFICATION]` markers and a plan that names files, contracts and data.
-`/kodi.tasks` is spec-kit's `tasks` + tasks-to-issues: one vertical-slice ticket per
+`/kodi-tasks` is spec-kit's `tasks` + tasks-to-issues: one vertical-slice ticket per
 user story, its `T0nn` steps with exact paths, a requirement-to-ticket matrix the human
 approves, then `kodi tickets create` in the current iteration.
 
@@ -407,7 +409,7 @@ kodi gate --scoped src/a.ts     # …for these paths
 kodi gate --full --confirm      # the project's full gate — the closing ticket only
 ```
 
-The checks come from a fenced ` ```kodi-gate ` block in `CLAUDE.md` (`/kodi.discover`
+The checks come from a fenced ` ```kodi-gate ` block in `CLAUDE.md` (`/kodi-discover`
 writes it; add one by hand to an existing project):
 
 ````markdown
@@ -444,12 +446,12 @@ kodi add ./packs/fastapi-backend    # install a skill-pack (skills + CLAUDE.md f
 ```bash
 kodi init                    # once per project — wires the harness + board
 # in a Claude Code session:
-/kodi.discover                       # → thin CLAUDE.md, rules, PRD 0000, founding ADRs
-/kodi.plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001, approved by you
-/kodi.clarify 0001                   # → up to five questions, answers written back
-/kodi.tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
-/kodi.build 1                 # → build one slice, scoped checks, PR to To Review
-/kodi.autopilot                      # → a range of tickets in parallel waves, one PR, a report
-/kodi.security diff                  # → audit a scope you name → docs/security/ reports
-/kodi.refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name
+/kodi-discover                       # → thin CLAUDE.md, rules, PRD 0000, founding ADRs
+/kodi-plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001, approved by you
+/kodi-clarify 0001                   # → up to five questions, answers written back
+/kodi-tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
+/kodi-build 1                 # → build one slice, scoped checks, PR to To Review
+/kodi-autopilot                      # → a range of tickets in parallel waves, one PR, a report
+/kodi-security diff                  # → audit a scope you name → docs/security/ reports
+/kodi-refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name
 ```

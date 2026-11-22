@@ -1,5 +1,5 @@
 ---
-name: kodi.tasks
+name: kodi-tasks
 description: >-
   Turn one approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
   one pass: the tasks-writer derives one vertical-slice ticket per user story with
@@ -8,11 +8,11 @@ description: >-
   the ticket table with the requirement-to-ticket matrix; the human approves the table,
   tracks included, and the
   main-loop creates the tickets on the board through kodi in the current iteration.
-  Use whenever the user runs /kodi.tasks <prd>, or says "create the tickets",
+  Use whenever the user runs /kodi-tasks <prd>, or says "create the tickets",
   "break this into tasks", "put this on the board", "ticket up PRD 0019".
 ---
 
-# /kodi.tasks <prd number or path> — from approved spec to board
+# /kodi-tasks <prd number or path> — from approved spec to board
 
 Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
 `.claude/kodi-dev.yaml` names; the session context lists them.
@@ -22,8 +22,8 @@ The board is the source the build reads; the tasks file is the readable copy.
 
 ## 1. Refuse what is not ready
 
-- PRD `status: Draft` → stop: `/kodi.plan` or `/kodi.clarify` finishes it.
-- An open `[NEEDS CLARIFICATION]` in the PRD or the plan → stop: `/kodi.clarify`.
+- PRD `status: Draft` → stop: `/kodi-plan` or `/kodi-clarify` finishes it.
+- An open `[NEEDS CLARIFICATION]` in the PRD or the plan → stop: `/kodi-clarify`.
 - An ADR the plan binds still `Proposed` → stop: the human accepts it or the
   feature waits.
 - Tickets already tracing to this PRD: `kodi tickets list --all-iterations`, grep
@@ -54,7 +54,7 @@ result.
 
 Show the table, the matrix and the three lists in the terminal. The human approves
 the table as a whole or names rows to change — a track included; a change goes back to
-the writer once. The approved track is what `/kodi.build` and `/kodi.autopilot` follow:
+the writer once. The approved track is what `/kodi-build` and `/kodi-autopilot` follow:
 `trivial` builds with the scoped gate only, `standard` adds a reviewer of the diff,
 `risky` adds a human checkpoint before the PR.
 
@@ -77,7 +77,7 @@ file's `## Order` line. Finish:
 kodi tickets tree
 ```
 
-Show the tree. Point the human at `/kodi.build <first ready key>`.
+Show the tree. Point the human at `/kodi-build <first ready key>`.
 
 ## The closing ticket
 

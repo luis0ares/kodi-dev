@@ -29,17 +29,17 @@ Three laws hold across every command, as judgement:
 
 | Command                            | Grilling                     | Writer                | Output                                                                                                 |
 | ---------------------------------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/kodi.discover`                   | main-loop, topic by topic    | `discover-writer`     | thin `CLAUDE.md`, one rule per convention, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs |
-| `/kodi.plan <user story>`          | main-loop, five questions    | `plan-writer`         | `docs/prd/NNNN-<slug>.md` + `docs/plan/NNNN-<slug>.md`, ADR only when forced                           |
-| `/kodi.clarify <prd>`              | main-loop, five questions    | `plan-writer`         | answers in `## Clarifications`, ambiguous sentences replaced                                           |
-| `/kodi.tasks <prd>`                | main-loop approves the table | `tasks-writer`        | `docs/plan/NNNN-<slug>.tasks.md`, one ticket per user story on the board                               |
-| `/kodi.build <ticket>`             | —                            | the session           | the slice; `ui-designer`, `reviewer` when the track asks; PR in To Review                              |
-| `/kodi.autopilot`                  | the opening questions        | `engineer` per ticket | a range in parallel waves; `reviewer` per diff; one PR, a report in `docs/autopilot/`                  |
-| `/kodi.security`, `/kodi.refactor` | —                            | main-loop             | audit reports / a tidied target                                                                        |
+| `/kodi-discover`                   | main-loop, topic by topic    | `discover-writer`     | thin `CLAUDE.md`, one rule per convention, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs |
+| `/kodi-plan <user story>`          | main-loop, five questions    | `plan-writer`         | `docs/prd/NNNN-<slug>.md` + `docs/plan/NNNN-<slug>.md`, ADR only when forced                           |
+| `/kodi-clarify <prd>`              | main-loop, five questions    | `plan-writer`         | answers in `## Clarifications`, ambiguous sentences replaced                                           |
+| `/kodi-tasks <prd>`                | main-loop approves the table | `tasks-writer`        | `docs/plan/NNNN-<slug>.tasks.md`, one ticket per user story on the board                               |
+| `/kodi-build <ticket>`             | —                            | the session           | the slice; `ui-designer`, `reviewer` when the track asks; PR in To Review                              |
+| `/kodi-autopilot`                  | the opening questions        | `engineer` per ticket | a range in parallel waves; `reviewer` per diff; one PR, a report in `docs/autopilot/`                  |
+| `/kodi-security`, `/kodi-refactor` | —                            | main-loop             | audit reports / a tidied target                                                                        |
 
 ---
 
-## `/kodi.discover`
+## `/kodi-discover`
 
 **Goal:** establish the durable context every later command reads. The main-loop is the
 only one that talks to the human.
@@ -59,7 +59,7 @@ only one that talks to the human.
   one as-built PRD per module and one ADR per decision found. It never rewrites an
   `Accepted` document and never writes `briefing.md`.
 
-## `/kodi.plan <user story>`
+## `/kodi-plan <user story>`
 
 **Goal:** one feature, one PRD, one plan — spec-kit's `specify` + `plan` in one pass.
 
@@ -80,7 +80,7 @@ only one that talks to the human.
 - The human approves the PRD and the plan and accepts the ADR. An open marker blocks
   approval.
 
-## `/kodi.clarify <prd>`
+## `/kodi-clarify <prd>`
 
 **Goal:** close what the plan left open, as many times as needed.
 
@@ -90,7 +90,7 @@ only one that talks to the human.
 - The main-loop asks them one at a time; each answer goes to `## Clarifications` and
   replaces the ambiguous sentence in the PRD or the plan. No obsolete text survives.
 
-## `/kodi.tasks <prd>`
+## `/kodi-tasks <prd>`
 
 **Goal:** from an approved spec to the board — spec-kit's `tasks` + tasks-to-issues.
 
@@ -107,7 +107,7 @@ only one that talks to the human.
   does the main-loop run `kodi tickets create … --iteration "$ITERATION" --yes` in
   dependency order.
 
-## `/kodi.build <ticket>`
+## `/kodi-build <ticket>`
 
 **Goal:** one ticket, one vertical slice, one PR in To Review — built in the session.
 
@@ -137,7 +137,7 @@ only one that talks to the human.
 `tasks-writer` proposes the track; the human approves it in the ticket table. A track
 selects procedures and never relaxes an invariant: those are the CLI's and the hooks'.
 
-## `/kodi.autopilot [from <start> to <finish>]`
+## `/kodi-autopilot [from <start> to <finish>]`
 
 **Goal:** a range of tickets, unattended, one PR.
 
@@ -170,26 +170,26 @@ selects procedures and never relaxes an invariant: those are the CLI's and the h
 | Formatting                                  | the `format` hook                                                              |
 | No nesting                                  | no sub-agent has the `Agent` tool                                              |
 
-## On demand — `/kodi.security`, `/kodi.refactor`
+## On demand — `/kodi-security`, `/kodi-refactor`
 
-Neither is a build step. `/kodi.security` audits a scope the human names and writes one
-`docs/security/` report per confirmed breach. `/kodi.refactor <target>` cleans up a
+Neither is a build step. `/kodi-security` audits a scope the human names and writes one
+`docs/security/` report per confirmed breach. `/kodi-refactor <target>` cleans up a
 target the human names, behavior-preservingly, in small steps under a green suite.
 
 ## How the commands connect
 
 ```
-/kodi.discover ─► CLAUDE.md · rules · PRD 0000 · ADRs
+/kodi-discover ─► CLAUDE.md · rules · PRD 0000 · ADRs
       │
-/kodi.plan <story> ─► docs/prd/NNNN · docs/plan/NNNN · (ADR)      ◄─┐ human approves
+/kodi-plan <story> ─► docs/prd/NNNN · docs/plan/NNNN · (ADR)      ◄─┐ human approves
       │                                                             │
-/kodi.clarify NNNN ─► markers closed, sentences replaced ───────────┘
+/kodi-clarify NNNN ─► markers closed, sentences replaced ───────────┘
       │
-/kodi.tasks NNNN ─► docs/plan/NNNN.tasks.md · tickets on the board   ◄── human approves the table
+/kodi-tasks NNNN ─► docs/plan/NNNN.tasks.md · tickets on the board   ◄── human approves the table
       │
-/kodi.build <key> ─► slice · scoped checks · PR in To Review         ◄── human merges to Done
+/kodi-build <key> ─► slice · scoped checks · PR in To Review         ◄── human merges to Done
       or
-/kodi.autopilot ─► waves of slices · one PR · docs/autopilot/NNNN    ◄── human merges to Done
+/kodi-autopilot ─► waves of slices · one PR · docs/autopilot/NNNN    ◄── human merges to Done
 ```
 
 Every arrow is a file on disk or a ticket on the board. A command can be re-run after a

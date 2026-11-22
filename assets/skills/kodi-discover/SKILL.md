@@ -1,17 +1,17 @@
 ---
-name: kodi.discover
+name: kodi-discover
 description: >-
   Run kodi's Discovery: grill the human on the main thread to learn what they want to
   build (greenfield) or what already exists, how they work and where they want to go
   (brownfield, after an investigator maps the tree), then write the durable
   artifacts: a thin CLAUDE.md, one rule per convention, PRD 0000 product vision,
   founding ADRs, and on brownfield one as-built PRD per module and one ADR per
-  decision the code already took. Use whenever the user runs /kodi.discover, starts a
+  decision the code already took. Use whenever the user runs /kodi-discover, starts a
   new project, onboards kodi onto an existing repo, or says "let's figure out what
   we're building", "set up the project", "understand this codebase before we plan".
 ---
 
-# /kodi.discover — Discovery (main-loop, grilling, one writer)
+# /kodi-discover — Discovery (main-loop, grilling, one writer)
 
 You (main-loop) talk to the human. Sub-agents investigate or write; they never
 interview. There is no `briefing.md`; PRD 0000 is the briefing.
@@ -82,10 +82,10 @@ ADR's `## Decision`, the open questions. An ADR the human accepts gets
 `**Status:** Accepted` with their name and today's date; the rest stay `Proposed`.
 PRD 0000 becomes `status: Approved` on their yes.
 
-Then point them at `/kodi.plan <user story>` for the first feature.
+Then point them at `/kodi-plan <user story>` for the first feature.
 
 ## Never
 
 - Delegate the interview. Sub-agents cannot talk to the human.
-- Write a plan or tickets. That is `/kodi.plan` and `/kodi.tasks`.
+- Write a plan or tickets. That is `/kodi-plan` and `/kodi-tasks`.
 - Write `briefing.md`.

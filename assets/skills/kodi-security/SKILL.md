@@ -1,21 +1,21 @@
 ---
-name: kodi.security
+name: kodi-security
 description: >-
   Hunt for security vulnerabilities in a scope the HUMAN names — the current diff, a
   file or directory, a feature/endpoint, or the whole project — then rank the findings
   and write one report per confirmed breach under <security>/. Use whenever the user
-  runs /kodi.security, or says things like "check this for vulnerabilities", "security-review
+  runs /kodi-security, or says things like "check this for vulnerabilities", "security-review
   this endpoint", "is this auth safe", "audit tenancy/PII handling", "any injection risk
   here", "scan the dependencies for CVEs", "look for leaked secrets". It reviews,
   confirms and reports; it does not implement the fixes unless the human asks for them.
 ---
 
-# /kodi.security [scope] — Hunt for vulnerabilities in a named scope
+# /kodi-security [scope] — Hunt for vulnerabilities in a named scope
 
 Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
 `.claude/kodi-dev.yaml` names; the session context lists them.
 
-A **human-invoked audit**, not a build step. Nothing in `/kodi.build` runs it; you run
+A **human-invoked audit**, not a build step. Nothing in `/kodi-build` runs it; you run
 it when you want a surface checked.
 
 - **The scope is the human's call.** If the invocation names one (a path, a feature, an

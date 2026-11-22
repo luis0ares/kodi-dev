@@ -31,7 +31,7 @@ export function registerGateCommand(program: Command) {
       if (!cfg) {
         throw new Error(
           'kodi gate: CLAUDE.md has no ```kodi-gate block, so there is no gate to run. ' +
-            '/kodi.discover writes one.',
+            '/kodi-discover writes one.',
         );
       }
 

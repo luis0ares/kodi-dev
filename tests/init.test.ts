@@ -314,12 +314,12 @@ describe('installHarness (files only)', () => {
     for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa'])
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
     for (const sk of [
-      'kodi.discover',
-      'kodi.plan',
-      'kodi.clarify',
-      'kodi.tasks',
-      'kodi.build',
-      'kodi.autopilot',
+      'kodi-discover',
+      'kodi-plan',
+      'kodi-clarify',
+      'kodi-tasks',
+      'kodi-build',
+      'kodi-autopilot',
       'kodi-cli',
     ]) {
       expect(existsSync(join(dir, '.claude/skills', sk, 'SKILL.md'))).toBe(true);
@@ -336,7 +336,7 @@ describe('installHarness (files only)', () => {
   it('reinstalls edited agents and skills on a re-run, reporting them as updated', () => {
     installHarness(dir, { assetsDir: REPO_ASSETS });
     const agent = join(dir, '.claude/agents/plan-writer.md');
-    const skill = join(dir, '.claude/skills/kodi.tasks/SKILL.md');
+    const skill = join(dir, '.claude/skills/kodi-tasks/SKILL.md');
     const reviewer = join(dir, '.claude/agents/reviewer.md');
     const pristine = [agent, skill, reviewer].map((f) => readFileSync(f, 'utf-8'));
     for (const f of [agent, skill, reviewer]) writeFileSync(f, 'stale local edit\n', 'utf-8');
@@ -348,7 +348,7 @@ describe('installHarness (files only)', () => {
     expect(changed).toEqual(
       expect.arrayContaining([
         '.claude/agents/plan-writer.md (updated)',
-        join('.claude/skills/kodi.tasks', 'SKILL.md') + ' (updated)',
+        join('.claude/skills/kodi-tasks', 'SKILL.md') + ' (updated)',
         '.claude/agents/reviewer.md (updated)',
       ]),
     );
