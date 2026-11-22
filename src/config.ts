@@ -26,6 +26,7 @@ export interface ColumnMap {
  * every agent read them from this file.
  */
 export const ARTIFACT_KINDS = [
+  'design',
   'prd',
   'plan',
   'adr',
@@ -39,6 +40,7 @@ export type ArtifactPaths = Record<ArtifactKind, string>;
 
 /** What each folder holds, as `kodi init` asks for it. */
 export const ARTIFACT_DESCRIPTIONS: Record<ArtifactKind, string> = {
+  design: 'approved design artifacts: canvases, frames, HTML prototypes',
   prd: 'PRDs, the product vision (PRD 0000) included',
   plan: 'technical plans and their tasks files',
   adr: 'architecture decision records',
@@ -49,6 +51,7 @@ export const ARTIFACT_DESCRIPTIONS: Record<ArtifactKind, string> = {
 };
 
 export const DEFAULT_ARTIFACT_PATHS: ArtifactPaths = {
+  design: 'docs/artifacts',
   prd: 'docs/prd',
   plan: 'docs/plan',
   adr: 'docs/adr',

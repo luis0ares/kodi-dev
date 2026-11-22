@@ -59,12 +59,15 @@ artifact folders below and the ticket board, so every command can be re-run afte
 You do not auto-advance; the human runs each one.
 
 - \`/kodi-discover\` — the project's CLAUDE.md, rules, PRD 0000 and founding ADRs.
-- \`/kodi-plan <user story>\` — one feature's PRD and technical plan.
+- \`/kodi-design <user story>\` — for anything a user sees: the visual artifact,
+  drawn with the human and approved before the plan.
+- \`/kodi-plan <user story>\` — one feature's PRD and technical plan, from the
+  approved artifact when there is one.
 - \`/kodi-clarify <prd>\` — close what the plan left open.
 - \`/kodi-tasks <prd>\` — one ticket per user story, each with a track, approved as a
   table, then created on the board.
 - \`/kodi-build <ticket>\` — you build the slice yourself; the ticket's track says
-  whether a designer, a reviewer and a human checkpoint run.
+  whether a reviewer and a human checkpoint run.
 - \`/kodi-autopilot\` — a range of tickets, unattended, in parallel waves, one PR and a
   report in \`<autopilot>/\`.
 - On demand, never inside another command: \`/kodi-security\` (audit a scope the human

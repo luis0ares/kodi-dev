@@ -29,7 +29,23 @@ Never paraphrase it, in a brief, a question or a file.
 
 No story typed → ask for one sentence: who, wants what, so that what. Then continue.
 
-## 2. Grill, five questions at most, one at a time
+## 2. The design artifact
+
+When the story creates or changes anything a user sees, the plan is drawn from an
+approved design artifact. Look for it in `<design>/README.md`: an `Approved` row whose
+owner's words match this story, or that the human names.
+
+- **Found:** it is the design's source of truth for this plan. Read its README section
+  and the artboard list; hand its folder to the writer.
+- **Not found:** the first question offers `Design it first with /kodi-design
+  (Recommended)` — stop here and point the human at `/kodi-design <the same story>` —
+  and `Plan without an artifact`, for a change small enough that the design system
+  already decides it.
+- **Found but Draft:** the same question; a draft is not a source of truth.
+
+A story with nothing visible skips this section.
+
+## 3. Grill, five questions at most, one at a time
 
 Before anything is written. Read the story and find what admits two readings, in
 priority: scope and non-goals, permissions and tenancy, user experience and states,
@@ -46,7 +62,7 @@ Stop when the human says so or at five. Record every answer verbatim. A question
 you can answer from the tree (a route exists, a table has a column) is answered by
 `Grep`, not asked.
 
-## 3. Numbers and neighbours
+## 4. Numbers and neighbours
 
 - PRD number: `ls <prd> | grep -oE '^[0-9]{4}' | sort | tail -1`, plus one.
 - Plan number: the same number as the PRD.
@@ -56,7 +72,7 @@ you can answer from the tree (a route exists, a table has a column) is answered 
   directory.
 - Owner: the git user unless named.
 
-## 4. Spawn `plan-writer` in PLAN mode
+## 5. Spawn `plan-writer` in PLAN mode
 
 ```
 MODE: PLAN
@@ -65,6 +81,7 @@ Grilling answers (verbatim): - Q: … → A: …
 PRD number: NNNN   Plan number: NNNN   ADR number if needed: NNNN
 Owner: <name>   Date: <YYYY-MM-DD>
 Neighbours (read nothing else): <paths>
+Design artifact: <design>/<slug>/ (Approved <date>), or none
 ```
 
 It returns the PRD path, the plan path, an ADR path or `no ADR`, the markers left
@@ -73,7 +90,7 @@ with a recommended answer each, and an ADR conflict if any.
 **ADR conflict → stop.** Show the ADR line and the story sentence side by side.
 Changing the ADR is the human's decision; nothing proceeds until they make it.
 
-## 5. Sign-off
+## 6. Sign-off
 
 Show in the terminal, not by path:
 
@@ -90,7 +107,7 @@ does not proceed to tasks.
 **Open markers block approval.** Point the human at `/kodi-clarify` or let them
 strike the marker; never approve over one.
 
-## 6. Close
+## 7. Close
 
 Say what exists and what is next:
 

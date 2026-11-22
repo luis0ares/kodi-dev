@@ -30,10 +30,11 @@ Three laws hold across every command, as judgement:
 | Command                            | Grilling                     | Writer                | Output                                                                                                 |
 | ---------------------------------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
 | `/kodi-discover`                   | main-loop, topic by topic    | `discover-writer`     | thin `CLAUDE.md`, one rule per convention, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs |
+| `/kodi-design <user story>`        | main-loop, five questions    | the session           | an approved visual artifact in `docs/artifacts/<slug>/`, indexed in its README                         |
 | `/kodi-plan <user story>`          | main-loop, five questions    | `plan-writer`         | `docs/prd/NNNN-<slug>.md` + `docs/plan/NNNN-<slug>.md`, ADR only when forced                           |
 | `/kodi-clarify <prd>`              | main-loop, five questions    | `plan-writer`         | answers in `## Clarifications`, ambiguous sentences replaced                                           |
 | `/kodi-tasks <prd>`                | main-loop approves the table | `tasks-writer`        | `docs/plan/NNNN-<slug>.tasks.md`, one ticket per user story on the board                               |
-| `/kodi-build <ticket>`             | —                            | the session           | the slice; `ui-designer`, `reviewer` when the track asks; PR in To Review                              |
+| `/kodi-build <ticket>`             | —                            | the session           | the slice; `reviewer` when the track asks; PR in To Review                                             |
 | `/kodi-autopilot`                  | the opening questions        | `engineer` per ticket | a range in parallel waves; `reviewer` per diff; one PR, a report in `docs/autopilot/`                  |
 | `/kodi-security`, `/kodi-refactor` | —                            | main-loop             | audit reports / a tidied target                                                                        |
 
@@ -59,9 +60,33 @@ only one that talks to the human.
   one as-built PRD per module and one ADR per decision found. It never rewrites an
   `Accepted` document and never writes `briefing.md`.
 
+## `/kodi-design <user story>`
+
+**Goal:** the visual artifact for one feature, approved before it is planned.
+
+- Runs in the session, because the artifact is iterated with the human and the drawing
+  tools belong to the session. No sub-agent.
+- **Evaluates before it asks:** the tools the session has for a visual artifact (a
+  canvas or artifact tool, a Figma connector, a design MCP server; a static HTML page
+  always works), the skills installed that serve design, and the visual system the
+  stack and the tree already use. It asks only what it could not settle.
+- Grills at most five questions: the screens and who uses them, the flow and every
+  state, the visual libraries, breakpoints and accessibility, the tool when several fit.
+- Draws one artboard or section per screen and state, an anatomy of the data each part
+  shows, and notes for the rules a drawing cannot show. Iterates until the human
+  approves.
+- Saves the snapshot under `<design>/<slug>/` and a row in `<design>/README.md` — link,
+  version, status, what each artboard holds.
+- The artifact is the source of truth from then on: `plan-writer` describes what it
+  shows, `tasks-writer` cites the artboards in each ticket's `Design:` line, and the
+  build builds them.
+
 ## `/kodi-plan <user story>`
 
 **Goal:** one feature, one PRD, one plan — spec-kit's `specify` + `plan` in one pass.
+
+- A story with anything visible is planned from an approved `/kodi-design` artifact.
+  With none, the first question recommends running `/kodi-design` first.
 
 - The user story typed after the command is copied **verbatim**; it becomes
   `## In the owner's words` at the top of the PRD.
@@ -117,9 +142,9 @@ only one that talks to the human.
   reads the ticket and the plan sections it names once, builds both sides of the
   contract and their tests, and checks with `kodi gate --scoped`. One context wrote both
   sides, so there is no step to make them fit.
-- **`ui-designer`** runs before the screen is built when the track allows it and the
-  slice creates or changes rendered output. It composes the primitives (`shadcn`,
-  `frontend-design`) and returns components plus a short spec.
+- **The design is already settled.** A slice that renders UI builds what the artifact
+  its ticket's `Design:` line names shows. A conflict between the artifact and the plan,
+  the ticket or the tree stops that point for the human.
 - **`reviewer`** runs when the track asks: read-only (`Read, Grep, Glob`), it receives
   the diff and the numbered criteria and nothing else, and returns MET or NOT MET per
   criterion. Its value is that it never saw the reasoning. Two rounds at most.
@@ -128,11 +153,11 @@ only one that talks to the human.
   `risky` track the human also sees the result before the PR.
 - `kodi pr create` opens the PR and hands the ticket off to To review in the same step.
 
-| track      | what runs                                               |
-| ---------- | ------------------------------------------------------- |
-| `trivial`  | the session + the scoped gate                           |
-| `standard` | + `reviewer` of the diff; `ui-designer` when UI changes |
-| `risky`    | + a human checkpoint before the PR                      |
+| track      | what runs                          |
+| ---------- | ---------------------------------- |
+| `trivial`  | the session + the scoped gate      |
+| `standard` | + `reviewer` of the diff           |
+| `risky`    | + a human checkpoint before the PR |
 
 `tasks-writer` proposes the track; the human approves it in the ticket table. A track
 selects procedures and never relaxes an invariant: those are the CLI's and the hooks'.
@@ -180,6 +205,8 @@ target the human names, behavior-preservingly, in small steps under a green suit
 
 ```
 /kodi-discover ─► CLAUDE.md · rules · PRD 0000 · ADRs
+      │
+/kodi-design <story> ─► docs/artifacts/<slug>/ · README row          ◄── human approves
       │
 /kodi-plan <story> ─► docs/prd/NNNN · docs/plan/NNNN · (ADR)      ◄─┐ human approves
       │                                                             │

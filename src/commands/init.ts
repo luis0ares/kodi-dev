@@ -353,6 +353,8 @@ export const RETIRED_ASSETS = [
   '.claude/agents/frontend-qa.md', // merged into reviewer
   // 1.7.0: enforced by the CLI (set-status Done, pr create's hand-off) instead.
   '.claude/rules/ticket-completion.md',
+  // 1.10.0: design moved to planning, as the /kodi-design artifact.
+  '.claude/agents/ui-designer.md',
   // 1.9.0: the commands are named kodi-<name> instead of kodi.<name>.
   '.claude/skills/kodi.discover',
   '.claude/skills/kodi.plan',

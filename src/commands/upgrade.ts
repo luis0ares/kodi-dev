@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import spawn from 'cross-spawn';
-import { findProjectRoot, type BoardConfig } from '../config.js';
+import { ARTIFACT_KINDS, artifactPaths, findProjectRoot, type BoardConfig } from '../config.js';
 import { readlinePrompter, type Prompter } from '../prompt.js';
 import { forceUpdate, isNewerVersion } from '../update-check.js';
 import {
@@ -50,13 +50,21 @@ export async function upgradeProject(
         `${running}. Update kodi first (kodi update).`,
     };
   }
-  const config: BoardConfig = { ...existing, kodiVersion: running };
+  // A folder kind this kodi added is written with its default, so the file still
+  // names every folder; the human can move it by editing the file.
+  const added = ARTIFACT_KINDS.filter((k) => !existing.paths?.[k]);
+  const config: BoardConfig = {
+    ...existing,
+    kodiVersion: running,
+    paths: artifactPaths(existing),
+  };
   const lines = installHarness(root, {
     provider: config.provider,
     paths: config.paths,
     assetsDir: opts.assetsDir,
   });
   writeState(root, config);
+  for (const k of added) lines.push(`paths.${k}: ${config.paths![k]} (new folder, default)`);
   return { kind: 'upgraded', from: existing.kodiVersion, to: running, lines };
 }
 

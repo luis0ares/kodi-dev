@@ -56,7 +56,14 @@ Grilling answers (verbatim): - Q: … → A: …
 PRD number: NNNN   Plan number: NNNN   ADR number if needed: NNNN
 Owner: <name>   Date: <YYYY-MM-DD>
 Neighbours (read nothing else): <paths>
+Design artifact: <design>/<slug>/ (Approved <date>), or none
 ```
+
+**A design artifact is the source of truth for everything visible.** Read its section
+in `<design>/README.md`, then its artboards or pages and their notes, by name. The PRD's
+requirements and the plan's `## Frontend` describe what it shows; they do not redesign
+it. Where the artifact and the owner's words cannot both hold, write a
+`[NEEDS CLARIFICATION]` that quotes both, and pick neither.
 
 ### `<prd>/NNNN-<slug>.md`, short prose
 
@@ -69,6 +76,7 @@ owner: <owner>
 created: <date>
 related-adrs: [<numbers>]
 related-prds: [<files>]
+design: <design>/<slug>/   # or none
 ---
 
 # PRD NNNN — <title>
@@ -127,7 +135,9 @@ Use cases. Repositories. Worker tasks + queue. Pattern file to copy.
 
 ## Frontend
 Module path. Routes/screens. Components. Queries/mutations. i18n namespaces.
-Design-system sections that bind (grep the design-system document CLAUDE.md names, cite headings; "none" if the project has none).
+Design: the artifact folder, and per screen the artboard or page section that draws it
+(`<design>/<slug>/Main`, `…/Mobile`); "none" when no artifact was given. Design-system
+headings that bind, when the project has a design-system document.
 Pattern file to copy.
 
 ## Contract

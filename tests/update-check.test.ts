@@ -101,7 +101,9 @@ describe('checkForUpdate', () => {
   it('is silent (never throws, never installs) when the registry is unreachable', async () => {
     const fetchLatest = vi.fn().mockResolvedValue(null);
     const run = vi.fn();
-    await expect(checkForUpdate('kodi-dev', '1.0.0', { cachePath, now: () => 0, fetchLatest, run })).resolves.toBeUndefined();
+    await expect(
+      checkForUpdate('kodi-dev', '1.0.0', { cachePath, now: () => 0, fetchLatest, run }),
+    ).resolves.toBeUndefined();
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -109,7 +111,10 @@ describe('checkForUpdate', () => {
     const fetchLatest = vi.fn().mockResolvedValue('1.5.0');
     await checkForUpdate('kodi-dev', '1.5.0', { cachePath, now: () => 42, fetchLatest });
     expect(existsSync(cachePath)).toBe(true);
-    expect(JSON.parse(readFileSync(cachePath, 'utf-8'))).toEqual({ checkedAt: 42, latest: '1.5.0' });
+    expect(JSON.parse(readFileSync(cachePath, 'utf-8'))).toEqual({
+      checkedAt: 42,
+      latest: '1.5.0',
+    });
   });
 });
 

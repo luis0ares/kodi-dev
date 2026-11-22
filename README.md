@@ -39,7 +39,7 @@ make install               # build + install the kodi binary globally from sourc
 
 - records the **kodi version** and asks where each **artifact folder** goes;
 - wires **six hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
-- installs the **commands** (`/kodi-discover`, `/kodi-plan`, `/kodi-clarify`,
+- installs the **commands** (`/kodi-discover`, `/kodi-design`, `/kodi-plan`, `/kodi-clarify`,
   `/kodi-tasks`, `/kodi-build`, `/kodi-autopilot`) plus the on-demand ones
   (`/kodi-security`, `/kodi-refactor`), the **sub-agents**, and a `docs/` scaffold;
 - configures your **board provider**, and writes `.claude/kodi-dev.yaml` — every field
@@ -65,7 +65,8 @@ the skills `discover`, `oplan`, `oreplan`, `tickets`, `retickets`, `ticket-start
 `ticket-completion.md`, and the `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "5"` env entry
 an earlier init wrote (a value you set yourself is kept). In 1.9.0 the commands were
 renamed from `kodi.<name>` to `kodi-<name>` (`/kodi.build` is now `/kodi-build`), so the
-old `.claude/skills/kodi.*` folders are removed.
+old `.claude/skills/kodi.*` folders are removed. In 1.10.0 `ui-designer` was retired:
+design moved before planning, as the `/kodi-design` artifact.
 
 ### Hooks
 
@@ -215,15 +216,16 @@ durable artifact, so a command can be re-run or resumed after a `/clear` or `/co
 The owner's words are copied verbatim into every artifact; nothing is paraphrased on the
 way from the prompt to the ticket.
 
-| Command                            | Writer                | Output                                                                                                                         |
-| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                           |
-| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                         |
-| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                             |
-| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                          |
-| `/kodi-build <ticket>`             | the session           | the session builds the slice; `ui-designer` and a read-only `reviewer` when the track asks → PR to To Review                   |
-| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/` |
-| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                |
+| Command                            | Writer                | Output                                                                                                                              |
+| ---------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                |
+| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/` |
+| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                              |
+| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                  |
+| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                               |
+| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review               |
+| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`      |
+| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                     |
 
 `/kodi-plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
 five questions with a recommended answer each, then a short PRD with inline
@@ -447,7 +449,8 @@ kodi add ./packs/fastapi-backend    # install a skill-pack (skills + CLAUDE.md f
 kodi init                    # once per project — wires the harness + board
 # in a Claude Code session:
 /kodi-discover                       # → thin CLAUDE.md, rules, PRD 0000, founding ADRs
-/kodi-plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001, approved by you
+/kodi-design I want a rate limiter…  # → docs/artifacts/<slug>/, the screens, approved by you
+/kodi-plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001 from it, approved by you
 /kodi-clarify 0001                   # → up to five questions, answers written back
 /kodi-tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
 /kodi-build 1                 # → build one slice, scoped checks, PR to To Review

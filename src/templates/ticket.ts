@@ -13,7 +13,7 @@ export type TicketStatus = z.infer<typeof TicketStatusSchema>;
 
 /**
  * How much ceremony a ticket's build pays. A track selects procedures — whether a
- * reviewer, a designer, a human checkpoint run. It never relaxes an invariant: those
+ * reviewer or a human checkpoint runs. It never relaxes an invariant: those
  * live in the CLI and the hooks, and no track switches them off.
  */
 export const TICKET_TRACKS = ['trivial', 'standard', 'risky'] as const;

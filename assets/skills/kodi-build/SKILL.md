@@ -12,9 +12,9 @@ description: >-
 
 # /kodi-build [ticket…] — build one vertical slice
 
-You build the slice yourself, in this session. You spawn at most two short-lived
-sub-agents, each once per round: `ui-designer` and `reviewer`, when the ticket's track
-asks for them.
+You build the slice yourself, in this session. You spawn at most one short-lived
+sub-agent per round: `reviewer`, when the ticket's track asks for it. The design was
+settled before planning, by `/kodi-design`; the ticket's `Design:` line names it.
 
 ## 1. Ask, then start
 
@@ -49,7 +49,7 @@ Then:
    ```
 
 2. **Read the track.** `kodi guard <key>` prints what this ticket's track asks for:
-   designer, reviewer, human checkpoint. Follow it; the human approved the track with
+   reviewer, human checkpoint. Follow it; the human approved the track with
    the ticket table, so it is not re-judged here.
 
 ## 2. Build
@@ -58,10 +58,10 @@ Read `.claude/agents/engineer.md` and work as it says, in this session: read the
 ticket and the plan sections it names once, invoke the skills the slice needs, follow
 the `T0nn` steps, write the tests in the same pass, and keep every `DEVIATION:` line.
 
-- **Designer.** When `kodi guard` says `when the slice creates or changes rendered UI`
-  and this slice does, spawn `ui-designer` before you build the screen, with the
-  ticket key and the design-system headings the plan's `## Frontend` cites. Build the
-  frontend against the components and spec it returns.
+- **Design.** A slice that renders UI builds what the artifact its `Design:` line names
+  shows. Where the artifact and the plan, the ticket or the tree cannot all be true, the
+  engineer file's rule applies: that point stops and goes to the human now, not at the
+  PR.
 - **Checks.** `kodi gate --scoped <paths>` while you iterate. At the end of every turn
   the Stop hook runs the scoped checks for everything the slice changed; when they are
   red, the turn continues with the failing output.

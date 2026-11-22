@@ -15,7 +15,7 @@ description: >-
   <commentary>One ticket, both sides, one context.</commentary>
   </example>
 
-  Do not use this agent to review a slice (reviewer), to design UI (ui-designer), for a
+  Do not use this agent to review a slice (reviewer), to design UI (/kodi-design), for a
   security audit (/kodi-security) or a standalone refactor (/kodi-refactor).
 color: green
 tools: Read, Write, Edit, Grep, Glob, Bash, Skill
@@ -34,13 +34,21 @@ invoke. You spawn nothing.
   `## Frontend`, `## Contract` and `## Rules that bind` sections.
 - `CLAUDE.md` for the stack, and the `.claude/rules/` files that apply to the paths you
   touch. A rule missed is a red check later.
-- When the slice renders UI: the design-system headings the plan cites, and the
-  ui-designer's spec when one was handed to you.
+- When the slice renders UI: the design artifact the ticket's `Design:` line names —
+  its section in `<design>/README.md`, then the artboards or pages it lists, notes
+  included. It is the source of truth for everything visible: build what it shows.
 - The touch paths and the one pattern file. Grep before Read; read big files with
   `offset`/`limit`.
 
 When the ticket and the code disagree, the code is the fact and the ticket the intent:
 build to the intent and say where they differ.
+
+When the design artifact and the plan, the ticket or the tree cannot all be true, stop
+that point: leave it unbuilt, build what does not depend on it, and report it as a
+`DEVIATION:` with the artboard or note quoted. The human rules; you do not pick.
+
+Folders written `<design>/`, `<plan>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names.
 
 ## Build
 

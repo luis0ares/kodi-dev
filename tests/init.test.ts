@@ -301,17 +301,10 @@ describe('installHarness (files only)', () => {
     expect(settings.env).toBeUndefined();
     // the SessionStart hook is wired
     expect(settings.hooks.SessionStart[0].hooks[0].command).toBe('kodi hook session-start');
-    for (const a of [
-      'discover-writer',
-      'plan-writer',
-      'tasks-writer',
-      'ui-designer',
-      'engineer',
-      'reviewer',
-    ]) {
+    for (const a of ['discover-writer', 'plan-writer', 'tasks-writer', 'engineer', 'reviewer']) {
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(true);
     }
-    for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa'])
+    for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa', 'ui-designer'])
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
     for (const sk of [
       'kodi-discover',
@@ -319,6 +312,7 @@ describe('installHarness (files only)', () => {
       'kodi-clarify',
       'kodi-tasks',
       'kodi-build',
+      'kodi-design',
       'kodi-autopilot',
       'kodi-cli',
     ]) {

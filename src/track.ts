@@ -8,23 +8,20 @@ import type { TicketTrack } from './templates/ticket.js';
  */
 export interface TrackProcedure {
   reviewer: boolean;
-  /** `when-ui`: only when the slice creates or changes rendered output. */
-  designer: false | 'when-ui';
   /** A human looks at the result before the PR opens. */
   checkpoint: boolean;
 }
 
 export const TRACK_PROCEDURES: Record<TicketTrack, TrackProcedure> = {
-  trivial: { reviewer: false, designer: false, checkpoint: false },
-  standard: { reviewer: true, designer: 'when-ui', checkpoint: false },
-  risky: { reviewer: true, designer: 'when-ui', checkpoint: true },
+  trivial: { reviewer: false, checkpoint: false },
+  standard: { reviewer: true, checkpoint: false },
+  risky: { reviewer: true, checkpoint: true },
 };
 
 export function renderProcedure(key: string, track: TicketTrack): string {
   const p = TRACK_PROCEDURES[track];
   return [
     `${key}  track: ${track}`,
-    `  ui-designer: ${p.designer ? 'when the slice creates or changes rendered UI' : 'no'}`,
     `  reviewer:    ${p.reviewer ? 'yes — the diff and the numbered criteria, nothing else' : 'no'}`,
     `  checkpoint:  ${p.checkpoint ? 'yes — the human sees the result before the PR' : 'no'}`,
     '  gate:        scoped to the diff, every track (Stop hook, kodi gate --scoped)',

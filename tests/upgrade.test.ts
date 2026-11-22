@@ -59,7 +59,7 @@ describe('artifact folders', () => {
   });
 
   it('asks every folder, each prefilled, and skips tickets on azure', async () => {
-    const { prompter, asked } = scripted(['specs/prd']);
+    const { prompter, asked } = scripted(['', 'specs/prd']); // design kept, prd changed
     const paths = await askArtifactPaths(prompter, 'local');
     expect(asked.map(([, def]) => def)).toEqual(Object.values(DEFAULT_ARTIFACT_PATHS));
     expect(paths.prd).toBe('specs/prd');
@@ -92,7 +92,7 @@ describe('artifact folders', () => {
 
 describe('init', () => {
   it('records the kodi version and the folders, and scaffolds them', async () => {
-    const { prompter } = scripted(['specs/prd']);
+    const { prompter } = scripted(['', 'specs/prd']); // design kept, prd changed
     await runInit(dir, prompter, { provider: 'local', assetsDir: ASSETS });
     const cfg = config();
     expect(cfg.kodiVersion).toBe(version);
@@ -133,6 +133,11 @@ describe('upgrade', () => {
     expect(out).toMatchObject({ kind: 'upgraded', from: '1.6.1', to: '9.9.9' });
     expect(asked).toEqual([]);
     expect(config()).toMatchObject({ kodiVersion: '9.9.9', paths: { prd: 'specs/prd' } });
+    // every folder kind is written out, the ones the project lacked at their default
+    expect(config().paths).toEqual({ ...DEFAULT_ARTIFACT_PATHS, prd: 'specs/prd' });
+    expect(out.kind === 'upgraded' && out.lines).toContain(
+      'paths.design: docs/artifacts (new folder, default)',
+    );
     expect(existsSync(join(dir, '.claude', 'agents', 'engineer.md'))).toBe(true);
     expect(existsSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'))).toBe(false);
     expect(existsSync(join(dir, '.claude', 'settings.json'))).toBe(true);

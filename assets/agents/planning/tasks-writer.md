@@ -102,6 +102,7 @@ context, in this order:
 Owner's words: "<verbatim>"
 Covers: R-003, R-004
 Plan: <plan>/NNNN-<slug>.md
+Design: <design>/<slug>/ — <the artboards or sections this ticket builds; only when it renders UI>
 Touch: <paths>
 Pattern: <path>
 Contract: <route, shapes, status codes — only when both sides run>

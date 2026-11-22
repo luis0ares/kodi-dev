@@ -96,20 +96,12 @@ describe('touch overlap', () => {
 });
 
 describe('track procedures', () => {
-  it('trivial runs no reviewer, no designer, no checkpoint', () => {
-    expect(TRACK_PROCEDURES.trivial).toEqual({
-      reviewer: false,
-      designer: false,
-      checkpoint: false,
-    });
+  it('trivial runs no reviewer and no checkpoint', () => {
+    expect(TRACK_PROCEDURES.trivial).toEqual({ reviewer: false, checkpoint: false });
   });
 
-  it('standard adds the reviewer, and the designer when UI changes', () => {
-    expect(TRACK_PROCEDURES.standard).toEqual({
-      reviewer: true,
-      designer: 'when-ui',
-      checkpoint: false,
-    });
+  it('standard adds the reviewer', () => {
+    expect(TRACK_PROCEDURES.standard).toEqual({ reviewer: true, checkpoint: false });
   });
 
   it('risky adds a human checkpoint before the PR', () => {
