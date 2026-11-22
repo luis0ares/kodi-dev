@@ -1,0 +1,145 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  changedFiles,
+  commandSegments,
+  globToRegExp,
+  invokesFullGate,
+  loadGateConfig,
+  planChecks,
+  renderResults,
+  runChecks,
+  truncate,
+} from '../src/gate.js';
+import { GATE_CLAUDE_MD, gitRepo } from './helpers/git-repo.js';
+
+describe('kodi-gate block', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = gitRepo();
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reads full, heavy, scoped and format from CLAUDE.md', () => {
+    const cfg = loadGateConfig(dir)!;
+    expect(cfg.full).toBe('make ci');
+    expect(cfg.heavy).toEqual(['make gate-backend']);
+    expect(cfg.scoped.map((c) => c.name)).toEqual(['backend', 'types']);
+    expect(cfg.format).toHaveLength(1);
+  });
+
+  it('is undefined when CLAUDE.md has no block', () => {
+    writeFileSync(join(dir, 'CLAUDE.md'), '# no gate here\n');
+    expect(loadGateConfig(dir)).toBeUndefined();
+  });
+
+  it('refuses an invalid block with the field that is wrong', () => {
+    writeFileSync(
+      join(dir, 'CLAUDE.md'),
+      '```kodi-gate\nscoped:\n  - paths: []\n    run: x\n```\n',
+    );
+    expect(() => loadGateConfig(dir)).toThrow(/scoped\.0\.paths/);
+  });
+
+  it('lists committed, uncommitted and untracked changes, never deleted ones', () => {
+    execFileSync('git', ['-C', dir, 'switch', '-q', '-c', 'slice/kodi-1']);
+    mkdirSync(join(dir, 'backend'));
+    writeFileSync(join(dir, 'backend', 'a.py'), 'x = 1\n');
+    execFileSync('git', ['-C', dir, 'add', '.']);
+    execFileSync('git', ['-C', dir, 'commit', '-q', '-m', 'a']);
+    writeFileSync(join(dir, 'CLAUDE.md'), GATE_CLAUDE_MD + '\nmore\n');
+    writeFileSync(join(dir, 'backend', 'b.py'), 'y = 2\n');
+    expect(changedFiles(dir, 'main')).toEqual(['CLAUDE.md', 'backend/a.py', 'backend/b.py']);
+  });
+
+  it('is empty when nothing changed', () => {
+    expect(changedFiles(dir, 'main')).toEqual([]);
+  });
+});
+
+describe('scoped checks', () => {
+  const cfg = {
+    scoped: [
+      { name: 'backend', paths: ['backend/**/*.py'], cwd: 'backend', run: 'ruff {files}' },
+      { name: 'tests', paths: ['backend/**/*.py'], cwd: 'backend', run: 'pytest {tests}' },
+      { name: 'types', paths: ['frontend/**/*.{ts,tsx}'], run: 'tsc --noEmit' },
+    ],
+  };
+
+  it('runs only the checks whose paths changed, with files relative to cwd', () => {
+    const planned = planChecks(cfg.scoped, ['backend/app/x.py', 'README.md'], '/repo');
+    expect(planned.map((p) => p.name)).toEqual(['backend']);
+    expect(planned[0].command).toBe('ruff app/x.py');
+    expect(planned[0].cwd).toBe('/repo/backend');
+  });
+
+  it('fills {tests} with the changed test files only, and skips a check with none', () => {
+    const planned = planChecks(
+      cfg.scoped,
+      ['backend/app/x.py', 'backend/tests/test_x.py', 'frontend/src/a.tsx'],
+      '/repo',
+    );
+    expect(planned.map((p) => [p.name, p.command])).toEqual([
+      ['backend', 'ruff app/x.py tests/test_x.py'],
+      ['tests', 'pytest tests/test_x.py'],
+      ['types', 'tsc --noEmit'],
+    ]);
+  });
+
+  it('runs checks in order and reports the tail of each failure', () => {
+    const planned = planChecks(cfg.scoped, ['frontend/a.ts', 'backend/a.py'], '/repo');
+    const results = runChecks('/nonexistent', planned, (command) =>
+      command.startsWith('tsc')
+        ? { code: 2, output: 'src/a.ts(1,1): error TS2322' }
+        : { code: 0, output: '' },
+    );
+    expect(results.map((r) => r.code)).toEqual([0, 2]);
+    const text = renderResults(results);
+    expect(text).toContain('ok    backend');
+    expect(text).toContain('FAIL  types');
+    expect(text).toContain('error TS2322');
+  });
+
+  it('keeps the last lines of long output', () => {
+    const long = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n');
+    const t = truncate(long, 10);
+    expect(t.split('\n')).toHaveLength(11);
+    expect(t).toMatch(/^… 90 lines cut/);
+    expect(t).toMatch(/line 99$/);
+  });
+});
+
+describe('globs', () => {
+  it.each([
+    ['backend/**/*.py', 'backend/a.py', true],
+    ['backend/**/*.py', 'backend/x/y/a.py', true],
+    ['backend/**/*.py', 'frontend/a.py', false],
+    ['*.md', 'docs/deep/a.md', true],
+    ['src/*.ts', 'src/a/b.ts', false],
+    ['frontend/**/*.{ts,tsx}', 'frontend/a/b.tsx', true],
+  ])('%s against %s is %s', (glob, path, hit) => {
+    expect(globToRegExp(glob).test(path)).toBe(hit);
+  });
+});
+
+describe('full gate detection', () => {
+  const cfg = { full: 'make ci', heavy: ['make gate-backend'], scoped: [], format: [] };
+
+  it.each([
+    ['make ci', true],
+    ['cd x && make ci 2>&1 | tail', true],
+    ['FOO=1 make gate-backend', true],
+    ['G=$(git rev-parse --git-dir); (make ci; echo $? > x) > y 2>&1', true],
+    ['make cider', false],
+    ['make gate-frontend', false],
+    ['kodi gate --scoped', false],
+  ])('%s → %s', (command, hit) => {
+    expect(invokesFullGate(command, cfg)).toBe(hit);
+  });
+
+  it('splits on shell separators', () => {
+    expect(commandSegments('a && b; c | d')).toEqual(['a', 'b', 'c', 'd']);
+  });
+});

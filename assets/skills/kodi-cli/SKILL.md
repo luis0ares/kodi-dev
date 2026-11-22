@@ -5,11 +5,14 @@ description: >-
   across the active provider (local / Azure DevOps). Use this whenever you
   need to create, list, update, or transition a ticket/issue/work item, or to open,
   edit, list, or abandon a pull request — anytime the task involves the board or a
-  PR. kodi is the ONLY sanctioned path: raw `az repos pr` and `az boards` are denied, so route every board/PR action through
+  PR. kodi is the sanctioned path: raw `az repos pr` and `az boards` are denied, so route every board/PR action through
   `kodi`.
 ---
 
 # kodi CLI — tickets & pull requests
+
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
 
 `kodi` proxies the board provider (local / Azure DevOps) behind a
 **validated template**. The provider is read from `.claude/kodi-dev.yaml` (written
@@ -17,14 +20,13 @@ by `kodi init`); you rarely pass it explicitly.
 
 ## Golden rules
 
-- **Always go through `kodi`.** The raw `az repos pr` / `az boards` commands are denied by the project permissions. Use
+- **Go through `kodi`.** The raw `az repos pr` / `az boards` commands are denied by the project permissions. Use
   the `kodi` equivalents below.
 - **Remote mutations are dry-run by default.** Every create/update/delete prints the
   exact provider command and does nothing until you add `--yes`. Preview first, then
   re-run with `--yes` to execute.
 - **Templates are enforced by the CLI (Zod).** A draft that misses a required
-  section is rejected with a section-by-section error — fix it and retry; never try
-  to bypass the template.
+  section is rejected with a section-by-section error; fix it and retry.
 - **`--json`** is available on most read/mutation commands for machine-readable output.
 
 ---
@@ -43,14 +45,20 @@ kodi tickets create \
   --ac "CSV upload works" \
   --ac "Rows are validated" \
   --non-goal "No XLSX support" \
-  --dep KODI-001 \
-  --prd docs/prd/0001 \
-  --adr docs/adr/0002 \
-  --security docs/security/KODI-014-sqli-login.md \
+  --dep 1 \
+  --track standard \
+  --touch backend/app/datasets/ --touch frontend/src/modules/datasets/import.tsx \
+  --prd <prd>/0001 \
+  --adr <adr>/0002 \
+  --security <security>/14-sqli-login.md \
   --yes
 ```
 
-- `--ac` / `--non-goal` / `--dep` / `--adr` are **repeatable**.
+- `--ac` / `--non-goal` / `--dep` / `--touch` / `--adr` are **repeatable**.
+- `--track trivial|standard|risky` (default `standard`) selects how much ceremony the
+  build pays; `kodi guard <key>` prints what it asks for. `--touch` lists the paths or
+  globs the slice touches; autopilot builds two tickets at once only when theirs are
+  disjoint, and runs a ticket with none alone.
 - Drivers: `--prd`, `--adr` (repeatable), `--security` — trace each ticket to what
   drives it.
 - Alternatively pass a full JSON draft with `-f/--file <path>` (validated the same way).
@@ -63,24 +71,27 @@ kodi tickets create \
 kodi tickets list                 # all tickets
 kodi tickets list-ready           # tickets with no unmet dependency (+ the blocked set)
 kodi tickets tree                 # dependency tree of every not-done ticket, with status
-kodi tickets get KODI-003         # show one ticket
+kodi tickets waves --from 1779 --to 1782 --parallel 2 --done 1779   # autopilot waves (read-only)
+kodi guard 3               # what the ticket's track asks of its build (read-only)
+kodi tickets get 3         # show one ticket
 kodi tickets next-id              # compute the next ticket key
-kodi tickets deps KODI-003        # read dependencies
-kodi tickets deps KODI-003 --add KODI-001 --add KODI-002 --yes   # declare deps
+kodi tickets deps 3        # read dependencies
+kodi tickets deps 3 --add 1 --add 2 --yes   # declare deps
 ```
 
 ### Transition & edit
 
 ```bash
-kodi tickets set-status KODI-003 "In progress" --yes
-kodi tickets start KODI-003 --yes             # → In progress, assigns you, cuts slice/kodi-KODI-003
-kodi tickets start KODI-003 --worktree --yes  # …or an isolated worktree instead
-kodi tickets start KODI-004 --no-branch --yes # bundling onto a branch another `start` already cut
-kodi tickets start KODI-005 --autopilot proposal-links --yes  # the worktree an autopilot run shares
-kodi tickets amend KODI-003 -s "New summary" --ac "New AC" --notes "…" --yes
-kodi tickets link-pr KODI-003 <pr-url-or-id> --yes
-kodi tickets hand-off KODI-003 --pr <pr-url-or-id> --yes     # → To review, links the PR
-kodi tickets delete KODI-003 --yes
+kodi tickets set-status 3 "In progress" --yes
+kodi tickets start 3 --yes             # → In progress, assigns you, cuts slice/kodi-3
+kodi tickets start 3 --worktree --yes  # …or an isolated worktree instead
+kodi tickets start 4 --no-branch --yes # bundling onto a branch another `start` already cut
+kodi tickets start 5 --autopilot proposal-links --yes  # the worktree an autopilot run shares
+kodi tickets start 6 --autopilot proposal-links --wave --yes  # one ticket's own wave worktree
+kodi tickets amend 3 -s "New summary" --ac "New AC" --notes "…" --yes
+kodi tickets link-pr 3 <pr-url-or-id> --yes
+kodi tickets hand-off 3 --yes          # → To review; the local board's close (no PR)
+kodi tickets delete 3 --yes
 ```
 
 - `start` always cuts (or reuses) a `slice/kodi-<id>` branch — pass that name to
@@ -94,14 +105,16 @@ kodi tickets delete KODI-003 --yes
   branch/worktree creation entirely — use it when
   bundling several tickets onto one branch: only the first `start` in the batch
   omits it. `--worktree` and `--no-branch` are mutually exclusive (rejected).
-- `--autopilot <slug>` is what `/kodi.autopilot` uses: one worktree at
+- `--autopilot <slug>` is what `/kodi-autopilot` uses: one worktree at
   `.claude/worktrees/<slug>` on a branch named `<slug>`, instead of `slice/kodi-<id>`.
   The first ticket of a run cuts it, each later ticket reuses it. It refuses a slug that
   is not lowercase kebab-case, that names `sourceBranch` or `prTarget`, or that already
-  exists on the remote. `--base <ref>` bases a NEW branch on that ref instead of
+  exists on the remote. `--base <ref>` bases a new branch on that ref instead of
   `sourceBranch`. Neither combines with `--no-branch`.
-
-> Never move a ticket to `Done` yourself — that is the human's call on merge.
+- `--wave` (with `--autopilot <slug>`) cuts `.claude/worktrees/<slug>-<key>` on branch
+  `<slug>-<key>` from the run branch's tip, beside the run's worktree.
+- `set-status <key> Done` refuses: Done is the human's sign-off on merge, and takes
+  `--human` plus `KODI_HUMAN=1` in the human's own shell.
 
 ### Iterations / sprints — azure only
 
@@ -110,7 +123,7 @@ kodi tickets iterations                     # every iteration, dates, current on
 kodi tickets list                           # default: current iteration + unscheduled tickets
 kodi tickets list --iteration "Sprint 12"   # one specific iteration instead
 kodi tickets list --all-iterations          # disable the filter — every ticket, every sprint
-kodi tickets amend KODI-003 --iteration "Sprint 12" --yes   # assign after the fact
+kodi tickets amend 3 --iteration "Sprint 12" --yes   # assign after the fact
 ```
 
 - **`local` has no iteration concept** — `kodi tickets iterations` and any
@@ -124,6 +137,23 @@ kodi tickets amend KODI-003 --iteration "Sprint 12" --yes   # assign after the f
   the same rule `status` already follows (the board's real value always wins over
   anything embedded in the record). That's why it's a flag on `create`/`amend`, not a
   field in a JSON draft.
+
+---
+
+## The gate — `kodi gate`
+
+```bash
+kodi gate                       # = --scoped over the diff: only the checks whose paths changed
+kodi gate --scoped backend/app/x.py frontend/src/a.tsx
+kodi gate --full --confirm      # the full gate: the closing ticket only
+```
+
+The checks come from the ` ```kodi-gate ` block in `CLAUDE.md`: `scoped` entries with
+`paths` globs, an optional `cwd`, and a `run` command where `{files}` is the matched
+paths and `{tests}` the matched test files; `full`, the project's full gate; `heavy`,
+more commands that count as the full gate; `format`, the formatter per path. One test
+process runs at a time across every worktree of the repository; a second waits. Output
+is cut to the tail of each failure. Exit 1 on any red.
 
 ---
 
@@ -169,6 +199,11 @@ kodi pr create \
 - **`--file <path>`** supplies the whole draft as JSON instead of flags — the
   ergonomic way to specify the nested checkbox groups.
 - `--issue` links a work item when it reads `123`, `#123` or `AB#123`.
+- **The PR hands its tickets off.** After the PR opens, each ticket records it and
+  moves to To review. The ticket comes from a `slice/kodi-<id>` source branch, or from
+  `--ticket <key>` (repeatable). `--link <key>` records the PR on a ticket without
+  moving it. `--without-ticket` is the explicit way to open a PR that hands off none;
+  otherwise a PR that names no ticket is refused.
 
 ### Edit / list / abandon
 
@@ -199,11 +234,12 @@ kodi pr abandon 42 --yes
 ## Typical slice flow
 
 ```bash
-kodi tickets start KODI-003 --yes   # → In progress, cuts slice/kodi-KODI-003 (assigns you)
+kodi tickets start 3 --yes   # → In progress, cuts slice/kodi-3 (assigns you)
 # … implement on the branch (or inside the worktree, with --worktree) …
-kodi pr create --source slice/kodi-KODI-003 --target main \
+kodi gate --scoped                  # the checks CLAUDE.md declares for what changed
+git push -u origin slice/kodi-3
+kodi pr create --source slice/kodi-3 --target main \
   -t "feat: CSV import" -s "…" --type feature --feature "…" \
-  --issue "AB#1196" --testing unit --yes
-kodi tickets hand-off KODI-003 --pr <pr-url> --yes   # → To review
+  --issue "AB#1196" --testing unit --yes   # opens the PR, then 3 → To review
 # human reviews & merges → human moves the ticket to Done
 ```

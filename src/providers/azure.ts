@@ -639,6 +639,8 @@ function toRef(t: StoredTicket & { iteration?: string }): TicketRef {
     status: t.status,
     slug: t.slug,
     dependencies: t.dependencies,
+    track: t.track,
+    touch: t.touch,
     ...(t.iteration ? { iteration: t.iteration } : {}),
   };
 }

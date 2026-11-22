@@ -9,7 +9,15 @@ function ref(
   dependencies: string[] = [],
   title = `Ticket ${key}`,
 ): TicketRef {
-  return { key, title, status, slug: key.toLowerCase(), dependencies };
+  return {
+    key,
+    title,
+    status,
+    slug: key.toLowerCase(),
+    dependencies,
+    track: 'standard',
+    touch: [],
+  };
 }
 
 describe('tickets tree — buildDependencyForest', () => {
@@ -63,10 +71,7 @@ describe('tickets tree — buildDependencyForest', () => {
 
   it('surfaces cycle survivors rather than dropping them', () => {
     // 1 ↔ 2 depend on each other → neither is a root, but both must still appear
-    const forest = buildDependencyForest([
-      ref('1', 'Pending', ['2']),
-      ref('2', 'Pending', ['1']),
-    ]);
+    const forest = buildDependencyForest([ref('1', 'Pending', ['2']), ref('2', 'Pending', ['1'])]);
     const keys = new Set<string>();
     const collect = (n: TreeNode) => {
       keys.add(n.ref.key);

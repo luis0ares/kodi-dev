@@ -6,8 +6,11 @@ import {
   azureListArgs,
   azureUpdateArgs,
   azureWorkItemIds,
+  handOffTickets,
   parseAzurePrList,
+  prRefFrom,
   renderPrList,
+  ticketsForPr,
 } from '../src/commands/pr.js';
 import {
   assertWithinBodyLimit,
@@ -390,5 +393,47 @@ describe('assertAzure', () => {
     expect(() => assertAzure('azure')).not.toThrow();
     expect(() => assertAzure('local')).toThrow(/need the azure provider, not "local"/);
     expect(() => assertAzure('github')).toThrow(/need the azure provider, not "github"/);
+  });
+});
+
+describe('pr create hands off its tickets', () => {
+  it('takes the ticket from a slice branch', () => {
+    expect(ticketsForPr('slice/kodi-1778', [], false)).toEqual(['1778']);
+    expect(ticketsForPr('slice/kodi-kodi-7', [], false)).toEqual(['KODI-007']);
+  });
+
+  it('prefers --ticket, canonicalized', () => {
+    expect(ticketsForPr('proposal-links', ['kodi-1', '1779'], false)).toEqual(['KODI-001', '1779']);
+  });
+
+  it('refuses a PR that names no ticket', () => {
+    expect(() => ticketsForPr('proposal-links', [], false)).toThrow(/--ticket <key>/);
+  });
+
+  it('hands off nothing only when told so, and not both ways at once', () => {
+    expect(ticketsForPr('release', [], true)).toEqual([]);
+    expect(() => ticketsForPr('release', ['1'], true)).toThrow(/contradict/);
+  });
+
+  it('reads the PR id az printed', () => {
+    expect(prRefFrom('{"pullRequestId": 42, "title": "x"}')).toBe('42');
+    expect(prRefFrom('not json')).toBeUndefined();
+  });
+
+  it('records the PR on every ticket, and moves only the handed-off ones', async () => {
+    const calls: string[] = [];
+    const provider = {
+      amend: async (key: string, patch: { prUrl?: string }) => {
+        calls.push(`amend ${key} ${patch.prUrl}`);
+        return {} as never;
+      },
+      setStatus: async (key: string, status: string) => {
+        calls.push(`status ${key} ${status}`);
+        return { key, status } as never;
+      },
+    };
+    const lines = await handOffTickets(provider, '42', ['1'], ['2']);
+    expect(calls).toEqual(['amend 1 42', 'status 1 To review', 'amend 2 42']);
+    expect(lines).toEqual(['1 → To review (PR 42)', '2 ↔ 42']);
   });
 });

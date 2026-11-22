@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
-import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
-import { DEFAULT_REMOTE, startAutopilotGit, startSliceGit } from '../git.js';
+import {
+  artifactPaths,
+  DEFAULT_WORKTREES_DIR,
+  findProjectRoot,
+  loadBoardConfig,
+} from '../config.js';
+import { DEFAULT_REMOTE, startAutopilotGit, startSliceGit, startWaveGit } from '../git.js';
 import { LegacyDataError, type LegacyDataReport } from '../providers/local.js';
 import { resolveProvider } from '../providers/index.js';
 import type { TicketProvider, TicketRef } from '../providers/types.js';
@@ -9,9 +14,12 @@ import {
   canonicalizeTicketKey,
   TicketSchema,
   TICKET_STATUSES,
+  TICKET_TRACKS,
   type Ticket,
   type TicketStatus,
 } from '../templates/ticket.js';
+import { renderProcedure, TRACK_PROCEDURES } from '../track.js';
+import { planWaves, renderWaves } from '../waves.js';
 
 function out(data: unknown, json: boolean, human: () => string) {
   if (json) process.stdout.write(JSON.stringify(data) + '\n');
@@ -30,6 +38,8 @@ function draftFromOptions(o: Record<string, unknown>): Ticket {
         acceptanceCriteria: o.ac ?? [],
         nonGoals: o.nonGoal ?? [],
         dependencies: o.dep ?? [],
+        track: o.track,
+        touch: o.touch ?? [],
         drivers: {
           prd: o.prd,
           adr: o.adr ?? [],
@@ -94,6 +104,8 @@ export function registerTicketsCommand(program: Command) {
     .option('--ac <criterion>', 'acceptance criterion (repeatable)', collect, [])
     .option('--non-goal <text>', 'non-goal (repeatable)', collect, [])
     .option('--dep <key>', 'dependency ticket key (repeatable)', collect, [])
+    .option('--track <track>', `${TICKET_TRACKS.join(' | ')} (default standard)`)
+    .option('--touch <path>', 'a path or glob the slice touches (repeatable)', collect, [])
     .option('--prd <ref>', 'PRD driver')
     .option('--adr <ref>', 'ADR driver (repeatable)', collect, [])
     .option('--security <ref>', 'security driver')
@@ -204,6 +216,32 @@ export function registerTicketsCommand(program: Command) {
     });
 
   tickets
+    .command('waves')
+    .description(
+      'Plan an autopilot range as waves of tickets safe to build at once: no dependency ' +
+        'between them and disjoint touch sets (read-only)',
+    )
+    .requiredOption('--from <key>', 'starting ticket')
+    .requiredOption('--to <key>', 'finishing ticket')
+    .option('--parallel <n>', 'most tickets in one wave', '2')
+    .option('--done <key>', 'a ticket this run already finished (repeatable)', collect, [])
+    .option('--json', 'machine-readable output', false)
+    .action(async (o) => {
+      const parallel = Number(o.parallel);
+      if (!Number.isInteger(parallel) || parallel < 1) {
+        throw new Error(`--parallel: "${o.parallel}" is not a positive whole number.`);
+      }
+      const refs = await resolveProvider().list({ allIterations: true });
+      const plan = planWaves(refs, {
+        from: canonicalizeTicketKey(o.from),
+        to: canonicalizeTicketKey(o.to),
+        parallel,
+        done: (o.done as string[]).map(canonicalizeTicketKey),
+      });
+      out(plan, o.json, () => renderWaves(plan));
+    });
+
+  tickets
     .command('tree')
     .description('Dependency tree of every not-done ticket, with its status')
     .option('--json', 'machine-readable output', false)
@@ -234,6 +272,7 @@ export function registerTicketsCommand(program: Command) {
   tickets
     .command('set-status <key> <status>')
     .description(`Transition a ticket (${TICKET_STATUSES.join(' | ')})`)
+    .option('--human', `confirm a move to Done: the human's own order (also needs ${DONE_ENV}=1)`)
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
     .action(async (key, status, o) => {
@@ -243,6 +282,7 @@ export function registerTicketsCommand(program: Command) {
         process.exitCode = 1;
         return;
       }
+      assertDoneConfirmed(status as TicketStatus, o.human, process.env);
       const t = await resolveProvider(process.cwd(), { yes: o.yes }).setStatus(
         key,
         status as TicketStatus,
@@ -280,6 +320,12 @@ export function registerTicketsCommand(program: Command) {
         'autopilot run, instead of slice/kodi-<id> (implies --worktree)',
     )
     .option(
+      '--wave',
+      "with --autopilot: cut this ticket's own worktree, <slug>-<key>, from the run " +
+        "branch's tip, beside the run's worktree",
+      false,
+    )
+    .option(
       '--base <ref>',
       'base a NEW branch on this ref instead of sourceBranch or the current branch',
     )
@@ -296,6 +342,11 @@ export function registerTicketsCommand(program: Command) {
           process.exitCode = 1;
           return;
         }
+      }
+      if (o.wave && !o.autopilot) {
+        process.stderr.write('--wave needs --autopilot <slug>\n');
+        process.exitCode = 1;
+        return;
       }
       if (o.worktree && o.branch === false) {
         process.stderr.write('--worktree and --no-branch are mutually exclusive\n');
@@ -318,12 +369,12 @@ export function registerTicketsCommand(program: Command) {
           push: o.push,
           remote: o.remote,
         };
-        git = o.autopilot
-          ? startAutopilotGit(o.autopilot, {
-              ...gitOpts,
-              reserved: [o.base, cfg.sourceBranch, cfg.prTarget],
-            })
-          : startSliceGit(key, { ...gitOpts, worktree: o.worktree });
+        const reserved = [o.base, cfg.sourceBranch, cfg.prTarget];
+        git = o.wave
+          ? startWaveGit(o.autopilot, key, { ...gitOpts, reserved })
+          : o.autopilot
+            ? startAutopilotGit(o.autopilot, { ...gitOpts, reserved })
+            : startSliceGit(key, { ...gitOpts, worktree: o.worktree });
       }
       const t = await resolveProvider(process.cwd(), { yes: o.yes }).start(key, {
         branch: git?.branch,
@@ -383,6 +434,8 @@ export function registerTicketsCommand(program: Command) {
     .option('--notes <text>')
     .option('--ac <criterion>', 'replace acceptance criteria (repeatable)', collect, [])
     .option('--dep <key>', 'replace dependencies (repeatable)', collect, [])
+    .option('--track <track>', `change the track (${TICKET_TRACKS.join(' | ')})`)
+    .option('--touch <path>', 'replace the touch set (repeatable)', collect, [])
     .option('--pr <ref>', 'link a PR')
     .option('--iteration <name>', 'assign to an iteration/sprint (azure only)')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
@@ -474,6 +527,47 @@ export function registerTicketsCommand(program: Command) {
     });
 
   return tickets;
+}
+
+/**
+ * The variable a human sets in their own shell to move a ticket to Done. The
+ * SessionStart hook never injects it, so an agent's session does not carry it.
+ */
+export const DONE_ENV = 'KODI_HUMAN';
+
+/**
+ * Done is the human's sign-off on merge. It takes both an explicit `--human` and
+ * `KODI_HUMAN=1` in the environment, so no single habit of an agent reaches it.
+ */
+export function assertDoneConfirmed(
+  status: TicketStatus,
+  human: boolean | undefined,
+  env: NodeJS.ProcessEnv,
+): void {
+  if (status !== 'Done' || (human && env[DONE_ENV] === '1')) return;
+  throw new Error(
+    `refused: Done is the human's sign-off on merge — a human runs it with --human and ${DONE_ENV}=1.`,
+  );
+}
+
+/** `kodi guard <key>`: the procedures this ticket's track asks for. Read-only. */
+export function registerGuardCommand(program: Command) {
+  program
+    .command('guard <key>')
+    .description("What this ticket's track asks of its build (read-only)")
+    .option('--json', 'machine-readable output', false)
+    .action(async (key, o) => {
+      key = canonicalizeTicketKey(key);
+      const t = await resolveProvider().get(key);
+      if (!t) {
+        process.stderr.write(`ticket ${key} not found\n`);
+        process.exitCode = 1;
+        return;
+      }
+      out({ key: t.key, track: t.track, ...TRACK_PROCEDURES[t.track] }, o.json, () =>
+        renderProcedure(t.key, t.track),
+      );
+    });
 }
 
 function collect(value: string, previous: string[]): string[] {
@@ -582,7 +676,8 @@ function treeNodeToJson(node: TreeNode): unknown {
  * not migrate, and instructs the user how to proceed.
  */
 function renderLegacyRefusal(report: LegacyDataReport): string {
-  const list = report.folders.map((f) => `docs/tickets/${f}`).join(' and ');
+  const base = artifactPaths(loadBoardConfig()).tickets;
+  const list = report.folders.map((f) => `${base}/${f}`).join(' and ');
   const files = `${report.ticketCount} ticket file${report.ticketCount === 1 ? '' : 's'}`;
   return (
     `Refusing to create: legacy ticket data detected under ${list} (at least ${files}).\n` +
@@ -598,6 +693,8 @@ function buildPatch(o: Record<string, any>): Partial<Ticket> {
   if (o.notes !== undefined) patch.notes = o.notes;
   if (o.ac?.length) patch.acceptanceCriteria = o.ac;
   if (o.dep?.length) patch.dependencies = o.dep;
+  if (o.track) patch.track = TicketSchema.shape.track.parse(o.track);
+  if (o.touch?.length) patch.touch = o.touch;
   if (o.pr) patch.prUrl = o.pr;
   return patch;
 }

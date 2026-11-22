@@ -1,4 +1,4 @@
-import type { Ticket, StoredTicket, TicketStatus } from '../templates/ticket.js';
+import type { Ticket, StoredTicket, TicketStatus, TicketTrack } from '../templates/ticket.js';
 
 export interface TicketRef {
   key: string;
@@ -6,6 +6,9 @@ export interface TicketRef {
   status: TicketStatus;
   slug: string;
   dependencies: string[];
+  track: TicketTrack;
+  /** Paths the slice touches; empty when unknown. */
+  touch: string[];
   /** Provider-native iteration/sprint name, when the provider supports iterations
    * (azure) and the ticket has one assigned. Always undefined for local. */
   iteration?: string;

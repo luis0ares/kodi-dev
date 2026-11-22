@@ -20,10 +20,71 @@ export interface ColumnMap {
   done?: string;
 }
 
+/**
+ * Every folder kodi writes an artifact to, relative to the project root. They live
+ * here, in one place, rather than in CLAUDE.md or any agent: the CLI, the hooks and
+ * every agent read them from this file.
+ */
+export const ARTIFACT_KINDS = [
+  'design',
+  'prd',
+  'plan',
+  'adr',
+  'tickets',
+  'autopilot',
+  'security',
+  'diagrams',
+] as const;
+export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+export type ArtifactPaths = Record<ArtifactKind, string>;
+
+/** What each folder holds, as `kodi init` asks for it. */
+export const ARTIFACT_DESCRIPTIONS: Record<ArtifactKind, string> = {
+  design: 'approved design artifacts: canvases, frames, HTML prototypes',
+  prd: 'PRDs, the product vision (PRD 0000) included',
+  plan: 'technical plans and their tasks files',
+  adr: 'architecture decision records',
+  tickets: 'tickets on the local board',
+  autopilot: 'autopilot run reports',
+  security: 'security audit reports',
+  diagrams: 'diagrams',
+};
+
+export const DEFAULT_ARTIFACT_PATHS: ArtifactPaths = {
+  design: 'docs/artifacts',
+  prd: 'docs/prd',
+  plan: 'docs/plan',
+  adr: 'docs/adr',
+  tickets: 'docs/tickets',
+  autopilot: 'docs/autopilot',
+  security: 'docs/security',
+  diagrams: 'docs/diagrams',
+};
+
+/** The configured folders, with the default for any kind the file does not set. */
+export function artifactPaths(cfg: Pick<BoardConfig, 'paths'> = {}): ArtifactPaths {
+  const out = { ...DEFAULT_ARTIFACT_PATHS };
+  for (const kind of ARTIFACT_KINDS) {
+    const p = cfg.paths?.[kind];
+    if (p) out[kind] = p.replace(/\/+$/, '').replace(/^\.\//, '');
+  }
+  return out;
+}
+
 export interface BoardConfig {
   provider: ProviderName;
-  /** Ticket key prefix for the local provider, e.g. "KODI". */
-  prefix: string;
+  /**
+   * The kodi version that last installed this project's harness, written by
+   * `kodi init` and `kodi upgrade`. Absent on a project an older kodi set up.
+   */
+  kodiVersion?: string;
+  /** Where each kind of artifact is written. A kind left out takes its default. */
+  paths?: Partial<ArtifactPaths>;
+  /**
+   * A local ticket key prefix (`KODI` → `KODI-001`), kept only for projects created
+   * before 1.8.0. A new project has none, and its local keys are bare numbers.
+   */
+  prefix?: string;
   /** Azure org URL (e.g. https://dev.azure.com/org). */
   organization?: string;
   /** Azure project name. */
@@ -66,7 +127,7 @@ export interface BoardConfig {
   sourceBranch?: string;
 }
 
-const DEFAULTS: BoardConfig = { provider: 'local', prefix: 'KODI' };
+const DEFAULTS: BoardConfig = { provider: 'local' };
 
 /** Default location for `kodi tickets start --worktree`, relative to the project
  * root — alongside `.claude/kodi-dev.yaml`. Overridable via `worktreesDir` in
@@ -131,7 +192,8 @@ export function writeBoardConfig(root: string, config: BoardConfig): string {
 }
 
 /**
- * Local provider storage paths, under the project root's `docs/tickets/`.
+ * Local provider storage paths, under the folder `paths.tickets` names (default
+ * `docs/tickets/`).
  *
  * The status-index model (ADR-0001 §2.2) is the source of truth: `statusYaml`
  * is the authoritative index and `folderFor` resolves one folder per status via
@@ -140,7 +202,14 @@ export function writeBoardConfig(root: string, config: BoardConfig): string {
  * (ADR-0001 §2.5): `status.yaml` is the sole authoritative index.
  */
 export function localPaths(cwd = process.cwd()) {
-  const root = join(findProjectRoot(cwd), 'docs', 'tickets');
+  const projectRoot = findProjectRoot(cwd);
+  let configured: BoardConfig = { ...DEFAULTS };
+  try {
+    configured = loadBoardConfig(projectRoot);
+  } catch {
+    /* an unsupported provider still has a ticket folder to name */
+  }
+  const root = join(projectRoot, artifactPaths(configured).tickets);
   return {
     root,
     /** Absolute path to the authoritative `status.yaml` index (data-model §2). */

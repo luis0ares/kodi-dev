@@ -1,24 +1,27 @@
 ---
-name: kodi.clarify
+name: kodi-clarify
 description: >-
-  Resolve what /kodi.plan left open on ONE feature: the plan-writer scans the PRD
+  Resolve what /kodi-plan left open on one feature: the plan-writer scans the PRD
   and the plan by category (scope, data, UX flow and states, non-functional,
   integrations, edge cases, terminology, completion criteria), open [NEEDS
   CLARIFICATION] markers first, and the main-loop asks at most five questions, one at
   a time, each with a recommended answer; every answer is written back into the PRD's
   Clarifications and replaces the ambiguous sentence in the PRD or the plan. Use
-  whenever the user runs /kodi.clarify <prd>, or says "there are open points on the
+  whenever the user runs /kodi-clarify <prd>, or says "there are open points on the
   spec", "clarify the plan", "resolve the markers", "something is still ambiguous".
 ---
 
-# /kodi.clarify <prd number or path> — close what the plan left open
+# /kodi-clarify <prd number or path> — close what the plan left open
 
-Runs after `/kodi.plan`, before `/kodi.tasks`, as many times as needed. One
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
+
+Runs after `/kodi-plan`, before `/kodi-tasks`, as many times as needed. One
 `plan-writer` sub-agent scans and writes; you ask.
 
 ## 1. Resolve the pair
 
-`docs/prd/NNNN-*.md` and `docs/plan/NNNN-*.md`. Either missing → stop and say which.
+`<prd>/NNNN-*.md` and `<plan>/NNNN-*.md`. Either missing → stop and say which.
 A PRD with `status: Approved` and no open marker → say there is nothing to clarify
 unless the human names a doubt; then pass that doubt as the first question's topic.
 
@@ -62,7 +65,7 @@ open marker and still `status: Draft` → ask whether to approve it now; on yes 
 
 ```
 Open markers: <n>   Deferred: <list or none>
-Next: /kodi.clarify NNNN again, or /kodi.tasks NNNN
+Next: /kodi-clarify NNNN again, or /kodi-tasks NNNN
 ```
 
 ## Never

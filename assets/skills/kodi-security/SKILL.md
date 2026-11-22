@@ -1,18 +1,21 @@
 ---
-name: kodi.security
+name: kodi-security
 description: >-
   Hunt for security vulnerabilities in a scope the HUMAN names — the current diff, a
   file or directory, a feature/endpoint, or the whole project — then rank the findings
-  and write one report per confirmed breach under docs/security/. Use whenever the user
-  runs /kodi.security, or says things like "check this for vulnerabilities", "security-review
+  and write one report per confirmed breach under <security>/. Use whenever the user
+  runs /kodi-security, or says things like "check this for vulnerabilities", "security-review
   this endpoint", "is this auth safe", "audit tenancy/PII handling", "any injection risk
   here", "scan the dependencies for CVEs", "look for leaked secrets". It reviews,
   confirms and reports; it does not implement the fixes unless the human asks for them.
 ---
 
-# /kodi.security [scope] — Hunt for vulnerabilities in a named scope
+# /kodi-security [scope] — Hunt for vulnerabilities in a named scope
 
-A **human-invoked audit**, not a build step. Nothing in `/kodi.build` runs it; you run
+Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
+`.claude/kodi-dev.yaml` names; the session context lists them.
+
+A **human-invoked audit**, not a build step. Nothing in `/kodi-build` runs it; you run
 it when you want a surface checked.
 
 - **The scope is the human's call.** If the invocation names one (a path, a feature, an
@@ -21,7 +24,7 @@ it when you want a surface checked.
   each scope covers and roughly what it costs, not just its name.
 - **Report only what you confirmed.** A finding you cannot trace to real, reachable code
   is not a finding. No speculation, no "consider maybe".
-- **Never downgrade a real finding** to make a scope look clean, and never widen a scope
+- **Do not downgrade a real finding** to make a scope look clean, and never widen a scope
   to pad a report.
 
 ## Step 1 — Resolve the scope
@@ -68,23 +71,23 @@ makes it reachable; if it is only reachable under a condition, name the conditio
 ## Step 4 — Report the confirmed breaches
 
 Return the ranked list inline. Then, **for confirmed breaches worth acting on only**,
-persist a report under `docs/security/`:
+persist a report under `<security>/`:
 
 - **One file per vulnerability** — never a combined report. Each file is the seed of its
   own remediation ticket, so it must stand on its own.
 - **Name it `<ticket-id>-<slug>.md`** when the code traces to a ticket (e.g.
-  `docs/security/KODI-014-sqli-login.md`), otherwise `<area>-<slug>.md`.
+  `<security>/14-sqli-login.md`), otherwise `<area>-<slug>.md`.
 - **Give it ticket-grade context**: what the breach is and its severity, where it lives
   (files/lines/endpoint), how it is exploited, the impact, and a concrete remediation
   direction.
-- **Cross-reference** the drivers it touches (ADR/PRD, other `docs/security/` reports)
+- **Cross-reference** the drivers it touches (ADR/PRD, other `<security>/` reports)
   and every related ticket — open, in progress or done — that introduced, depends on, or
   is affected by this code.
 - **Commit the reports on their own**, separate from any feature commit, prefixed
-  `security(<area>):` — e.g. `security(backend): report SQLi in KODI-014 login`.
+  `security(<area>):` — e.g. `security(backend): report SQLi in 14 login`.
 
 **Write nothing when nothing was confirmed.** A clean pass lives in your answer, not on
-disk — that keeps `docs/security/` a signal of real, actionable issues.
+disk — that keeps `<security>/` a signal of real, actionable issues.
 
 ## Step 5 — Hand the human the next move
 

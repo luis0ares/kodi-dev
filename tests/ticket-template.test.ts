@@ -73,6 +73,8 @@ describe('ticket template', () => {
       acceptanceCriteria: ['CSV upload works'],
       nonGoals: ['No XLSX'],
       dependencies: ['KODI-000'],
+      track: 'risky',
+      touch: ['backend/app/import.py'],
       drivers: { adr: ['docs/adr/0002'], prd: 'docs/prd/0001' },
     };
     const md = renderTicketMarkdown(t);
@@ -81,5 +83,19 @@ describe('ticket template', () => {
     expect(md).toContain('**Depends on:** KODI-000');
     expect(md).toContain('- [ ] CSV upload works');
     expect(md).toContain('## Non-goals');
+    expect(md).toContain('**Track:** risky');
+    expect(md).toContain('## Touch\n\n- `backend/app/import.py`');
+  });
+
+  it('defaults a hand-made ticket to the standard track with no touch set', () => {
+    const t = TicketSchema.parse({ title: 'abc', summary: 's', acceptanceCriteria: ['x'] });
+    expect(t.track).toBe('standard');
+    expect(t.touch).toEqual([]);
+  });
+
+  it('refuses a track that is not one of the three', () => {
+    expect(() =>
+      TicketSchema.parse({ title: 'abc', summary: 's', acceptanceCriteria: ['x'], track: 'easy' }),
+    ).toThrow();
   });
 });

@@ -11,6 +11,15 @@ export const TICKET_STATUSES = ['Pending', 'In progress', 'To review', 'Done'] a
 export const TicketStatusSchema = z.enum(TICKET_STATUSES);
 export type TicketStatus = z.infer<typeof TicketStatusSchema>;
 
+/**
+ * How much ceremony a ticket's build pays. A track selects procedures — whether a
+ * reviewer or a human checkpoint runs. It never relaxes an invariant: those
+ * live in the CLI and the hooks, and no track switches them off.
+ */
+export const TICKET_TRACKS = ['trivial', 'standard', 'risky'] as const;
+export const TicketTrackSchema = z.enum(TICKET_TRACKS);
+export type TicketTrack = z.infer<typeof TicketTrackSchema>;
+
 export const TicketDriversSchema = z.object({
   /** PRD this ticket advances, e.g. "docs/prd/0001". */
   prd: z.string().optional(),
@@ -28,7 +37,7 @@ export type TicketDrivers = z.infer<typeof TicketDriversSchema>;
 export const TicketSchema = z.object({
   key: z
     .string()
-    .regex(/^[A-Z][A-Z0-9]*-\d+$/, 'key must look like PREFIX-123')
+    .regex(/^(?:[A-Z][A-Z0-9]*-)?\d+$/, 'key must look like 123, or PREFIX-123')
     .optional(),
   title: z.string().min(3, 'title must be at least 3 characters'),
   slug: z
@@ -43,6 +52,13 @@ export const TicketSchema = z.object({
   nonGoals: z.array(z.string().min(1)).default([]),
   /** Ticket keys that must reach Done before this one can start. */
   dependencies: z.array(z.string()).default([]),
+  /** Proposed by tasks-writer, approved by the human; a hand-made ticket is standard. */
+  track: TicketTrackSchema.default('standard'),
+  /**
+   * The repo paths (or globs) the slice will touch. Two tickets build in parallel only
+   * when their touch sets are disjoint; an empty set is unknown and builds alone.
+   */
+  touch: z.array(z.string().min(1)).default([]),
   drivers: TicketDriversSchema.default({}),
   /** Linked pull request (branch, URL, or id) — set by `link-pr` / `hand-off`. */
   prUrl: z.string().optional(),
@@ -92,6 +108,7 @@ export function renderTicketMarkdown(t: StoredTicket): string {
   const lines: string[] = [];
   lines.push(`# ${t.key} — ${t.title}`, '');
   lines.push(`**Status:** ${t.status}`);
+  lines.push(`**Track:** ${t.track}`);
   if (t.dependencies.length) {
     lines.push(`**Depends on:** ${t.dependencies.join(', ')}`);
   }
@@ -105,6 +122,11 @@ export function renderTicketMarkdown(t: StoredTicket): string {
   lines.push('## Acceptance criteria', '');
   for (const ac of t.acceptanceCriteria) lines.push(`- [ ] ${ac}`);
   lines.push('');
+  if (t.touch.length) {
+    lines.push('## Touch', '');
+    for (const p of t.touch) lines.push(`- \`${p}\``);
+    lines.push('');
+  }
   if (t.nonGoals.length) {
     lines.push('## Non-goals', '');
     for (const ng of t.nonGoals) lines.push(`- ${ng}`);

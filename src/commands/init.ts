@@ -12,7 +12,18 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { stringify as stringifyYaml } from 'yaml';
-import { PROVIDERS, stateFilePath, type BoardConfig, type ProviderName } from '../config.js';
+import {
+  ARTIFACT_DESCRIPTIONS,
+  ARTIFACT_KINDS,
+  artifactPaths,
+  loadBoardConfig,
+  PROVIDERS,
+  stateFilePath,
+  type ArtifactKind,
+  type ArtifactPaths,
+  type BoardConfig,
+  type ProviderName,
+} from '../config.js';
 import { DEFAULT_COLUMNS } from '../providers/azure.js';
 import {
   getProjectInfo,
@@ -27,34 +38,70 @@ import {
   type Runner,
 } from '../providers/azure-discovery.js';
 import { readlinePrompter, type Prompter } from '../prompt.js';
+import { version as KODI_VERSION } from '../../package.json';
 
 const HOOK_COMMAND = 'kodi hook session-start';
 const SESSION_MATCHER = 'startup|resume|clear|compact';
+const EDIT_MATCHER = 'Edit|Write|MultiEdit';
+
+interface HookCommand {
+  type: string;
+  command: string;
+  timeout?: number;
+  onFailure?: 'block' | 'continue';
+}
 
 interface HookEntry {
   matcher?: string;
-  hooks: Array<{ type: string; command: string }>;
+  hooks: HookCommand[];
 }
+
+/**
+ * Every hook kodi wires, each a `kodi hook <name>` subcommand. The two guards that
+ * protect something irreversible fail closed: if the hook itself crashes, the action
+ * is blocked rather than let through.
+ */
+export const KODI_HOOKS: Array<{
+  event: string;
+  matcher?: string;
+  hook: Omit<HookCommand, 'type'>;
+}> = [
+  { event: 'SessionStart', matcher: SESSION_MATCHER, hook: { command: HOOK_COMMAND } },
+  // Scoped checks can take minutes; the default command timeout would cut them off.
+  { event: 'Stop', hook: { command: 'kodi hook stop-gate', timeout: 1800 } },
+  { event: 'PreToolUse', matcher: 'Bash', hook: { command: 'kodi hook guard-gate' } },
+  {
+    event: 'PreToolUse',
+    matcher: 'Bash',
+    hook: { command: 'kodi hook guard-push', onFailure: 'block' },
+  },
+  {
+    event: 'PreToolUse',
+    matcher: EDIT_MATCHER,
+    hook: { command: 'kodi hook guard-adr', onFailure: 'block' },
+  },
+  { event: 'PostToolUse', matcher: EDIT_MATCHER, hook: { command: 'kodi hook format' } },
+];
 
 /**
  * Re-assert ONE command hook under `event`, with an optional tool `matcher`. Every
  * existing wiring of that command is stripped first and a fresh entry appended, so a
- * re-run leaves exactly one — carrying the CURRENT matcher — no matter how the old
- * one was written or hand-edited. Hooks for other commands are preserved (including
- * siblings sharing an entry). Returns whether anything changed.
+ * re-run leaves exactly one — carrying the CURRENT matcher and fields — no matter how
+ * the old one was written or hand-edited. Hooks for other commands are preserved
+ * (including siblings sharing an entry). Returns whether anything changed.
  */
 function applyHook(
   settings: { hooks?: Record<string, HookEntry[]> },
   event: string,
-  command: string,
+  hook: Omit<HookCommand, 'type'>,
   matcher?: string,
 ): boolean {
   const hooks = (settings.hooks ??= {});
   const before = JSON.stringify(hooks[event] ?? []);
-  const entry: HookEntry = { hooks: [{ type: 'command', command }] };
+  const entry: HookEntry = { hooks: [{ type: 'command', ...hook }] };
   if (matcher) entry.matcher = matcher;
   const others = (hooks[event] ?? [])
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== command) }))
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== hook.command) }))
     .filter((e) => e.hooks.length > 0);
   hooks[event] = [...others, entry];
   return JSON.stringify(hooks[event]) !== before;
@@ -66,7 +113,18 @@ function applyHook(
  * command + matcher on every run rather than skipped when already present.
  */
 export function mergeSessionStartHook(settings: Record<string, any>): boolean {
-  return applyHook(settings, 'SessionStart', HOOK_COMMAND, SESSION_MATCHER);
+  return applyHook(settings, 'SessionStart', { command: HOOK_COMMAND }, SESSION_MATCHER);
+}
+
+/**
+ * Re-assert every hook in {@link KODI_HOOKS}. Applying one hook moves its entry last,
+ * so change is judged on the whole block, not per hook: a re-run over an already
+ * current block lands every entry back where it was.
+ */
+export function mergeHooks(settings: { hooks?: Record<string, HookEntry[]> }): boolean {
+  const before = JSON.stringify(settings.hooks ?? {});
+  for (const h of KODI_HOOKS) applyHook(settings, h.event, h.hook, h.matcher);
+  return JSON.stringify(settings.hooks) !== before;
 }
 
 /**
@@ -97,6 +155,7 @@ function denyDirectAndRtk(cmd: string): string[] {
 export const PERMISSION_DENY = [
   ...BOARD_CLI_COMMANDS.flatMap(denyDirectAndRtk),
   ...denyDirectAndRtk('kodi init'), // the one-time human setup command, direct and via rtk
+  ...denyDirectAndRtk('kodi upgrade'), // rewrites the same config init does, and the binary
 ];
 /**
  * Rules earlier kits denied. Dropped on re-init: kodi no longer drives a GitHub board,
@@ -144,30 +203,41 @@ export function mergePermissions(settings: Record<string, any>): boolean {
 }
 
 /**
- * Environment variables written into a new project's `settings.json`. kodi drives
- * work through nested sub-agents — planning goes phase → manager → worker, and a
- * build slice goes build-orchestrator → engineer → its own qa — so the default
- * sub-agent spawn-depth ceiling is lifted to keep those delegation chains from being
- * cut short. Values are strings — Claude Code reads `env` entries as strings.
+ * Environment variables written into a new project's `settings.json`. None today:
+ * kodi's roster no longer nests, so the sub-agent spawn depth stays at Claude Code's
+ * default. Values are strings — Claude Code reads `env` entries as strings.
  */
-export const DEFAULT_ENV: Record<string, string> = {
+export const DEFAULT_ENV: Record<string, string> = {};
+
+/**
+ * Env values an earlier kodi wrote. Dropped on re-init only while they still hold
+ * kodi's value, so a key the user set on purpose survives.
+ */
+export const RETIRED_ENV: Record<string, string> = {
+  // Lifted for the build-orchestrator → engineer → qa chain, which is gone.
   CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '5',
 };
 
 /**
  * Re-assert the default env vars on a settings object. Every key kodi owns is written
  * with the CURRENT default on each init — a hand-edited value IS replaced, since init
- * restores the kodi baseline. Keys kodi does not ship are left untouched. Returns
- * whether anything changed.
+ * restores the kodi baseline. A retired key still at kodi's old value is removed. Keys
+ * kodi does not ship are left untouched. Returns whether anything changed.
  */
 export function mergeEnv(settings: { env?: Record<string, string> }): boolean {
   const env = (settings.env ??= {});
   let changed = false;
+  for (const [key, value] of Object.entries(RETIRED_ENV))
+    if (env[key] === value) {
+      delete env[key];
+      changed = true;
+    }
   for (const [key, value] of Object.entries(DEFAULT_ENV))
     if (env[key] !== value) {
       env[key] = value;
       changed = true;
     }
+  if (!Object.keys(env).length) delete settings.env;
   return changed;
 }
 
@@ -246,8 +316,8 @@ function copyMarkdownFlat(srcRoot: string, destDir: string, reportBase: string):
 export const RETIRED_ASSETS = [
   '.claude/agents/backend-tester.md', // merged into backend-engineer
   '.claude/agents/frontend-tester.md', // merged into frontend-engineer
-  '.claude/agents/refactor-engineer.md', // became the /kodi.refactor skill
-  '.claude/agents/security.md', // became the /kodi.security skill
+  '.claude/agents/refactor-engineer.md', // became the /kodi-refactor skill
+  '.claude/agents/security.md', // became the /kodi-security skill
   '.claude/agents/qa-implementation.md', // renamed to backend-qa, now owned by backend-engineer
   '.claude/agents/qa-visual.md', // renamed to frontend-qa, now owned by frontend-engineer
   // 1.5.0: the hub-and-spoke planning roster and the briefing agents gave way to
@@ -274,6 +344,26 @@ export const RETIRED_ASSETS = [
   '.claude/skills/ticket-start',
   '.claude/skills/security',
   '.claude/skills/refactor',
+  // 1.7.0: the build roster folded. The session builds the slice itself; autopilot
+  // spawns one engineer per ticket; a read-only reviewer replaces the two QA agents.
+  '.claude/agents/build-orchestrator.md',
+  '.claude/agents/backend-engineer.md', // merged into engineer
+  '.claude/agents/frontend-engineer.md', // merged into engineer
+  '.claude/agents/backend-qa.md', // merged into reviewer
+  '.claude/agents/frontend-qa.md', // merged into reviewer
+  // 1.7.0: enforced by the CLI (set-status Done, pr create's hand-off) instead.
+  '.claude/rules/ticket-completion.md',
+  // 1.10.0: design moved to planning, as the /kodi-design artifact.
+  '.claude/agents/ui-designer.md',
+  // 1.9.0: the commands are named kodi-<name> instead of kodi.<name>.
+  '.claude/skills/kodi.discover',
+  '.claude/skills/kodi.plan',
+  '.claude/skills/kodi.clarify',
+  '.claude/skills/kodi.tasks',
+  '.claude/skills/kodi.build',
+  '.claude/skills/kodi.autopilot',
+  '.claude/skills/kodi.security',
+  '.claude/skills/kodi.refactor',
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */
@@ -291,11 +381,13 @@ function pruneRetiredAssets(root: string): string[] {
 export interface InstallOptions {
   assetsDir?: string;
   /**
-   * The configured board provider. `docs/tickets/` is the LOCAL provider's ticket
-   * store; the azure board keeps its tickets on the remote, so we do NOT scaffold
-   * `docs/tickets/` for it. Defaults to `local`.
+   * The configured board provider. The tickets folder is the LOCAL provider's ticket
+   * store; the azure board keeps its tickets on the remote, so it is not scaffolded
+   * for azure. Defaults to `local`.
    */
   provider?: ProviderName;
+  /** The artifact folders to scaffold; a kind left out takes its default. */
+  paths?: Partial<ArtifactPaths>;
 }
 
 /**
@@ -317,13 +409,13 @@ export function installHarness(root: string, opts: InstallOptions = {}): string[
   const settings: Record<string, any> = existsSync(settingsPath)
     ? JSON.parse(readFileSync(settingsPath, 'utf-8'))
     : {};
-  const hookChanged = mergeSessionStartHook(settings);
+  const hookChanged = mergeHooks(settings);
   const permsChanged = mergePermissions(settings);
   const envChanged = mergeEnv(settings);
   if (hookChanged || permsChanged || envChanged) {
     writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf-8');
     const parts = [
-      hookChanged ? 'SessionStart hook' : null,
+      hookChanged ? 'hooks' : null,
       permsChanged ? 'permissions' : null,
       envChanged ? 'env' : null,
     ]
@@ -339,13 +431,13 @@ export function installHarness(root: string, opts: InstallOptions = {}): string[
     ...pruneRetiredAssets(root),
   );
 
-  // `tickets` is the LOCAL provider's on-disk ticket store — the azure board keeps
-  // its tickets on the remote, so it is scaffolded ONLY for the local provider. The rest of the docs scaffold is provider-independent.
+  // The tickets folder is the local provider's store; an azure board keeps its
+  // tickets on the remote. Autopilot reports are created by the first run.
   const provider = opts.provider ?? 'local';
-  const docsSubs = ['prd', 'adr', 'diagrams', 'plan', 'security'];
-  if (provider === 'local') docsSubs.push('tickets');
-  for (const sub of docsSubs) {
-    mkdirSync(join(root, 'docs', sub), { recursive: true });
+  const paths = artifactPaths({ paths: opts.paths });
+  for (const kind of ARTIFACT_KINDS) {
+    if (kind === 'autopilot' || (kind === 'tickets' && provider !== 'local')) continue;
+    mkdirSync(join(root, paths[kind]), { recursive: true });
   }
 
   return changed;
@@ -356,7 +448,6 @@ export class InitAbort extends Error {}
 
 export interface WizardOptions {
   provider?: string;
-  prefix?: string;
   /** Non-interactive azure values (skip the matching prompt when provided). */
   org?: string;
   project?: string;
@@ -417,10 +508,7 @@ export async function configureBoard(
     throw new InitAbort(`provider "${provider}" is not supported: use ${PROVIDERS.join(' or ')}.`);
   }
 
-  if (provider === 'local') {
-    const prefix = opts.prefix ?? (await prompter.input('Ticket key prefix', 'KODI'));
-    return { provider: 'local', prefix: prefix || 'KODI' };
-  }
+  if (provider === 'local') return { provider: 'local' };
 
   // Azure DevOps — tickets are always created as Issue work-items.
   const orgInput =
@@ -562,7 +650,6 @@ export async function configureBoard(
 
   return {
     provider: 'azure',
-    prefix: 'KODI',
     organization: org,
     project,
     team,
@@ -572,6 +659,98 @@ export async function configureBoard(
     columnStates,
     prTarget,
   };
+}
+
+/**
+ * Ask where each kind of artifact is written, one folder at a time, each prefilled
+ * with what the project already uses or the default. A folder given as a flag is not
+ * asked. The tickets folder is asked only for the local board, which stores them.
+ */
+export async function askArtifactPaths(
+  prompter: Prompter,
+  provider: ProviderName,
+  current: Partial<ArtifactPaths> = {},
+  given: Partial<ArtifactPaths> = {},
+): Promise<ArtifactPaths> {
+  const base = artifactPaths({ paths: current });
+  const out = { ...base };
+  for (const kind of ARTIFACT_KINDS) {
+    if (given[kind]) out[kind] = given[kind]!;
+    else if (kind === 'tickets' && provider !== 'local') continue;
+    else {
+      const answer = await prompter.input(`Folder for ${ARTIFACT_DESCRIPTIONS[kind]}`, base[kind]);
+      out[kind] = answer.trim() || base[kind];
+    }
+  }
+  return artifactPaths({ paths: out });
+}
+
+/** Parse repeatable `--path <kind>=<dir>` flags. */
+export function parsePathFlags(flags: string[]): Partial<ArtifactPaths> {
+  const out: Partial<ArtifactPaths> = {};
+  for (const flag of flags) {
+    const [kind, ...rest] = flag.split('=');
+    const dir = rest.join('=').trim();
+    if (!(ARTIFACT_KINDS as readonly string[]).includes(kind) || !dir) {
+      throw new InitAbort(
+        `--path "${flag}": use <kind>=<folder>, kind one of ${ARTIFACT_KINDS.join(', ')}.`,
+      );
+    }
+    out[kind as ArtifactKind] = dir;
+  }
+  return out;
+}
+
+/** The project's current config, or undefined when there is none (or it cannot be read). */
+export function readExistingConfig(root: string): BoardConfig | undefined {
+  if (!existsSync(stateFilePath(root))) return undefined;
+  try {
+    return loadBoardConfig(root);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The whole of `kodi init` after its flags are read: configure the board, ask the
+ * folders, install the harness, write the config with the version that installed it.
+ * Settings init does not ask about (`worktreesDir`, `sourceBranch`, an old `prefix`)
+ * are carried over from the existing config. Returns the report lines.
+ */
+export async function runInit(
+  root: string,
+  prompter: Prompter,
+  opts: WizardOptions & {
+    paths?: Partial<ArtifactPaths>;
+    assetsDir?: string;
+    /** Keep this board configuration instead of running the board wizard. */
+    keepBoard?: boolean;
+    /** The version to record; the running kodi by default. */
+    kodiVersion?: string;
+  } = {},
+): Promise<string[]> {
+  const existing = readExistingConfig(root);
+  const { kodiVersion: _v, paths: _p, ...existingBoard } = existing ?? { provider: 'local' };
+  const board = opts.keepBoard && existing ? existingBoard : await configureBoard(prompter, opts);
+  const paths = await askArtifactPaths(prompter, board.provider, existing?.paths, opts.paths);
+  const config: BoardConfig = {
+    ...board,
+    kodiVersion: opts.kodiVersion ?? KODI_VERSION,
+    paths,
+    ...(existing?.prefix && board.provider === 'local' ? { prefix: existing.prefix } : {}),
+    ...(existing?.worktreesDir ? { worktreesDir: existing.worktreesDir } : {}),
+    ...(existing?.sourceBranch ? { sourceBranch: existing.sourceBranch } : {}),
+  };
+  const changed = installHarness(root, {
+    provider: config.provider,
+    paths,
+    assetsDir: opts.assetsDir,
+  });
+  const statePath = writeState(root, config);
+  return [
+    ...changed,
+    `${relative(root, statePath)} (provider: ${config.provider}, kodi ${config.kodiVersion})`,
+  ];
 }
 
 /** Persist the board config to the project's `.claude/kodi-dev.yaml`. */
@@ -588,7 +767,12 @@ export function registerInitCommand(program: Command) {
     .description('Install the kodi harness and configure the board (interactive)')
     .option('-d, --dir <path>', 'target project directory', process.cwd())
     .option('--provider <local|azure>', 'skip the provider prompt')
-    .option('--prefix <prefix>', 'local ticket key prefix (default KODI)')
+    .option(
+      '--path <kind=folder>',
+      `where one kind of artifact is written, skipping its prompt (repeatable; kinds: ${ARTIFACT_KINDS.join(', ')})`,
+      (v: string, prev: string[]) => prev.concat([v]),
+      [],
+    )
     .option('--org <url>', 'azure org URL (non-interactive)')
     .option('--project <name>', 'azure project (non-interactive)')
     .option('--team <name>', 'azure team that owns the board (non-interactive)')
@@ -607,12 +791,12 @@ export function registerInitCommand(program: Command) {
       if (!provider && !process.stdin.isTTY) provider = 'local';
 
       const prompter = readlinePrompter();
-      let config: BoardConfig;
+      let lines: string[];
       try {
-        // Configure the board FIRST so an abort leaves the project untouched.
-        config = await configureBoard(prompter, {
+        // The board and the folders are asked FIRST, so an abort leaves the project untouched.
+        lines = await runInit(root, prompter, {
           provider,
-          prefix: o.prefix,
+          paths: parsePathFlags(o.path),
           org: o.org,
           project: o.project,
           team: o.team,
@@ -634,19 +818,16 @@ export function registerInitCommand(program: Command) {
       } finally {
         prompter.close();
       }
-
-      const changed = installHarness(root, { provider: config.provider });
-
-      const statePath = writeState(root, config);
-      const lines = [
-        ...changed.map((c) => `  + ${c}`),
-        `  + ${relative(root, statePath)} (provider: ${config.provider})`,
-      ];
-      process.stdout.write(
-        `\nkodi init: installed\n${lines.join('\n')}\n\n` +
-          `Agents, skills and rules are reinstalled from the packaged assets on every ` +
-          `run; files already identical are left as they are.\n` +
-          `SessionStart wired to \`${HOOK_COMMAND}\` (matchers: ${SESSION_MATCHER}).\n`,
-      );
+      process.stdout.write(`\nkodi init: installed\n${renderInstallReport(lines)}`);
     });
+}
+
+/** The report init and upgrade both print. */
+export function renderInstallReport(lines: string[]): string {
+  return (
+    `${lines.map((c) => `  + ${c}`).join('\n')}\n\n` +
+    `Agents and skills are reinstalled from the packaged assets on every run; files ` +
+    `already identical are left as they are.\n` +
+    `Hooks wired: ${KODI_HOOKS.map((h) => h.hook.command.replace('kodi hook ', '')).join(', ')}.\n`
+  );
 }

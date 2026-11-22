@@ -181,6 +181,22 @@ describe('local provider — key assignment & readiness', () => {
     expect(await provider.nextId()).toBe('KODI-003');
   });
 
+  it('mints bare-number keys when the project has no prefix', async () => {
+    const bare = new LocalTicketProvider(undefined, dir);
+    const a = await bare.create(draft());
+    const b = await bare.create(draft({ title: 'Second ticket' }));
+    expect([a.key, b.key]).toEqual(['1', '2']);
+    expect(await bare.get('2')).not.toBeNull();
+    expect(await bare.nextId()).toBe('3');
+  });
+
+  it('keeps the prefixed and the bare sequences apart on one board', async () => {
+    await provider.create(draft());
+    const bare = new LocalTicketProvider(undefined, dir);
+    expect((await bare.create(draft({ title: 'Bare one' }))).key).toBe('1');
+    expect(await provider.nextId()).toBe('KODI-002');
+  });
+
   it('round-trips a ticket through disk (rendered body, dependencies preserved)', async () => {
     const created = await provider.create(draft({ dependencies: ['KODI-999'] }));
     const got = await provider.get(created.key);

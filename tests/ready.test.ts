@@ -4,14 +4,24 @@ import type { TicketRef } from '../src/providers/types.js';
 import type { TicketStatus } from '../src/templates/ticket.js';
 
 function ref(key: string, status: TicketStatus, dependencies: string[] = []): TicketRef {
-  return { key, title: `T ${key}`, status, slug: `t-${key.toLowerCase()}`, dependencies };
+  return {
+    key,
+    title: `T ${key}`,
+    status,
+    slug: `t-${key.toLowerCase()}`,
+    dependencies,
+    track: 'standard',
+    touch: [],
+  };
 }
 
 describe('readiness from a not-done listing', () => {
   it('blocks on a dependency that is still visible (i.e. not done)', () => {
     const res = readyFromActive([ref('1', 'Pending'), ref('2', 'Pending', ['1'])]);
     expect(res.ready.map((t) => t.key)).toEqual(['1']);
-    expect(res.blocked).toEqual([{ ticket: expect.objectContaining({ key: '2' }), blockedBy: ['1'] }]);
+    expect(res.blocked).toEqual([
+      { ticket: expect.objectContaining({ key: '2' }), blockedBy: ['1'] },
+    ]);
   });
 
   it('treats a dependency the listing does not contain as satisfied', () => {

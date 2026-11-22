@@ -80,7 +80,7 @@ export class LegacyDataError extends Error {
 
   constructor(folders: string[], ticketCount: number) {
     super(
-      `legacy ticket data present under docs/tickets/{${folders.join(', ')}} ` +
+      `legacy ticket data present in the tickets folder: {${folders.join(', ')}} ` +
         `(${ticketCount} ticket-shaped file(s)); clean-start refuses to migrate`,
     );
     this.name = 'LegacyDataError';
@@ -100,10 +100,10 @@ export class LegacyDataError extends Error {
  */
 export class LocalTicketProvider implements TicketProvider {
   readonly name = 'local';
-  private readonly prefix: string;
+  private readonly prefix: string | undefined;
   private readonly paths: ReturnType<typeof localPaths>;
 
-  constructor(prefix: string, cwd = process.cwd()) {
+  constructor(prefix: string | undefined, cwd = process.cwd()) {
     this.prefix = prefix;
     this.paths = localPaths(cwd);
   }
@@ -290,14 +290,18 @@ export class LocalTicketProvider implements TicketProvider {
     return refs.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   }
 
+  /**
+   * The next key: a bare number one above the highest (`7`), like an Azure work-item
+   * id. A project created before 1.8.0 keeps its prefix and padding (`KODI-007`).
+   */
   async nextId(prefix = this.prefix): Promise<string> {
     const doc = load(this.paths.statusYaml);
     let max = 0;
     for (const key of Object.keys(doc.tickets)) {
-      const m = /^([A-Z][A-Z0-9]*)-(\d+)$/.exec(key);
-      if (m && m[1] === prefix) max = Math.max(max, Number(m[2]));
+      const m = /^(?:([A-Z][A-Z0-9]*)-)?(\d+)$/.exec(key);
+      if (m && (m[1] ?? '') === (prefix ?? '')) max = Math.max(max, Number(m[2]));
     }
-    return `${prefix}-${String(max + 1).padStart(3, '0')}`;
+    return prefix ? `${prefix}-${String(max + 1).padStart(3, '0')}` : String(max + 1);
   }
 
   async create(input: Ticket): Promise<StoredTicket> {
@@ -433,6 +437,8 @@ function toRef(t: StoredTicket): TicketRef {
     status: t.status,
     slug: t.slug,
     dependencies: t.dependencies,
+    track: t.track,
+    touch: t.touch,
   };
 }
 
@@ -444,6 +450,8 @@ function sortTicket(t: StoredTicket) {
     slug: t.slug,
     status: t.status,
     dependencies: t.dependencies,
+    track: t.track,
+    touch: t.touch,
     drivers: t.drivers,
     summary: t.summary,
     acceptanceCriteria: t.acceptanceCriteria,

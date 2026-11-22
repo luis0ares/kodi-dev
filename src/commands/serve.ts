@@ -194,7 +194,9 @@ export function registerServeCommand(program: Command): void {
   tickets
     .command('serve')
     .alias('open')
-    .description('Launch the local board UI in the browser (read-only view of docs/tickets)')
+    .description(
+      'Launch the local board UI in the browser (read-only view of the local tickets folder)',
+    )
     .option('--port <n>', 'bind the board to a specific port (default: an OS-picked free port)')
     .action(async (o) => {
       // 1. Normalized absolute tickets dir (closes KODI-009 trailing-slash note).
