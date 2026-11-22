@@ -1,7 +1,7 @@
 ---
 name: kodi.clarify
 description: >-
-  Resolve what /kodi.plan left open on ONE feature: the plan-writer scans the PRD
+  Resolve what /kodi.plan left open on one feature: the plan-writer scans the PRD
   and the plan by category (scope, data, UX flow and states, non-functional,
   integrations, edge cases, terminology, completion criteria), open [NEEDS
   CLARIFICATION] markers first, and the main-loop asks at most five questions, one at

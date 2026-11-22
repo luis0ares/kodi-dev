@@ -4,6 +4,9 @@ import { ZodError } from 'zod';
 import { findProjectRoot, loadBoardConfig } from '../config.js';
 import { execMutate, execRead } from '../exec.js';
 import { DEFAULT_REMOTE, remoteBranchExists } from '../git.js';
+import { resolveProvider } from '../providers/index.js';
+import type { TicketProvider } from '../providers/types.js';
+import { canonicalizeTicketKey } from '../templates/ticket.js';
 import { azFileArg } from '../tmpfile.js';
 import {
   assertWithinBodyLimit,
@@ -170,6 +173,62 @@ export function azureUpdateArgs(id: string, pr: Pr, descriptionArg: string): str
   ];
 }
 
+const SLICE_PREFIX = 'slice/kodi-';
+
+/**
+ * The tickets a PR hands off. A PR and its hand-off always go together, so a PR
+ * names its tickets: `--ticket`, or the id a `slice/kodi-<id>` source branch carries.
+ * `--without-ticket` is the explicit way out for a PR that hands off nothing.
+ */
+export function ticketsForPr(source: string, tickets: string[], noTicket: boolean): string[] {
+  if (noTicket) {
+    if (tickets.length)
+      throw new Error('kodi pr create: --ticket and --without-ticket contradict.');
+    return [];
+  }
+  if (tickets.length) return tickets.map(canonicalizeTicketKey);
+  if (source.startsWith(SLICE_PREFIX))
+    return [canonicalizeTicketKey(source.slice(SLICE_PREFIX.length))];
+  throw new Error(
+    `kodi pr create: "${source}" names no ticket. Pass --ticket <key> (repeatable) for each ` +
+      `ticket this PR hands off, or --without-ticket for a PR that hands off none.`,
+  );
+}
+
+/** The PR id az printed, or undefined when its output is not the JSON it usually is. */
+export function prRefFrom(stdout: string): string | undefined {
+  try {
+    const id = (JSON.parse(stdout) as { pullRequestId?: unknown }).pullRequestId;
+    return id === undefined || id === null ? undefined : String(id);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The hand-off a PR carries: each handed-off ticket records the PR and moves to
+ * To review; each linked-only ticket records the PR and stays where it is. Same
+ * bookkeeping as `kodi tickets hand-off`, and just as idempotent.
+ */
+export async function handOffTickets(
+  provider: Pick<TicketProvider, 'amend' | 'setStatus'>,
+  pr: string,
+  handOff: string[],
+  linkOnly: string[],
+): Promise<string[]> {
+  const lines: string[] = [];
+  for (const key of handOff) {
+    await provider.amend(key, { prUrl: pr });
+    const t = await provider.setStatus(key, 'To review');
+    lines.push(`${t.key} → ${t.status} (PR ${pr})`);
+  }
+  for (const key of linkOnly) {
+    await provider.amend(key, { prUrl: pr });
+    lines.push(`${key} ↔ ${pr}`);
+  }
+  return lines;
+}
+
 /** One pull request, as `pr list` shows it. */
 export interface PrListRow {
   id: string;
@@ -280,10 +339,26 @@ export function registerPrCommand(program: Command) {
     .option('--repository <repo>', 'repository (name)')
     .option('--draft', 'open the PR in draft / work-in-progress (non-active) mode', false)
     .option('--remote <name>', 'git remote the head branch must exist on', DEFAULT_REMOTE)
+    .option(
+      '--ticket <key>',
+      'ticket this PR hands off: records the PR, moves it to To review (repeatable; ' +
+        'default: the id in a slice/kodi-<id> source branch)',
+      collect,
+      [],
+    )
+    .option(
+      '--link <key>',
+      'ticket that records the PR but stays where it is (repeatable)',
+      collect,
+      [],
+    )
+    .option('--without-ticket', 'a PR that hands off no ticket (a release PR, say)', false)
     .option('--yes', 'execute (default: dry-run)', false)
-    .action((o) => {
+    .action(async (o) => {
       const draft = draftFromOptions(o);
       assertAzure(o.provider);
+      const handOff = ticketsForPr(o.source, o.ticket, o.withoutTicket);
+      const linkOnly = (o.link as string[]).map(canonicalizeTicketKey);
       const cfg = loadBoardConfig();
       const repo = o.repository ?? cfg.repository;
       // Fall back to the default target branch chosen at `kodi init` (prTarget).
@@ -304,10 +379,23 @@ export function registerPrCommand(program: Command) {
       const descriptionArg = azFileArg(renderPrHtml(draft), 'kodi-pr-');
       const args = azureCreateArgs(draft, descriptionArg, o.source, targetBranch, repo, o.draft);
       const res = execMutate(args, !o.yes);
-      if (res.ran)
-        process.stdout.write(
-          (res.stdout.trim() || `${o.draft ? 'Draft PR' : 'PR'} created`) + '\n',
-        );
+      if (!res.ran) {
+        const all = [
+          ...handOff.map((k) => `${k} → To review`),
+          ...linkOnly.map((k) => `${k} ↔ PR`),
+        ];
+        if (all.length) process.stdout.write(`then hand off: ${all.join(', ')}\n`);
+        return;
+      }
+      process.stdout.write((res.stdout.trim() || `${o.draft ? 'Draft PR' : 'PR'} created`) + '\n');
+      const pr = prRefFrom(res.stdout) ?? o.source;
+      const lines = await handOffTickets(
+        resolveProvider(process.cwd(), { yes: true }),
+        pr,
+        handOff,
+        linkOnly,
+      );
+      if (lines.length) process.stdout.write(lines.join('\n') + '\n');
     });
 
   addTemplateOptions(pr.command('edit <id>'))

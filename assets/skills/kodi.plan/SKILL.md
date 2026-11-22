@@ -1,7 +1,7 @@
 ---
 name: kodi.plan
 description: >-
-  Run kodi's Planning for ONE feature from a user story the human types after the
+  Run kodi's Planning for one feature from a user story the human types after the
   command, spec-kit specify + plan in one pass: capture the story verbatim, grill at
   most five questions with a recommended answer each, then one plan-writer writes a
   short PRD (WHAT and WHY, R-nnn, [NEEDS CLARIFICATION]) and a caveman technical plan

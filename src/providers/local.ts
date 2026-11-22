@@ -433,6 +433,8 @@ function toRef(t: StoredTicket): TicketRef {
     status: t.status,
     slug: t.slug,
     dependencies: t.dependencies,
+    track: t.track,
+    touch: t.touch,
   };
 }
 
@@ -444,6 +446,8 @@ function sortTicket(t: StoredTicket) {
     slug: t.slug,
     status: t.status,
     dependencies: t.dependencies,
+    track: t.track,
+    touch: t.touch,
     drivers: t.drivers,
     summary: t.summary,
     acceptanceCriteria: t.acceptanceCriteria,

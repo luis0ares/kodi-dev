@@ -1,7 +1,7 @@
 ---
 name: discover-investigator
 description: >-
-  Use this agent during /kodi.discover on an EXISTING codebase, before the grilling,
+  Use this agent during /kodi.discover on an existing codebase, before the grilling,
   to map what is actually there: every project in the repo and its stack, the
   modules or feature surfaces, the decisions the code already took (tenancy, auth,
   async, layout, persistence, deploy), the existing docs and how far they match the
@@ -15,7 +15,7 @@ description: >-
   <commentary>Ground truth from the tree, before the human is asked anything, is this agent's job.</commentary>
   </example>
 
-  Do NOT use this agent on a greenfield project, to interview the human, or to write
+  Do not use this agent on a greenfield project, to interview the human, or to write
   a PRD, an ADR or CLAUDE.md (that is discover-writer).
 color: cyan
 tools: Read, Grep, Glob, Bash
@@ -59,4 +59,4 @@ names the file that proves it.
 
 One handoff, in caveman: no articles, no filler, exact paths. Six sections in the order
 above, each a table or a list. Close with **Gaps**: what you could not determine and
-what question to the human would settle it. The orchestrator uses those in the grilling.
+what question to the human would settle it. The main-loop uses those in the grilling.

@@ -272,3 +272,37 @@ export function startAutopilotGit(
   }
   return startSliceGit(slug, { ...rest, worktree: true, branch: slug }, deps);
 }
+
+/** The branch one ticket of an autopilot wave is built on. */
+export function waveBranchName(slug: string, key: string): string {
+  return `${slug}-${key}`;
+}
+
+/**
+ * Cut, or reuse, the worktree one ticket of an autopilot wave builds in:
+ * `<worktreesDir>/<slug>-<key>` on branch `<slug>-<key>`, from the run branch's
+ * current tip. It sits beside the run's worktree, never inside it, so each ticket's
+ * diff stays its own until the run merges it.
+ */
+export function startWaveGit(
+  slug: string,
+  key: string,
+  opts: StartAutopilotOptions,
+  deps: StartGitDeps = {},
+): StartGitResult {
+  const { reserved = [], ...rest } = opts;
+  assertAutopilotSlug(slug, reserved, opts.remote);
+  const read = deps.read ?? execRead;
+  assertGitRepo(opts.root, read);
+  if (!(deps.exists ?? branchExists)(slug, read, opts.root)) {
+    throw new Error(
+      `--wave: the run branch "${slug}" does not exist. Open the run first with ` +
+        `kodi tickets start <first-key> --autopilot ${slug}.`,
+    );
+  }
+  return startSliceGit(
+    key,
+    { ...rest, worktree: true, branch: waveBranchName(slug, key), sourceBranch: slug },
+    deps,
+  );
+}

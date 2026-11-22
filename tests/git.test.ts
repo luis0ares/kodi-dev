@@ -11,6 +11,7 @@ import {
   remoteBranchExists,
   sliceBranchName,
   startAutopilotGit,
+  startWaveGit,
   startSliceGit,
   type StartGitDeps,
 } from '../src/git.js';
@@ -561,5 +562,38 @@ describe('startAutopilotGit', () => {
       ).toThrow(/already exists on origin/);
       expect(existsSync(join(root, '.claude/worktrees', 'taken'))).toBe(false);
     });
+  });
+});
+
+describe('startWaveGit', () => {
+  const opts = { worktreesDir: '.claude/worktrees', root: '/repo', dryRun: false };
+
+  it("cuts <slug>-<key> from the run branch's tip, beside the run's worktree", () => {
+    const mutate = vi.fn();
+    const res = startWaveGit('proposal-links', '1780', opts, {
+      read: () => 'true',
+      exists: (name) => name === 'proposal-links',
+      pathExists: () => false,
+      mutate,
+    });
+    expect(res.branch).toBe('proposal-links-1780');
+    expect(res.worktreePath).toBe(join('/repo', '.claude/worktrees', 'proposal-links-1780'));
+    expect(mutate).toHaveBeenCalledWith(
+      gitArgs('/repo', [
+        'worktree',
+        'add',
+        join('/repo', '.claude/worktrees', 'proposal-links-1780'),
+        '-b',
+        'proposal-links-1780',
+        'proposal-links',
+      ]),
+      false,
+    );
+  });
+
+  it('refuses when the run was never opened', () => {
+    expect(() =>
+      startWaveGit('proposal-links', '1780', opts, { read: () => 'true', exists: () => false }),
+    ).toThrow(/run branch "proposal-links" does not exist/);
   });
 });

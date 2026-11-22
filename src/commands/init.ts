@@ -30,31 +30,66 @@ import { readlinePrompter, type Prompter } from '../prompt.js';
 
 const HOOK_COMMAND = 'kodi hook session-start';
 const SESSION_MATCHER = 'startup|resume|clear|compact';
+const EDIT_MATCHER = 'Edit|Write|MultiEdit';
+
+interface HookCommand {
+  type: string;
+  command: string;
+  timeout?: number;
+  onFailure?: 'block' | 'continue';
+}
 
 interface HookEntry {
   matcher?: string;
-  hooks: Array<{ type: string; command: string }>;
+  hooks: HookCommand[];
 }
+
+/**
+ * Every hook kodi wires, each a `kodi hook <name>` subcommand. The two guards that
+ * protect something irreversible fail closed: if the hook itself crashes, the action
+ * is blocked rather than let through.
+ */
+export const KODI_HOOKS: Array<{
+  event: string;
+  matcher?: string;
+  hook: Omit<HookCommand, 'type'>;
+}> = [
+  { event: 'SessionStart', matcher: SESSION_MATCHER, hook: { command: HOOK_COMMAND } },
+  // Scoped checks can take minutes; the default command timeout would cut them off.
+  { event: 'Stop', hook: { command: 'kodi hook stop-gate', timeout: 1800 } },
+  { event: 'PreToolUse', matcher: 'Bash', hook: { command: 'kodi hook guard-gate' } },
+  {
+    event: 'PreToolUse',
+    matcher: 'Bash',
+    hook: { command: 'kodi hook guard-push', onFailure: 'block' },
+  },
+  {
+    event: 'PreToolUse',
+    matcher: EDIT_MATCHER,
+    hook: { command: 'kodi hook guard-adr', onFailure: 'block' },
+  },
+  { event: 'PostToolUse', matcher: EDIT_MATCHER, hook: { command: 'kodi hook format' } },
+];
 
 /**
  * Re-assert ONE command hook under `event`, with an optional tool `matcher`. Every
  * existing wiring of that command is stripped first and a fresh entry appended, so a
- * re-run leaves exactly one — carrying the CURRENT matcher — no matter how the old
- * one was written or hand-edited. Hooks for other commands are preserved (including
- * siblings sharing an entry). Returns whether anything changed.
+ * re-run leaves exactly one — carrying the CURRENT matcher and fields — no matter how
+ * the old one was written or hand-edited. Hooks for other commands are preserved
+ * (including siblings sharing an entry). Returns whether anything changed.
  */
 function applyHook(
   settings: { hooks?: Record<string, HookEntry[]> },
   event: string,
-  command: string,
+  hook: Omit<HookCommand, 'type'>,
   matcher?: string,
 ): boolean {
   const hooks = (settings.hooks ??= {});
   const before = JSON.stringify(hooks[event] ?? []);
-  const entry: HookEntry = { hooks: [{ type: 'command', command }] };
+  const entry: HookEntry = { hooks: [{ type: 'command', ...hook }] };
   if (matcher) entry.matcher = matcher;
   const others = (hooks[event] ?? [])
-    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== command) }))
+    .map((e) => ({ ...e, hooks: (e.hooks ?? []).filter((h) => h.command !== hook.command) }))
     .filter((e) => e.hooks.length > 0);
   hooks[event] = [...others, entry];
   return JSON.stringify(hooks[event]) !== before;
@@ -66,7 +101,18 @@ function applyHook(
  * command + matcher on every run rather than skipped when already present.
  */
 export function mergeSessionStartHook(settings: Record<string, any>): boolean {
-  return applyHook(settings, 'SessionStart', HOOK_COMMAND, SESSION_MATCHER);
+  return applyHook(settings, 'SessionStart', { command: HOOK_COMMAND }, SESSION_MATCHER);
+}
+
+/**
+ * Re-assert every hook in {@link KODI_HOOKS}. Applying one hook moves its entry last,
+ * so change is judged on the whole block, not per hook: a re-run over an already
+ * current block lands every entry back where it was.
+ */
+export function mergeHooks(settings: { hooks?: Record<string, HookEntry[]> }): boolean {
+  const before = JSON.stringify(settings.hooks ?? {});
+  for (const h of KODI_HOOKS) applyHook(settings, h.event, h.hook, h.matcher);
+  return JSON.stringify(settings.hooks) !== before;
 }
 
 /**
@@ -144,30 +190,41 @@ export function mergePermissions(settings: Record<string, any>): boolean {
 }
 
 /**
- * Environment variables written into a new project's `settings.json`. kodi drives
- * work through nested sub-agents — planning goes phase → manager → worker, and a
- * build slice goes build-orchestrator → engineer → its own qa — so the default
- * sub-agent spawn-depth ceiling is lifted to keep those delegation chains from being
- * cut short. Values are strings — Claude Code reads `env` entries as strings.
+ * Environment variables written into a new project's `settings.json`. None today:
+ * kodi's roster no longer nests, so the sub-agent spawn depth stays at Claude Code's
+ * default. Values are strings — Claude Code reads `env` entries as strings.
  */
-export const DEFAULT_ENV: Record<string, string> = {
+export const DEFAULT_ENV: Record<string, string> = {};
+
+/**
+ * Env values an earlier kodi wrote. Dropped on re-init only while they still hold
+ * kodi's value, so a key the user set on purpose survives.
+ */
+export const RETIRED_ENV: Record<string, string> = {
+  // Lifted for the build-orchestrator → engineer → qa chain, which is gone.
   CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '5',
 };
 
 /**
  * Re-assert the default env vars on a settings object. Every key kodi owns is written
  * with the CURRENT default on each init — a hand-edited value IS replaced, since init
- * restores the kodi baseline. Keys kodi does not ship are left untouched. Returns
- * whether anything changed.
+ * restores the kodi baseline. A retired key still at kodi's old value is removed. Keys
+ * kodi does not ship are left untouched. Returns whether anything changed.
  */
 export function mergeEnv(settings: { env?: Record<string, string> }): boolean {
   const env = (settings.env ??= {});
   let changed = false;
+  for (const [key, value] of Object.entries(RETIRED_ENV))
+    if (env[key] === value) {
+      delete env[key];
+      changed = true;
+    }
   for (const [key, value] of Object.entries(DEFAULT_ENV))
     if (env[key] !== value) {
       env[key] = value;
       changed = true;
     }
+  if (!Object.keys(env).length) delete settings.env;
   return changed;
 }
 
@@ -274,6 +331,15 @@ export const RETIRED_ASSETS = [
   '.claude/skills/ticket-start',
   '.claude/skills/security',
   '.claude/skills/refactor',
+  // 1.7.0: the build roster folded. The session builds the slice itself; autopilot
+  // spawns one engineer per ticket; a read-only reviewer replaces the two QA agents.
+  '.claude/agents/build-orchestrator.md',
+  '.claude/agents/backend-engineer.md', // merged into engineer
+  '.claude/agents/frontend-engineer.md', // merged into engineer
+  '.claude/agents/backend-qa.md', // merged into reviewer
+  '.claude/agents/frontend-qa.md', // merged into reviewer
+  // 1.7.0: enforced by the CLI (set-status Done, pr create's hand-off) instead.
+  '.claude/rules/ticket-completion.md',
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */
@@ -317,13 +383,13 @@ export function installHarness(root: string, opts: InstallOptions = {}): string[
   const settings: Record<string, any> = existsSync(settingsPath)
     ? JSON.parse(readFileSync(settingsPath, 'utf-8'))
     : {};
-  const hookChanged = mergeSessionStartHook(settings);
+  const hookChanged = mergeHooks(settings);
   const permsChanged = mergePermissions(settings);
   const envChanged = mergeEnv(settings);
   if (hookChanged || permsChanged || envChanged) {
     writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf-8');
     const parts = [
-      hookChanged ? 'SessionStart hook' : null,
+      hookChanged ? 'hooks' : null,
       permsChanged ? 'permissions' : null,
       envChanged ? 'env' : null,
     ]
@@ -646,7 +712,7 @@ export function registerInitCommand(program: Command) {
         `\nkodi init: installed\n${lines.join('\n')}\n\n` +
           `Agents, skills and rules are reinstalled from the packaged assets on every ` +
           `run; files already identical are left as they are.\n` +
-          `SessionStart wired to \`${HOOK_COMMAND}\` (matchers: ${SESSION_MATCHER}).\n`,
+          `Hooks wired: ${KODI_HOOKS.map((h) => h.hook.command.replace('kodi hook ', '')).join(', ')}.\n`,
       );
     });
 }

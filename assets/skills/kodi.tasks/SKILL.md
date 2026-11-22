@@ -1,11 +1,12 @@
 ---
 name: kodi.tasks
 description: >-
-  Turn ONE approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
+  Turn one approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
   one pass: the tasks-writer derives one vertical-slice ticket per user story with
-  its T0nn step list and exact files, ordered by dependency and closed by a
-  full-gate ticket, writes docs/plan/NNNN-<slug>.tasks.md, and returns the ticket
-  table with the requirement-to-ticket matrix; the human approves the table and the
+  its T0nn step list, exact files, touch set and proposed track, ordered by dependency
+  and closed by a full-gate ticket, writes docs/plan/NNNN-<slug>.tasks.md, and returns
+  the ticket table with the requirement-to-ticket matrix; the human approves the table,
+  tracks included, and the
   main-loop creates the tickets on the board through kodi in the current iteration.
   Use whenever the user runs /kodi.tasks <prd>, or says "create the tickets",
   "break this into tasks", "put this on the board", "ticket up PRD 0019".
@@ -35,21 +36,25 @@ Ticket prefix: <from .claude/kodi-dev.yaml>
 ```
 
 It writes `docs/plan/NNNN-<slug>.tasks.md` and returns: the table
-`K | title | side | covers | deps`; the matrix `R-nnn → K` with **Uncovered** and
-**Orphan**; **Owner's words not served**; one dry-run `kodi tickets create` per
-ticket with `--dep K<n>` placeholders.
+`K | title | side | track | why | covers | deps`; the matrix `R-nnn → K` with
+**Uncovered** and **Orphan**; **Owner's words not served**; one dry-run
+`kodi tickets create` per ticket with `--dep K<n>` placeholders, `--track` and
+`--touch`.
 
 ## 3. Check before the human sees it
 
 An **Uncovered** id, an **Orphan** ticket, a non-empty **Owner's words not served**,
-a set without a closing full-gate ticket, or a story ticket without T0nn steps is a
-defect. Send it back once by `SendMessage` with the exact gap. Show the corrected
+a set without a closing full-gate ticket, a story ticket without T0nn steps or
+without `--touch`, or a ticket without a track is a defect. Send it back once by `SendMessage` with the exact gap. Show the corrected
 result.
 
 ## 4. Sign-off: the table
 
 Show the table, the matrix and the three lists in the terminal. The human approves
-the table as a whole or names rows to change; a change goes back to the writer once.
+the table as a whole or names rows to change — a track included; a change goes back to
+the writer once. The approved track is what `/kodi.build` and `/kodi.autopilot` follow:
+`trivial` builds with the scoped gate only, `standard` adds a reviewer of the diff,
+`risky` adds a human checkpoint before the PR.
 
 ## 5. Create, in dependency order, in the current iteration
 
@@ -74,15 +79,15 @@ Show the tree. Point the human at `/kodi.build <first ready key>`.
 
 ## The closing ticket
 
-No slice runs the full gate; `backend-qa` and `frontend-qa` verify with a scoped
-regression. The writer's rules end every set with one ticket that depends on the
-last slice and carries the project's full gate from `CLAUDE.md`, every drafted ADR
+A slice is checked by the scoped gate over its diff. The writer's rules end every set
+with one ticket that depends on every other ticket and carries the project's full gate
+from `CLAUDE.md`, every drafted ADR
 `Accepted`, no test infrastructure left behind, the E2E inside the gate or the cheaper
 layer named, a by-hand walk, and no new feature work. A table without that row goes
 back.
 
-## Never
+## Not done here
 
-- Run `--yes` before the human approved the table.
-- Create in the backlog, or guess a sprint name.
-- Reword an acceptance criterion. It is the PRD's requirement text, verbatim.
+- `--yes` before the human approved the table.
+- Creating in the backlog, or guessing a sprint name.
+- Rewording an acceptance criterion: it is the PRD's requirement text, verbatim.

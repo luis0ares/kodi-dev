@@ -21,7 +21,7 @@ it when you want a surface checked.
   each scope covers and roughly what it costs, not just its name.
 - **Report only what you confirmed.** A finding you cannot trace to real, reachable code
   is not a finding. No speculation, no "consider maybe".
-- **Never downgrade a real finding** to make a scope look clean, and never widen a scope
+- **Do not downgrade a real finding** to make a scope look clean, and never widen a scope
   to pad a report.
 
 ## Step 1 — Resolve the scope

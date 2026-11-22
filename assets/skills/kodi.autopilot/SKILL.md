@@ -1,16 +1,16 @@
 ---
 name: kodi.autopilot
 description: >-
-  Build a RANGE of board tickets unattended, one after the other, from a starting
-  ticket to a finishing ticket, in one new worktree on one branch named by a short
-  slug for the ticket tree. It asks for the range, checks the build can be done, asks
-  for an optional complement, then asks the human nothing: build-orchestrator runs each
-  ticket, every decision takes the best option for the problem, and the run ends with
-  one PR and a report under docs/autopilot/ of everything done and every criterion met
-  differently, with its reason. Use whenever the user runs /kodi.autopilot, or says
-  "implement from 1779 to 1782", "build these tickets on autopilot", "take the chain
-  all the way to 1759 without asking me", "run all of this PRD's tickets and give me a
-  report at the end". For one ticket with the human in the loop, use /kodi.build.
+  Build a range of board tickets unattended, from a starting ticket to a finishing
+  ticket, in sequential waves of tickets that are safe to build at once, on one branch
+  named by a short slug. It asks for the range, checks the build can be done, asks for
+  an optional complement, then asks the human nothing: one engineer per ticket of a
+  wave builds in its own worktree, a reviewer checks each diff, each ticket merges into
+  the run branch, and the run ends with one PR and a report under docs/autopilot/. Use
+  whenever the user runs /kodi.autopilot, or says "implement from 1779 to 1782", "build
+  these tickets on autopilot", "take the chain all the way to 1759 without asking me",
+  "run all of this PRD's tickets and give me a report at the end". For one ticket with
+  the human in the loop, use /kodi.build.
 ---
 
 # /kodi.autopilot [from <start> to <finish>] [complement] — build a range, unattended
@@ -19,15 +19,18 @@ The human is in the loop twice: the opening questions and the final report. A ru
 takes hours and moves the board, so the opening is where a mistake is still cheap.
 After it, a question would stall the run with nobody there to answer.
 
-Before anything else, `kodi tickets start --help` must list `--autopilot`. If it does
-not, stop and tell the human to update kodi.
+This session runs the whole loop. Every agent it spawns is one level deep, short-lived,
+and spawns nothing; it receives the result itself.
 
-## 1. Ask, always
+Before anything else, `kodi tickets waves --help` must exist. If it does not, stop and
+tell the human to update kodi.
 
-Ask even when the invocation already says everything. `/kodi.autopilot implement from
-abc123 to xyz123 doing potato potato` fills in the first option of each question; it
-never replaces the questions. Use `AskUserQuestion`, four options at most; `Other` lets
-the human type any answer. The order is fixed, because each step needs the one before:
+## 1. Ask
+
+Ask even when the invocation already says everything: `/kodi.autopilot implement from
+abc123 to xyz123 doing potato potato` fills in the first option of each question, it
+does not replace them. Use `AskUserQuestion`, four options at most; `Other` lets the
+human type any answer. In this order, because each needs the one before:
 
 1. **Starting and finishing ticket.** When the message named no starting ticket, ask
    that one first on its own, because the finishing options come from its chain.
@@ -43,25 +46,26 @@ the human type any answer. The order is fixed, because each step needs the one b
 4. **Go-ahead.** One question, options `Start` and `Change it`, with this summary in the
    `preview` of `Start`, because the dialog may be all the human sees. `Change it` goes
    back to step 1. This is the last question of the run.
-   - The slug, and so the branch and the worktree. The base and the PR target.
-   - Every ticket in run order: key, title, status. One PR will carry them all.
+   - The slug, and so the branch and the worktrees. The base and the PR target.
+   - The waves from `kodi tickets waves`, each ticket with key, title, status and track.
+     The cap: `--parallel 2` unless the human asked otherwise; it is lowered, never
+     raised, when the machine cannot run that many builds. One PR carries them all.
    - What was left out and why, and how each finding from step 2 was answered.
    - Any ticket whose own `Branch:` line or `Base:` note names something else. It still
      goes on this run's branch and into this run's target; `Change it` can drop it.
    - The complement verbatim, and anything in it the run will not obey.
-   - A closing full-gate ticket, if the range holds one: the project's full gate will
-     run alone and keep the machine busy for hours. This go-ahead is the human's word
-     for that gate.
+   - A closing full-gate ticket, if the range holds one: it builds alone, last, and the
+     project's full gate keeps the machine busy for hours. This go-ahead is the human's
+     word for that gate.
    - The criteria already certain to end waiting on the human, read from `kodi tickets
      get`: an ADR that must read `Accepted`, a by-hand walk, a merge.
    - A permission prompt stalls an unattended run exactly like a question, so this
      session needs a permission mode that will not prompt.
 
-**The complement** goes verbatim into every spawn and into the report, never
-paraphrased. It wins over a ticket when they disagree, as in `/kodi.build`. It cannot
-change how the run works: a new worktree on a slug branch, no questions after the
-go-ahead, the report, never `Done`, never a merge. When it asks for one of those, keep
-the rule and say so in the summary and the report.
+**The complement** goes verbatim into every spawn and into the report. It wins over a
+ticket when they disagree, as in `/kodi.build`. It cannot change how the run works —
+the worktrees and branches, no questions after the go-ahead, the report — and when it
+asks for that, the summary and the report say it was not obeyed.
 
 ## 2. Check the build can be done
 
@@ -69,32 +73,27 @@ Run this once the range is picked, before asking for the complement. A run that 
 without this check duplicates someone's work, takes their ticket over (`kodi tickets
 start` assigns it to the caller), or builds on code that is not on its base.
 
-**Resolve the range.** Use keys as `kodi tickets list` prints them. On Azure that is the
-bare id (`1779`, not `KODI-1779`): the prefixed form fails after it has already cut a
-stray branch.
+Use keys as `kodi tickets list` prints them. On Azure that is the bare id (`1779`, not
+`KODI-1779`).
 
 ```bash
 git fetch origin
-kodi tickets list --all-iterations --json   # open tickets, with dependencies
-kodi tickets get <key> --json               # criteria, notes, prUrl, an unlisted one's status
-kodi pr list --json                         # open PRs: source, target, author
+kodi tickets waves --from <start> --to <finish> --json   # the range, its waves, the blocked
+kodi tickets get <key> --json                            # criteria, notes, prUrl, track, touch
+kodi pr list --json                                      # open PRs: source, target, author
 ```
 
-Avoid `list --all`: a long Done column overflows kodi's buffer (`ENOBUFS`). A ticket
-missing from the open list is `Done` or does not exist; `get` says which. One that does
-not exist goes back to section 1. `Done` tickets are left out.
+`waves` takes every open ticket with an id between the two, plus any open ticket on a
+dependency path between them, and lists as `blocked` each one whose dependency outside
+the range is still open. A ticket with an empty touch set builds alone; that is
+expected of the closing ticket and a warning for any other, so name those in the
+summary.
 
-- **In the range:** every open ticket with an id between the two, plus any open ticket
-  on a dependency path from start to finish, since ids do not promise order.
-- **Order:** dependency order, ties by id, with a closing full-gate ticket last, so its
-  gate sees all the code the PR carries.
-
-**Walk every ticket in the range and its dependencies,** directly and through others,
-stopping at `Done`. kodi's ticket JSON names no assignee, so name the holder from the
-evidence, wherever it exists: the ticket's `prUrl`, and that PR's source branch and
-author in `kodi pr list`; a local or remote `slice/kodi-<id>` branch and its last commit
-(`git log -1 --format='%an, %ar'`); `git worktree list`; and a peer session in
-`ListAgents` whose name points at the ticket.
+**Walk every ticket in the range and its open dependencies.** kodi's ticket JSON names
+no assignee, so name the holder from the evidence: the ticket's `prUrl`, and that PR's
+source branch and author in `kodi pr list`; a local or remote `slice/kodi-<id>` branch
+and its last commit (`git log -1 --format='%an, %ar'`); `git worktree list`; and a peer
+session in `ListAgents` whose name points at the ticket.
 
 | found | options |
 |---|---|
@@ -106,18 +105,19 @@ Ask one question per finding, naming the ticket, its status, the evidence, and w
 ticket in the range needs it.
 
 - **Abort:** stop here. Nothing has been touched.
-- **Ignore it and redo it, or build it, along the trail:** the ticket joins the run at
-  its place in the dependency order and is built from scratch on this run's branch. Its
-  existing branch, worktree and PR are neither used nor changed, but the ticket itself
-  moves to this run: assigned to the caller and linked to this run's PR. The question
-  says so. Walk its own dependencies too.
+- **Ignore it and redo it, or build it, along the trail:** the ticket joins the run and
+  is built from scratch on this run's branches. Its existing branch, worktree and PR are
+  neither used nor changed, but the ticket itself moves to this run: assigned to the
+  caller and linked to this run's PR. The question says so. Re-run `waves` with the new
+  range ends.
 - **Build on top of its branch:** this run's branch starts from that branch, and the
-  run's PR carries its commits until it merges. The ticket itself is not rebuilt.
+  run's PR carries its commits until it merges. The ticket itself is not rebuilt; pass
+  it to `waves` as `--done`.
 
 **A resumed run** is one with a report for this range saying `status: running`, found in
-`.claude/worktrees/*/docs/autopilot/`. It keeps that worktree, branch and report, and
-skips what the report records as finished. Tickets that report lists are this run's own,
-so they are not findings.
+`.claude/worktrees/*/docs/autopilot/`. It keeps that worktree, branch and report; the
+report's ticket table says where to re-enter (section 4). Tickets it lists are this
+run's own, so they are not findings.
 
 **Then settle the rest for the summary:**
 
@@ -125,228 +125,208 @@ so they are not findings.
   set, or the branch chosen under `Build on top of its branch`.
 - **Target:** `prTarget`. Read it and `sourceBranch` once, now, from the main checkout's
   `.claude/kodi-dev.yaml`. A closing ticket may restore that file on the branch, so a
-  later read from the worktree can answer differently.
+  later read from a worktree can answer differently.
 - **Slug:** two to four lowercase kebab-case words naming what the tickets build
-  together, such as `proposal-links`. It is the branch name and it also names the report.
-  It must not already exist as a local or remote branch.
+  together, such as `proposal-links`. It is the run branch and names the report. It
+  must not already exist as a local or remote branch.
 
-## 3. Build, one ticket at a time
+## 3. Open the run
 
-**Open the run,** as soon as the human says `Start`, from the repo root. Always a new
-worktree, whatever the complement says. This starts the first ticket and creates
-`.claude/worktrees/<slug>` on branch `<slug>`:
+From the repo root, as soon as the human says `Start`. This starts the first ticket of
+the first wave and creates the run's worktree `.claude/worktrees/<slug>` on branch
+`<slug>`:
 
 ```bash
 git fetch origin
 kodi tickets start <first-key> --autopilot <slug> --base <base> --yes
+ln -s ../../../.env .claude/worktrees/<slug>/.env      # skip when the project has no .env
 ```
 
 With several `Build on top of its branch` answers, merge the others in:
-`git -C <worktree> merge --no-edit <other-branch>`.
+`git -C .claude/worktrees/<slug> merge --no-edit <other-branch>`.
 
-Symlink `.env`, because a worktree has none. Never copy it: a copy is a second live
-secrets file that outlives the worktree. Skip this when the project has no `.env`.
+Symlink `.env`, never copy it: a copy is a second live secrets file that outlives the
+worktree. kodi cuts these worktrees with git, so Claude Code's `.worktreeinclude` does
+not reach them.
+
+Create the report in the run's worktree at
+`docs/autopilot/<id>-<start>-<finish>-<slug>.md`, in the shape of section 6, with
+`status: running`. `<id>` is four digits, one above the highest in `docs/autopilot/`
+across `origin/<target>` and `.claude/worktrees/*`. Commit it alone and push the run
+branch. From here the report changes only in commits of its own, made by this session.
+
+## 4. Waves
+
+Repeat until `waves` returns no wave:
 
 ```bash
-ln -s ../../../.env .claude/worktrees/<slug>/.env
-readlink .claude/worktrees/<slug>/.env && test -e .claude/worktrees/<slug>/.env
+kodi tickets waves --from <start> --to <finish> --parallel <n> --done <key> … --json
 ```
 
-Create the report in the worktree at `docs/autopilot/<id>-<start>-<finish>-<slug>.md`,
-for example `0001-1779-1782-proposal-links.md`, in the shape of section 5, with `status:
-running`. `<id>` is four digits, one above the highest in `docs/autopilot/` across
-`origin/<target>` and `.claude/worktrees/*`, as PRDs and plans number themselves.
+`--done` names every ticket this run already merged. Take the first wave only, because
+a conflict or an unfinished ticket changes what comes next.
 
-Commit it and push, then change it only through the commits below and only while no
-orchestrator is running. A tracked file left modified makes the next rebase refuse to
-run, and an untracked one goes with the next reset.
-
-**A resumed run** skips all of this and reuses its worktree. It commits anything an
-interrupted ticket left uncommitted as `wip: <key>`, and tells that ticket's
-orchestrator the branch already holds work to read first.
-
-**For each ticket, in order:**
-
-1. **Is it still free?** Read `kodi tickets get <key> --json`. A ticket that moved since
-   the go-ahead has someone on it, and nobody can be asked: treat it as not finished,
-   without starting it.
-2. **Start it,** from the repo root. The worktree already exists, so kodi reuses it. The
-   first ticket was started when the run opened.
+1. **Still free?** `kodi tickets get <key> --json` per ticket. A ticket that moved since
+   the go-ahead has someone on it, and nobody can be asked: record it as taken and
+   leave it out.
+2. **Cut one worktree per ticket**, from the repo root, beside the run's worktree and
+   never inside it, each on `<slug>-<key>` from the run branch's current tip:
 
    ```bash
-   kodi tickets start <key> --autopilot <slug> --yes
+   kodi tickets start <key> --autopilot <slug> --wave --yes
+   ln -s ../../../.env .claude/worktrees/<slug>-<key>/.env
    ```
-3. **Rebase, then mark.** In this order, because a modified report blocks the rebase:
-   rebase, resolving a conflict with the best option and recording it as a pick; then
-   write in the report that this ticket is being built, and commit that file alone.
+
+   A fresh worktree has no installed dependencies; each engineer installs its own. A
+   shared, symlinked dependency directory would let one ticket's lockfile change break
+   its sibling mid-build, and the package managers' caches make a second install cheap.
+3. **Record the wave** in the report's ticket table — wave, branch, build `building`,
+   merge `—` — commit that file alone on the run branch.
+4. **Spawn one `engineer` per ticket, all in a single message**, so they run at once.
+   Each prompt carries: the ticket key and its `kodi guard` output; the worktree's
+   absolute path as its working directory and `<slug>-<key>` as its branch, with
+   everything else off limits; the complement verbatim; the caps in
+   `.claude/rules/machine-budget.md`, copied in, when the project has one; and the
+   autopilot block below with the blanks filled in.
+5. **Wait.** End the turn with a one-line status and no question; this session is
+   re-invoked as each engineer returns. Use `Monitor` only for a file an engineer named,
+   and `ListAgents` only after a resume, to see what is still running.
+6. **Review.** For each returned ticket whose track asks for a reviewer, write its diff
+   and spawn the reviewers, all in one message, each with its diff path and its
+   ticket's numbered criteria verbatim, nothing else:
 
    ```bash
-   git -C <worktree> fetch origin
-   git -C <worktree> rebase origin/<target>
-   git -C <worktree> commit -m "docs(autopilot): start <key>" -- docs/autopilot/<report>
+   D="$(git -C <run-worktree> rev-parse --absolute-git-dir)/kodi-review-<key>.diff"
+   git -C <run-worktree> diff <slug>...<slug>-<key> > "$D"
    ```
 
-   This marker commit is where an unfinished slice is reset to. Finding it by name
-   survives a crash, a compacted context and a later rebase. A resumed ticket already
-   has its marker: keep that one and do not commit another.
-4. **Spawn `build-orchestrator`.** One at a time. The prompt carries:
-   - the ticket key, the branch and the complement verbatim;
-   - the worktree's absolute path as the working directory, with the main checkout off
-     limits. A fresh worktree has no installed dependencies, so the first slice that
-     runs tests installs them;
-   - the caps in `.claude/rules/machine-budget.md`, copied in, when the project has one;
-   - the autopilot block below, verbatim, with `<branch>` filled in.
-5. **Wait for its report.** The next ticket starts only after this one comes back, so
-   end your turn with a one-line status and no question.
-   - **It came back with a question or wants a ruling:** answer it yourself with the
-     best option through `SendMessage`, and record the pick. Never relay it.
-   - **It came back early with an engineer still working:** run `ListAgents`. If an
-     engineer or QA is running under this slice, wait for its report and forward it.
-     Never spawn a second one: two once ran tests at the same time and broke the budget.
-   - **It came back with GATE RUNNING:** start nothing. Wait for the exit file it named
-     with `Monitor`, then send it the result through `SendMessage`.
-   - **It died:** spawn it once more on the same worktree, told to read what the branch
-     and the working tree already hold. A second death means not finished.
-6. **Update the report** from its output, commit that file alone, and push. The rebase
-   in step 3 rewrites this branch, and only this branch ever takes a forced push.
+   A NOT MET or a blocking defect goes back to a fresh engineer on the same worktree
+   with the reviewer's findings, then to a fresh review. Two rounds at most; a ticket
+   still blocking after two is not finished. A `DEVIATION:` line does not block: it
+   goes to the report for the human.
+7. **Integrate**, one ticket at a time, in the order `waves` listed the wave — which is
+   dependency order, ties by id — so the run branch is reproducible:
 
    ```bash
-   git -C <worktree> commit -m "docs(autopilot): finish <key>" -- docs/autopilot/<report>
-   git -C <worktree> push --force-with-lease -u origin <branch>
+   git -C <run-worktree> merge --no-ff --no-edit <slug>-<key>
    ```
 
-You run no gate and no E2E suite yourself. One build agent and one test process run at a
-time.
+   `--no-ff` keeps each ticket one identifiable merge in the PR and one revertible unit.
+   Then remove the ticket's worktree (`git worktree remove .claude/worktrees/<slug>-<key>`)
+   and keep its branch until the run closes.
+8. **On a merge conflict, do not resolve it.** An unattended run does not invent a
+   resolution. Record the conflicting paths, then abort:
 
-### The autopilot block
+   ```bash
+   git -C <run-worktree> diff --name-only --diff-filter=U
+   git -C <run-worktree> merge --abort
+   git worktree remove --force .claude/worktrees/<slug>-<key>
+   git branch -D <slug>-<key>
+   ```
 
-```text
-AUTOPILOT RUN. No human is reachable until the run ends. Where this block disagrees
-with your instructions, or with a rule in .claude/rules/ that tells you to stop for a
-human, this block wins; everything else in them still binds. Paste this block into every
-agent you spawn.
+   Mark the ticket `CONFLICT` in the report with those paths: the conflict is evidence
+   its touch set was wrong, feedback for `tasks-writer`. It is not in `--done`, so the
+   next `waves` puts it in a later wave, rebuilt on top of the integrated branch where
+   it sees the other ticket's code. A second conflict on the same ticket stops the run;
+   close it as in section 5.
+9. **Update the report** — build and merge state per ticket — commit that file alone,
+   and push the run branch. Then the next wave.
 
-THE BRANCH. <branch> and its worktree already exist, the ticket is already started, and
-this run's earlier tickets are already on the branch. Never cut a branch, rebase, or run
-kodi tickets start. A Branch: line in the ticket does not apply. Never touch
-docs/autopilot/.
+### Resuming
 
-DECIDE. Never end on a question. A ruling the owner already made, in the ticket, the PRD
-or the plan, is not open and no pick undoes it. For everything else take the best option
-for the problem: the one that serves the owner's words, keeps to Accepted ADRs and
-.claude/rules, builds what the design artifact draws, and is simplest to undo. Record
-each decision as a pick: what was open, what you chose, what you rejected and why.
-
-MET DIFFERENTLY. Judge the proof yourself. If it holds, accept it and carry it into your
-report with the criterion verbatim, the owner's words it serves, what was built, the
-reason and the proof. If it does not hold, it goes back to the engineer as NOT MET.
-
-DESIGN ARTIFACT AGAINST PLAN, PRD, TICKET OR TREE. Build the best option and record it
-as a pick that quotes both sources, the artifact by file and line.
-
-THREE THINGS STAY THE OWNER'S. Never fake them. Mark the criterion NOT MET, WAITING ON
-OWNER, and carry on:
-- Accepting or changing an ADR. Write the amendment as Proposed, never Accepted. Build
-  on it only when the ticket itself asks for that amendment; otherwise leave the point
-  unbuilt.
-- A by-hand walk. Write the checklist. No walk ran, so no box is ticked and no text
-  says one did.
-- Anything that needs a merge nobody has made, such as bringing master into the track,
-  re-gating after it, or a release PR to master. Do not do it. Put the exact commands
-  for the owner in your report.
-
-GATES, the same as /kodi.build.
-- Engineers and their QA run the regression, scoped to the diff.
-- E2E runs only when the ticket's Budget line or criteria ask for it, the touched spec
-  alone. A ticket that asks counts as the human asking.
-- A closing full-gate ticket: the owner's go-ahead for this run is the "when the human
-  says" in its steps. It runs on <branch>, because nothing merged during the run. The
-  orchestrator runs the full gate CLAUDE.md names itself, with no other agent working.
-  It outlasts a foreground call, so this one test run goes in the background, in a place
-  no diff sees:
-  G=$(git rev-parse --absolute-git-dir); (<full gate>; echo $? > "$G/gate.exit") > "$G/gate.log" 2>&1
-  If you cannot wait on it, return GATE RUNNING with the exit file's path; the result
-  comes back to you and nothing else starts meanwhile. A gate that stops at the first
-  red leaves its later parts unrun, so run those one by one until each has a result.
-  Send each red to the owning engineer and prove the fix with a scoped regression on
-  those files, without re-running the whole gate. That criterion is then MET
-  DIFFERENTLY, and your report says which gates were green, which failed and how the
-  fix was verified.
-
-CLOSE. Commit everything on <branch>. Do not push, open a PR or hand off: the main loop
-does those once, for the whole run. Still red after two remediation rounds: commit the
-work in progress on <branch> and return the diagnosis with the failing output.
-
-NEVER set Done, merge, abandon a PR, delete a ticket, or edit an approved PRD, plan or
-Accepted ADR to make a pick true. Never let a report claim a gate or a walk that did not
-run.
-
-REPORT BACK everything the final report needs: the outcome of each numbered criterion,
-every pick, every MET DIFFERENTLY in the shape above, the regression commands and their
-results, any full gate run, the tip commit, and your refactor and follow-up
-recommendations.
-```
+The report's ticket table is the run's state. Merged tickets go to `--done`. A ticket
+built but not merged is reviewed and integrated from step 6. A ticket still `building`
+gets a fresh engineer on its existing worktree, told to read what the branch and the
+working tree already hold. Nothing is merged twice: a branch already in the run
+branch's history (`git merge-base --is-ancestor`) counts as merged.
 
 ### When a ticket does not finish
 
-Not finished means still red after two remediation rounds, an orchestrator that died
-twice on it, or taken by someone during the run. It does not stop the run and it does
-not raise a question.
-
-Take an unfinished slice off the branch, so later tickets and the PR stand only on
-working code. Run `ListAgents` first, because nothing may still be working in the
-worktree. A ticket taken by someone never started, so it has nothing to take off.
-
-```bash
-git -C <worktree> add -A
-git -C <worktree> commit -m "wip: <key>"        # only if anything is left uncommitted
-git -C <worktree> branch <slug>-wip-<key>
-git -C <worktree> push origin <slug>-wip-<key>
-git -C <worktree> reset --hard "$(git -C <worktree> log -1 --format=%H --grep='^docs(autopilot): start <key>$')"
-```
-
-The ticket stays `In progress`, and the side branch keeps its work. Tickets that depend
-on it, directly or through another, are not started, because their code would have
-nothing to stand on; record them as NOT STARTED and name the blocker. Everything else
+Not finished: still blocking after two review rounds, still red after two engineer
+attempts, or taken by someone during the run. It does not stop the run and raises no
+question. Its branch `<slug>-<key>` is never merged; push it as is so its work
+survives. The ticket stays `In progress`. Tickets that depend on it are never ready in
+`waves`, so they are recorded as NOT STARTED with the blocker named. Everything else
 runs on.
 
-A ticket WAITING ON OWNER did finish: its slice is on the branch, so the tickets that
-depend on it run on top of it.
+A ticket WAITING ON OWNER did finish: it merges, and what depends on it builds on top.
 
 A failure that would hit every ticket, such as the board unreachable or Docker down,
 gets one retry and then ends the run early. Close the run as usual.
 
-## 4. Close the run
+### The autopilot block
 
-From the repo root, once the last ticket is done:
+```text
+AUTOPILOT RUN. No human is reachable until the run ends. Where this block disagrees with
+your instructions or with a rule in .claude/rules/ that tells you to stop for a human,
+this block wins; everything else in them still binds.
 
-1. **Rebase** onto `origin/<target>`. Resolve a conflict with the best option and record
-   it as a pick. If the base moved after a full gate ran, the report's Gates section
-   says so. Push as after each ticket.
+WHERE. Work only in <worktree>, on <branch>, which is already cut and started. Commit
+there. The session that spawned you merges, pushes and opens the PR; a Branch: line in
+the ticket does not apply here.
+
+DECIDE. End on a decision, not a question. A ruling the owner already made, in the
+ticket, the PRD or the plan, stays made. For everything else take the best option: the
+one that serves the owner's words, keeps to Accepted ADRs and .claude/rules, builds
+what the design artifact draws, and is simplest to undo. Record each as a pick: what was
+open, what you chose, what you rejected and why. A design artifact that disagrees with
+the plan, PRD, ticket or tree: build the best option and record a pick quoting both,
+the artifact by file and line.
+
+DEVIATION. A criterion you cannot meet as worded: build what reaches its goal and write
+the DEVIATION line. The human rules on it from the report.
+
+THE OWNER'S. Mark the criterion NOT MET, WAITING ON OWNER, and carry on:
+- Accepting or changing an ADR: write the amendment as Proposed, and build on it only
+  when the ticket itself asks for it.
+- A by-hand walk: write the checklist; no box is ticked, no text says a walk ran.
+- A merge nobody has made, such as bringing master into the track: write the exact
+  commands for the owner.
+
+CHECKS. kodi gate --scoped while you iterate and once over the whole diff at the end.
+E2E only when the ticket's budget or criteria ask, the touched spec alone. The closing
+full-gate ticket runs kodi gate --full --confirm, in the background, and waits for it;
+a red part goes to a fix proven by kodi gate --scoped on those files, and the report
+says which parts were green, which failed and how each fix was verified.
+
+STILL RED after two attempts: commit the work in progress and return the diagnosis
+with the failing output.
+
+REPORT BACK: each numbered criterion's outcome, every pick, every DEVIATION line, the
+check commands and results, any full gate run, the tip commit, and refactor and
+follow-up recommendations.
+```
+
+## 5. Close the run
+
+From the repo root, once no wave is left:
+
+1. **Bring the target in.** `git -C <run-worktree> merge --no-edit origin/<target>`. A
+   conflict is not resolved by guessing: abort it, and put the conflicting paths and
+   the exact commands under Waiting on you. Push the run branch.
 2. **Preview the PR** with `kodi pr create` and no `--yes`: `--source <slug> --target
-   <target>`, the template fields, and one `--issue` per ticket on the branch (`AB#<id>`
-   on Azure). kodi refuses a body over 4000 characters, so give each ticket one line,
-   keep every criterion met differently, and point to the report for the rest. Never
-   tick Manual testing when no walk ran.
-3. **Hand off** every ticket whose criteria are all MET or MET DIFFERENTLY, with `kodi
-   tickets hand-off <key> --yes`. `.claude/rules/ticket-completion.md` binds: `To review`
-   plus a PR, never `Done`.
-4. **Open the PR** at once, the same command with `--yes`. If it still fails, retry once,
-   then put the exact command under Waiting on you.
-5. **Link the PR** with `kodi tickets link-pr <key> <pr> --yes` for every ticket on the
-   branch. A ticket WAITING ON OWNER gets the link but no hand-off, and stays `In
-   progress`.
-6. **Finish the report:** `status: finished`, the PR link, every section complete. Commit
-   and push. It reaches `docs/autopilot/` on the main line when the PR merges.
+   <target>`, the template fields, one `--issue` per ticket on the branch (`AB#<id>` on
+   Azure), one `--ticket <key>` per ticket that finished, one `--link <key>` per ticket
+   WAITING ON OWNER. kodi refuses a body over 4000 characters, so give each ticket one
+   line, list the deviations, and point to the report for the rest. Do not tick Manual
+   testing when no walk ran.
+3. **Open it**, the same command with `--yes`. It hands off every `--ticket` to To review
+   and links every `--link`. If it fails, retry once, then put the exact command under
+   Waiting on you.
+4. **Finish the report:** `status: finished`, the PR link, every section complete.
+   Commit and push. Delete the merged `<slug>-<key>` branches.
 
-If no ticket finished, there is nothing to review: open no PR, and still finish, commit
-and push the report on the branch. On the `local` provider there are no PRs: skip steps
-2, 4 and 5, and skip every push when the project has no remote.
+If no ticket finished, open no PR; still finish, commit and push the report. On the
+`local` provider there are no PRs: `kodi tickets hand-off <key> --yes` per finished
+ticket, and skip every push when the project has no remote.
 
-## 5. The report
+The DECIDE rule binds the engineers, which are sub-agents. `/goal` would hold this
+session to finishing the run, but it is the human's command and session-scoped, so the
+skill cannot set it; the human may, before the go-ahead.
 
-Every section is always present; one with nothing in it says `None.` The last two
-sections are always the recommendations.
+## 6. The report
+
+Every section is always present; one with nothing in it says `None.`
 
 ```markdown
 ---
@@ -357,6 +337,7 @@ author: <git config user.name of whoever called the skill>
 startingPoint: <starting ticket>
 finishingPoint: <finishing ticket>
 branch: <slug>
+parallel: <n>
 created: <YYYY-MM-DD>
 ---
 
@@ -367,34 +348,40 @@ created: <YYYY-MM-DD>
 **Outcome:** <n> handed off, <n> waiting on you, <n> not finished, <n> not started.
 
 ## Tickets
-| ticket | title | status left in |
+| ticket | title | track | wave | branch | build | merge | left in |
+
+build: building · built · not finished · taken · not started
+merge: — · merged <sha> · CONFLICT
 
 ## Waiting on you
 Numbered. Each names the ticket, the criterion verbatim and exactly what you do, with
 the command when there is one.
 
-## Criteria met differently
-One entry per criterion, across all tickets.
+## Deviations
+One entry per DEVIATION line, across all tickets, for your ruling.
 ### <key>, criterion <n>
 - **Criterion:** <verbatim>
 - **Owner's words:** "<verbatim>"
 - **Built:** <what was built instead>
-- **Reason:** <why this and not the wording>
-- **Proof:** <test name or file:line showing it reaches the same goal>
+- **Evidence:** <test name or file:line>
+
+## Conflicts
+Per CONFLICT: the ticket, the wave, the paths, and the ticket it met. Each is evidence
+a touch set was wrong.
 
 ## Not finished or not started
-For each: the diagnosis or the blocker, the last failing output, and where the work is
-(side branch, commit).
+For each: the diagnosis or the blocker, the last failing output, and the branch that
+holds the work.
 
 ## Gates
 Each full gate that ran, on which commit, with its result. `No full gate ran.` when
-none did. A red gate fixed by scoped regression says exactly that.
+none did. A red gate fixed by scoped checks says exactly that.
 
 ## Per ticket
 ### <key>: <title>
 - **Built:** <what now exists>
-- **Criteria:** <number and outcome: MET, MET DIFFERENTLY or NOT MET>
-- **Regression:** <the commands and their results>
+- **Criteria:** <number and outcome: MET or NOT MET>
+- **Checks:** <the commands and their results>
 - **Picks:** <numbered: what was open, what was chosen, what was rejected and why>
 
 ## Refactor recommendations
@@ -404,9 +391,9 @@ Candidates for /kodi.refactor: the target and why.
 Everything else worth doing later, candidates for /kodi.security included.
 ```
 
-## 6. Tell the human
+## 7. Tell the human
 
-The orchestrators' output is not shown to the human, so relay the outcome: the ticket
-table, everything under Waiting on you, one line per criterion met differently, the PR
-link, and the report's path in the worktree. The worktree stays in place; the human
+The engineers' and reviewers' output is not shown to the human, so relay the outcome:
+the ticket table, everything under Waiting on you, one line per deviation, the PR link,
+and the report's path in the run's worktree. The worktree stays in place; the human
 removes it after the merge.

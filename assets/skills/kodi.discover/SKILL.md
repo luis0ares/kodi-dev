@@ -7,7 +7,7 @@ description: >-
   artifacts: a thin CLAUDE.md, one rule per convention, PRD 0000 product vision,
   founding ADRs, and on brownfield one as-built PRD per module and one ADR per
   decision the code already took. Use whenever the user runs /kodi.discover, starts a
-  NEW project, onboards kodi onto an existing repo, or says "let's figure out what
+  new project, onboards kodi onto an existing repo, or says "let's figure out what
   we're building", "set up the project", "understand this codebase before we plan".
 ---
 

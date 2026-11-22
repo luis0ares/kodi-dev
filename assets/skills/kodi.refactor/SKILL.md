@@ -7,7 +7,7 @@ description: >-
   "refactor this function", "clean up <file>", "extract this duplication", "split this
   300-line function", "this module's responsibilities are misplaced". The target is
   always the human's call — if none is named, ask; never pick the scope yourself and
-  never widen it. NOT for adding features, fixing bugs, or changing behavior.
+  never widen it. Not for adding features, fixing bugs, or changing behavior.
 ---
 
 # /kodi.refactor <target> — Behavior-preserving cleanup of a named target
@@ -59,7 +59,7 @@ run it when you want a specific piece of code improved.
    beyond what the step could break.
 
 5. **Confirm the whole sequence.** Run the target's full scoped test command once at the
-   end. Do NOT run the project's full gate — that belongs to the build slice.
+   end, or `kodi gate --scoped` over the files you changed.
 
 ## Output
 

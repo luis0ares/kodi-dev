@@ -1,13 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   configureBoard,
   DEFAULT_ENV,
   installHarness,
+  KODI_HOOKS,
   mergeEnv,
+  mergeHooks,
   mergePermissions,
   mergeSessionStartHook,
   PERMISSION_ALLOW,
@@ -134,6 +136,44 @@ describe('SessionStart hook merge', () => {
   });
 });
 
+describe('hooks merge', () => {
+  it('wires every kodi hook as a `kodi hook <name>` command', () => {
+    const settings: Record<string, any> = {};
+    expect(mergeHooks(settings)).toBe(true);
+    const wired = Object.entries(settings.hooks).flatMap(([event, entries]) =>
+      (entries as any[]).flatMap((e) => e.hooks.map((h: any) => [event, e.matcher, h])),
+    );
+    expect(wired.map(([event, matcher, h]) => `${event} ${matcher ?? '-'} ${h.command}`)).toEqual([
+      'SessionStart startup|resume|clear|compact kodi hook session-start',
+      'Stop - kodi hook stop-gate',
+      'PreToolUse Bash kodi hook guard-gate',
+      'PreToolUse Bash kodi hook guard-push',
+      'PreToolUse Edit|Write|MultiEdit kodi hook guard-adr',
+      'PostToolUse Edit|Write|MultiEdit kodi hook format',
+    ]);
+    for (const [, , h] of wired) {
+      expect(h.type).toBe('command');
+      expect(h.command).toMatch(/^kodi hook [a-z-]+$/);
+    }
+  });
+
+  it('fails closed only on the guards that protect something irreversible', () => {
+    const blocking = KODI_HOOKS.filter((h) => h.hook.onFailure === 'block').map(
+      (h) => h.hook.command,
+    );
+    expect(blocking).toEqual(['kodi hook guard-push', 'kodi hook guard-adr']);
+  });
+
+  it('is idempotent, and keeps a hook the user added', () => {
+    const settings: Record<string, any> = {
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'mine' }] }] },
+    };
+    mergeHooks(settings);
+    expect(mergeHooks(settings)).toBe(false);
+    expect(settings.hooks.PreToolUse[0].hooks[0].command).toBe('mine');
+  });
+});
+
 describe('permissions merge', () => {
   it('adds the deny/allow defaults, is idempotent, and preserves existing rules', () => {
     const settings: Record<string, any> = { permissions: { deny: ['Bash(rm:*)'], allow: [] } };
@@ -163,11 +203,7 @@ describe('permissions merge', () => {
 
   it('denies az PR + board commands and only `kodi init`, allows reading agents/skills', () => {
     expect(PERMISSION_DENY).toEqual(
-      expect.arrayContaining([
-        'Bash(az repos pr:*)',
-        'Bash(az boards:*)',
-        'Bash(kodi init:*)',
-      ]),
+      expect.arrayContaining(['Bash(az repos pr:*)', 'Bash(az boards:*)', 'Bash(kodi init:*)']),
     );
     // kodi is the sanctioned proxy — only `kodi init` is denied, never all of kodi
     expect(PERMISSION_DENY).not.toContain('Bash(kodi:*)');
@@ -224,23 +260,26 @@ describe('permissions merge', () => {
 });
 
 describe('env merge', () => {
-  it('seeds the default env vars, is idempotent, and reports the spawn-depth default', () => {
+  it('ships no env var: the roster does not nest, so the spawn depth stays default', () => {
+    expect(DEFAULT_ENV).toEqual({});
     const settings: Record<string, any> = {};
-    expect(mergeEnv(settings)).toBe(true);
-    expect(mergeEnv(settings)).toBe(false); // idempotent
-    expect(settings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('5');
-    expect(DEFAULT_ENV.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('5');
+    expect(mergeEnv(settings)).toBe(false);
+    expect(settings.env).toBeUndefined();
   });
 
-  it('resets a hand-edited kodi env var to the default and leaves other keys alone', () => {
+  it('removes the spawn depth an earlier kodi raised, and leaves other keys alone', () => {
     const settings: Record<string, any> = {
-      env: { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '9', FOO: 'bar' },
+      env: { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '5', FOO: 'bar' },
     };
-    // init restores the kodi baseline — the drifted value IS rewritten…
     expect(mergeEnv(settings)).toBe(true);
-    expect(settings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('5');
-    // …while a var kodi does not ship stays untouched
-    expect(settings.env.FOO).toBe('bar');
+    expect(settings.env).toEqual({ FOO: 'bar' });
+    expect(mergeEnv(settings)).toBe(false);
+  });
+
+  it('keeps a spawn depth the user set to a value kodi never wrote', () => {
+    const settings: Record<string, any> = { env: { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1' } };
+    expect(mergeEnv(settings)).toBe(false);
+    expect(settings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('1');
   });
 });
 
@@ -258,17 +297,35 @@ describe('installHarness (files only)', () => {
     const settings = JSON.parse(readFileSync(join(dir, '.claude/settings.json'), 'utf-8'));
     expect(settings.permissions.deny).toEqual(expect.arrayContaining(PERMISSION_DENY));
     expect(settings.permissions.allow).toEqual(expect.arrayContaining(PERMISSION_ALLOW));
-    // the sub-agent spawn-depth env default is written
-    expect(settings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('5');
+    // no env block: the spawn depth stays at Claude Code's default
+    expect(settings.env).toBeUndefined();
     // the SessionStart hook is wired
     expect(settings.hooks.SessionStart[0].hooks[0].command).toBe('kodi hook session-start');
-    for (const a of ['discover-writer', 'plan-writer', 'tasks-writer', 'ui-designer', 'build-orchestrator']) {
+    for (const a of [
+      'discover-writer',
+      'plan-writer',
+      'tasks-writer',
+      'ui-designer',
+      'engineer',
+      'reviewer',
+    ]) {
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(true);
     }
-    for (const sk of ['kodi.discover', 'kodi.plan', 'kodi.clarify', 'kodi.tasks', 'kodi.build', 'kodi-cli']) {
+    for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa'])
+      expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
+    for (const sk of [
+      'kodi.discover',
+      'kodi.plan',
+      'kodi.clarify',
+      'kodi.tasks',
+      'kodi.build',
+      'kodi.autopilot',
+      'kodi-cli',
+    ]) {
       expect(existsSync(join(dir, '.claude/skills', sk, 'SKILL.md'))).toBe(true);
     }
-    expect(existsSync(join(dir, '.claude/rules/ticket-completion.md'))).toBe(true);
+    // every law the completion rule stated is enforced by the CLI now
+    expect(existsSync(join(dir, '.claude/rules/ticket-completion.md'))).toBe(false);
     expect(existsSync(join(dir, 'docs/adr'))).toBe(true);
     // Default provider is local → the local ticket store IS scaffolded.
     expect(existsSync(join(dir, 'docs/tickets'))).toBe(true);
@@ -276,23 +333,23 @@ describe('installHarness (files only)', () => {
     expect(existsSync(join(dir, '.claude/kodi-dev.yaml'))).toBe(false);
   });
 
-  it('reinstalls edited agents, skills and rules on a re-run, reporting them as updated', () => {
+  it('reinstalls edited agents and skills on a re-run, reporting them as updated', () => {
     installHarness(dir, { assetsDir: REPO_ASSETS });
     const agent = join(dir, '.claude/agents/plan-writer.md');
     const skill = join(dir, '.claude/skills/kodi.tasks/SKILL.md');
-    const rule = join(dir, '.claude/rules/ticket-completion.md');
-    const pristine = [agent, skill, rule].map((f) => readFileSync(f, 'utf-8'));
-    for (const f of [agent, skill, rule]) writeFileSync(f, 'stale local edit\n', 'utf-8');
+    const reviewer = join(dir, '.claude/agents/reviewer.md');
+    const pristine = [agent, skill, reviewer].map((f) => readFileSync(f, 'utf-8'));
+    for (const f of [agent, skill, reviewer]) writeFileSync(f, 'stale local edit\n', 'utf-8');
 
     const changed = installHarness(dir, { assetsDir: REPO_ASSETS });
 
     // every packaged asset is copied again, whatever was in its place
-    expect([agent, skill, rule].map((f) => readFileSync(f, 'utf-8'))).toEqual(pristine);
+    expect([agent, skill, reviewer].map((f) => readFileSync(f, 'utf-8'))).toEqual(pristine);
     expect(changed).toEqual(
       expect.arrayContaining([
         '.claude/agents/plan-writer.md (updated)',
         join('.claude/skills/kodi.tasks', 'SKILL.md') + ' (updated)',
-        join('.claude/rules', 'ticket-completion.md') + ' (updated)',
+        '.claude/agents/reviewer.md (updated)',
       ]),
     );
     // …and only those three moved — untouched files are not re-reported
@@ -302,7 +359,10 @@ describe('installHarness (files only)', () => {
   it('deletes agents a previous kodi version shipped and this one retired', () => {
     installHarness(dir, { assetsDir: REPO_ASSETS });
     // an older kodi left these behind; the current roster no longer references them
-    for (const rel of RETIRED_ASSETS) writeFileSync(join(dir, rel), 'old kodi agent\n', 'utf-8');
+    for (const rel of RETIRED_ASSETS) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), 'old kodi agent\n', 'utf-8');
+    }
 
     const changed = installHarness(dir, { assetsDir: REPO_ASSETS });
 
@@ -322,7 +382,10 @@ describe('installHarness (files only)', () => {
     const settingsPath = join(dir, '.claude/settings.json');
     writeFileSync(
       settingsPath,
-      JSON.stringify({ permissions: { deny: [], allow: ['Bash(pnpm test:*)'] }, env: {} }),
+      JSON.stringify({
+        permissions: { deny: [], allow: ['Bash(pnpm test:*)'] },
+        env: { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '5' },
+      }),
       'utf-8',
     );
 
@@ -331,10 +394,10 @@ describe('installHarness (files only)', () => {
     const settings = JSON.parse(readFileSync(settingsPath, 'utf-8'));
     expect(settings.permissions.deny).toEqual(PERMISSION_DENY);
     expect(settings.permissions.allow).toEqual([...PERMISSION_ALLOW, 'Bash(pnpm test:*)']);
-    expect(settings.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH).toBe('5');
+    expect(settings.env).toBeUndefined();
     expect(settings.hooks.SessionStart[0].hooks[0].command).toBe('kodi hook session-start');
     expect(changed).toEqual(
-      expect.arrayContaining(['.claude/settings.json (SessionStart hook + permissions + env)']),
+      expect.arrayContaining(['.claude/settings.json (hooks + permissions + env)']),
     );
   });
 
@@ -498,7 +561,6 @@ describe('configureBoard wizard', () => {
     });
     expect(cfg.prTarget).toBe('develop');
   });
-
 });
 
 describe('configureBoard — unsupported provider', () => {

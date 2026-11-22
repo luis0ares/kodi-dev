@@ -37,12 +37,10 @@ make install               # build + install the kodi binary globally from sourc
 
 `kodi init` is the one command you must run before anything else. It:
 
-- wires a **`SessionStart` hook** (matchers `startup | resume | clear | compact`) to
-  `kodi hook session-start`, which injects the orchestrator persona + the two laws
-  (ask-never-assume, ADR-is-law) into every session;
+- wires **six hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
 - installs the **commands** (`/kodi.discover`, `/kodi.plan`, `/kodi.clarify`,
-  `/kodi.tasks`, `/kodi.build`) plus the on-demand ones (`/kodi.security`,
-  `/kodi.refactor`), the **sub-agents**, and a `docs/` scaffold;
+  `/kodi.tasks`, `/kodi.build`, `/kodi.autopilot`) plus the on-demand ones
+  (`/kodi.security`, `/kodi.refactor`), the **sub-agents**, and a `docs/` scaffold;
 - configures your **board provider**, and writes `.claude/kodi-dev.yaml` — every field
   it can write, and every field it can't, is listed in full in [Configuration
   reference](#configuration-reference-kodi-devyaml) below.
@@ -51,8 +49,8 @@ It is **safe to re-run** — and re-running is how you upgrade a project or chan
 board provider. Every run **reinstalls the kodi baseline**: the packaged agents, skills
 and rules are copied over the installed ones (so a project picks up the agents and
 skills of your current kodi version, and local edits to them are replaced), and kodi's
-`.claude/settings.json` block — the `SessionStart` hook, the permission rules, and the
-`env` defaults — is re-asserted, restoring anything that was deleted or edited away.
+`.claude/settings.json` block — the hooks and the permission rules — is re-asserted,
+restoring anything that was deleted or edited away.
 
 Everything kodi does **not** ship is left alone: your own agents and skills, your own
 hooks, permission rules and env vars all survive a re-run untouched. Agents and skills a
@@ -61,7 +59,29 @@ upgraded project ends up with exactly the current roster. In 1.5.0 that is the w
 hub-and-spoke planning roster (`architect`, `ux-lead`, `detail`, `phases`, `qa-planning`
 and their leaves), the briefing agents (`brief`, `brownfield-wu`, `greenfield-wu`) and
 the skills `discover`, `oplan`, `oreplan`, `tickets`, `retickets`, `ticket-start`,
-`security`, `refactor`.
+`security`, `refactor`. In 1.7.0 it is the nested build roster (`build-orchestrator`,
+`backend-engineer`, `frontend-engineer`, `backend-qa`, `frontend-qa`), the rule
+`ticket-completion.md`, and the `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "5"` env entry
+an earlier init wrote (a value you set yourself is kept).
+
+### Hooks
+
+Every hook is a `kodi hook <name>` subcommand, versioned and tested with the CLI. All
+but the first read the ` ```kodi-gate ` block in `CLAUDE.md` (see `kodi gate` below) or
+the file being edited, and do nothing when there is nothing to enforce.
+
+| Event                     | Hook            | What it does                                                                                                              |
+| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `SessionStart`            | `session-start` | injects the kodi persona, commands and laws                                                                               |
+| `Stop`                    | `stop-gate`     | runs the scoped checks for every path the slice changed; red continues the turn with the failing output. No diff, no run. |
+| `PreToolUse` Bash         | `guard-gate`    | refuses the project's full gate unless `KODI_FULL_GATE=1` (set by `kodi gate --full --confirm`)                           |
+| `PreToolUse` Bash         | `guard-push`    | refuses a forced push except to `slice/kodi-*` or a running autopilot run's branch; fails closed                          |
+| `PreToolUse` Edit\|Write  | `guard-adr`     | refuses an edit to an ADR whose status reads `Accepted`; fails closed                                                     |
+| `PostToolUse` Edit\|Write | `format`        | runs the formatter the block declares for the edited file                                                                 |
+
+These hooks live in `.claude/settings.json`, so they are the repository's: everyone who
+opens it in Claude Code runs them, under Claude Code's workspace-trust rules for
+settings-file hooks. Review them like any other code you run.
 
 ### Choose a board provider
 
@@ -157,15 +177,15 @@ durable artifact, so a command can be re-run or resumed after a `/clear` or `/co
 The owner's words are copied verbatim into every artifact; nothing is paraphrased on the
 way from the prompt to the ticket.
 
-| Command                            | Writer               | Output                                                                                               |
-| ---------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `/kodi.discover`                   | `discover-writer`    | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                 |
-| `/kodi.plan <user story>`          | `plan-writer`        | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                               |
-| `/kodi.clarify <prd>`              | `plan-writer`        | answers written back, ambiguous sentences replaced                                                   |
-| `/kodi.tasks <prd>`                | `tasks-writer`       | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board                                   |
-| `/kodi.build <ticket>`             | `build-orchestrator` | `ui-designer` → engineers with their own QA → PR to To Review                                        |
-| `/kodi.autopilot`                  | `build-orchestrator` | a range of tickets, unattended: one worktree, one slug branch, one PR, a report in `docs/autopilot/` |
-| `/kodi.security`, `/kodi.refactor` | main-loop            | audit reports / a tidied target                                                                      |
+| Command                            | Writer                | Output                                                                                                                         |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `/kodi.discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                           |
+| `/kodi.plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                         |
+| `/kodi.clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                             |
+| `/kodi.tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                          |
+| `/kodi.build <ticket>`             | the session           | the session builds the slice; `ui-designer` and a read-only `reviewer` when the track asks → PR to To Review                   |
+| `/kodi.autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/` |
+| `/kodi.security`, `/kodi.refactor` | main-loop             | audit reports / a tidied target                                                                                                |
 
 `/kodi.plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
 five questions with a recommended answer each, then a short PRD with inline
@@ -174,9 +194,10 @@ five questions with a recommended answer each, then a short PRD with inline
 user story, its `T0nn` steps with exact paths, a requirement-to-ticket matrix the human
 approves, then `kodi tickets create` in the current iteration.
 
-Engineers know their **role**, not your stack — the stack lives in the thin `CLAUDE.md`
+Agents know their **role**, not your stack — the stack lives in the thin `CLAUDE.md`
 and in installable **skill-packs** (`kodi add`). No agent pins a model: every sub-agent
-inherits the session's model.
+inherits the session's model. No sub-agent spawns another: the session spawns every
+agent, one level deep.
 
 > [!TIP]
 > For the full agent roster, per-phase diagrams, and how the agents communicate, see
@@ -208,20 +229,24 @@ installed (registry unreachable, no npm, permissions, …).
 ### Tickets
 
 ```bash
-kodi tickets create -t "Title" -s "Summary" --ac "criterion" --dep KODI-001
+kodi tickets create -t "Title" -s "Summary" --ac "criterion" --dep KODI-001 \
+  --track standard --touch src/api/users/   # track: trivial | standard | risky
 kodi tickets list                    # open tickets (Done is not fetched)
 kodi tickets list --all              # …including the Done column
 kodi tickets list-ready              # dependency-aware readiness (+ the blocked set)
 kodi tickets get KODI-001            # any ticket, Done or not (alias: `tickets show`)
 kodi tickets deps KODI-001 --add KODI-002   # read or declare dependencies
-kodi tickets set-status KODI-001 Done
+KODI_HUMAN=1 kodi tickets set-status KODI-001 Done --human   # Done is the human's
 kodi tickets amend KODI-001 --file patch.yaml
 kodi tickets start KODI-001 --yes             # → In progress, assigns you, cuts slice/kodi-KODI-001
 kodi tickets start KODI-001 --push --yes      # …and publish it (`git push -u origin`) so a PR can open
 kodi tickets start KODI-001 --worktree --yes  # …or an isolated worktree instead
 kodi tickets start KODI-002 --no-branch --yes # bundling onto a branch another `start` already cut
-kodi tickets start KODI-003 --autopilot proposal-links --base origin/develop --yes  # one worktree a whole run shares
-kodi tickets hand-off KODI-001 --pr <url>     # end of slice: → To Review, record the PR
+kodi tickets start KODI-003 --autopilot proposal-links --base origin/develop --yes  # the run's worktree
+kodi tickets start KODI-004 --autopilot proposal-links --wave --yes  # one ticket's own worktree in a wave
+kodi tickets waves --from KODI-003 --to KODI-009 --parallel 2       # an autopilot range as waves (read-only)
+kodi guard KODI-001                           # what the ticket's track asks of its build (read-only)
+kodi tickets hand-off KODI-001 --yes          # → To Review; the local board's close (azure: kodi pr create)
 kodi tickets iterations                       # list every iteration/sprint (azure only)
 kodi tickets list --iteration "Sprint 12"     # one specific iteration instead of the current one
 kodi tickets list --all-iterations            # disable iteration filtering — every ticket, every sprint
@@ -301,8 +326,9 @@ rendered — only notes is optional — so the created PR never collapses to a b
 Bodies are portable and capped so no provider truncates them.
 
 ```bash
-kodi pr create --source feat/x --target main -t "Title" -s "Summary" --yes
-kodi pr create --source slice/kodi-3 --issue 3 --issue 4 ... --yes   # → links work items 3 and 4
+kodi pr create --source slice/kodi-3 -t "Title" -s "Summary" --yes  # opens it, then hands off ticket 3
+kodi pr create --source run-branch --ticket 3 --ticket 4 --link 5 ... --yes   # 3, 4 → To review; 5 linked
+kodi pr create --source release --without-ticket ... --yes          # a PR that hands off nothing
 kodi pr list                 # id, state, source → target, title
 kodi pr list --json          # machine-readable, same rows
 kodi pr abandon <id>
@@ -314,6 +340,42 @@ per-PR there is otherwise no way to confirm through kodi what a PR actually targ
 
 `--issue` links a work item when it reads `123`, `#123` or `AB#123`, through
 `az repos pr create --work-items`; anything else is kept as plain text in the body.
+
+A PR and its hand-off always go together, so `pr create` does both: once the PR exists,
+each ticket it names records the PR and moves to To review. A PR that names no ticket —
+no `--ticket` and no `slice/kodi-<id>` source — is refused unless `--without-ticket`.
+
+### The gate
+
+```bash
+kodi gate                       # the scoped checks for everything the slice changed
+kodi gate --scoped src/a.ts     # …for these paths
+kodi gate --full --confirm      # the project's full gate — the closing ticket only
+```
+
+The checks come from a fenced ` ```kodi-gate ` block in `CLAUDE.md` (`/kodi.discover`
+writes it; add one by hand to an existing project):
+
+````markdown
+```kodi-gate
+full: make ci
+heavy: [make gate-backend, make gate-frontend]
+scoped:
+  - name: backend
+    paths: ['backend/**/*.py']
+    cwd: backend
+    run: uv run ruff check {files} && uv run pytest -q {tests}
+format:
+  - paths: ['backend/**/*.py']
+    cwd: backend
+    run: uv run ruff format {files}
+```
+````
+
+`{files}` is the changed paths an entry matched, relative to its `cwd`; `{tests}` the
+changed test files among them. One test process runs at a time across every worktree
+of the repository, so parallel autopilot builds queue their checks instead of
+overloading the machine. Output is cut to the tail of each failure.
 
 ### Skill-packs
 
@@ -332,7 +394,8 @@ kodi init                    # once per project — wires the harness + board
 /kodi.plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001, approved by you
 /kodi.clarify 0001                   # → up to five questions, answers written back
 /kodi.tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
-/kodi.build KODI-001                 # → build one slice, scoped regression, PR to To Review
+/kodi.build KODI-001                 # → build one slice, scoped checks, PR to To Review
+/kodi.autopilot                      # → a range of tickets in parallel waves, one PR, a report
 /kodi.security diff                  # → audit a scope you name → docs/security/ reports
 /kodi.refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name
 ```
