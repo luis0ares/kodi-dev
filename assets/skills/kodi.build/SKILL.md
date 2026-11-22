@@ -16,26 +16,39 @@ You build the slice yourself, in this session. You spawn at most two short-lived
 sub-agents, each once per round: `ui-designer` and `reviewer`, when the ticket's track
 asks for them.
 
-## 1. Start
+## 1. Ask, then start
 
-1. **Resolve the ticket.** A given key, or recommend one from `kodi tickets list-ready`.
-   Several keys named together are one bundled slice on one branch, built on the
-   strictest of their tracks.
-2. **Optional complement.** The human adds detail the ticket lacks. When it
-   contradicts the ticket, reconcile first: the complement wins, confirmed.
-3. **Branch or worktree.** From the complement when it says; otherwise ask, with the
-   consequence of each: a branch switches this checkout; a worktree gets its own
-   directory at `.claude/worktrees/slice-kodi-<id>` and leaves this checkout alone. A
-   worktree has no `.env`: symlink it (`ln -s ../../../.env <worktree>/.env`), so no
-   second secrets file outlives the worktree.
-4. **Start it on the board.**
+Ask every question below, even when the invocation already answers it. `/kodi.build
+1780 in a worktree, use the new endpoint` fills in the first option of each question;
+it does not replace them. Use `AskUserQuestion`, four options at most; `Other` lets the
+human type any answer. In this order, because each needs the one before:
+
+| question | first option | other options |
+|---|---|---|
+| Which ticket? | the key(s) the message named | the top of `kodi tickets list-ready` |
+| Any complement? | `Keep: "<the message's complement, verbatim>"`, or `No complement` when it had none | `No complement`, or `Add one` |
+| Branch or worktree? | what the message said, or `Branch` when it said nothing | the other one |
+
+- **Ticket.** Several keys are one bundled slice on one branch, built on the strictest
+  of their tracks.
+- **Complement.** Detail the ticket lacks. `Add one` with no text: ask for the text.
+  When it contradicts the ticket, the complement wins; tell the human where the two
+  differ before you start.
+- **Branch or worktree.** Each option says its consequence: a branch switches this
+  checkout; a worktree gets its own directory at `.claude/worktrees/slice-kodi-<id>`
+  and leaves this checkout alone. A worktree has no `.env`: symlink it
+  (`ln -s ../../../.env <worktree>/.env`), so no second secrets file outlives it.
+
+Then:
+
+1. **Start it on the board.**
 
    ```bash
    kodi tickets start <key> --yes                 # cuts slice/kodi-<key>; or --worktree
    kodi tickets start <key2> --no-branch --yes    # bundling: every key after the first
    ```
 
-5. **Read the track.** `kodi guard <key>` prints what this ticket's track asks for:
+2. **Read the track.** `kodi guard <key>` prints what this ticket's track asks for:
    designer, reviewer, human checkpoint. Follow it; the human approved the track with
    the ticket table, so it is not re-judged here.
 
