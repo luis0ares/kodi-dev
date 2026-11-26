@@ -123,12 +123,20 @@ only one that talks to the human.
   tickets.
 - **`tasks-writer`** derives by rule: a foundation ticket when the plan changes data, one
   vertical-slice ticket per user story, backend before frontend unless one cannot be
-  tested without the other, a closing full-gate ticket last. Every `R-nnn` lands in a
-  ticket; acceptance criteria are the requirement text verbatim; the ticket summary
-  carries the owner's words, the plan path, the files, the pattern, the contract and
-  the `T0nn [P] [US1]` steps. It writes `docs/plan/NNNN-<slug>.tasks.md`.
+  tested without the other. Every `R-nnn` lands in a ticket; acceptance criteria are the
+  requirement text verbatim; the ticket summary carries the owner's words, the plan
+  path, the design, the files, the pattern, the contract, the `T0nn [P] [US1]` steps
+  and a `Regression:` line — the existing suites the change can break, its modules' and
+  their callers', which the ticket runs itself.
+- **The full gate is the exception.** The writer recommends it, with the reason, only
+  for a structural change (a migration that alters existing data, auth or tenancy, a
+  widely imported module, a dependency upgrade, build or CI) or a change to code whose
+  callers it could not list. Only then does the set end with a closing full-gate ticket.
+  The feature-wide criteria — drafted ADRs `Accepted`, no test infrastructure left, a
+  by-hand walk — sit on the last ticket either way. It writes `docs/plan/NNNN-<slug>.tasks.md`.
 - The main-loop shows the ticket table, the requirement-to-ticket matrix (**Uncovered**,
-  **Orphan**) and **Owner's words not served**. The human approves the table; only then
+  **Orphan**), **Owner's words not served** and the full-gate verdict. The human approves
+  the table, and can add or drop the closing ticket; only then
   does the main-loop run `kodi tickets create … --iteration "$ITERATION" --yes` in
   dependency order.
 
@@ -170,7 +178,7 @@ selects procedures and never relaxes an invariant: those are the CLI's and the h
   after it.
 - `kodi tickets waves` splits the range into **waves**: tickets with no dependency path
   between them and disjoint `touch` sets, at most `--parallel` (default 2) per wave. A
-  ticket with no touch set — the closing full-gate ticket — runs alone.
+  ticket with no touch set — a closing full-gate ticket, when there is one — runs alone.
 - Per wave, the session cuts one worktree per ticket beside the run's
   (`kodi tickets start <key> --autopilot <slug> --wave`), spawns one **`engineer`** per
   ticket in a single message, then one **`reviewer`** per diff, then merges each ticket
@@ -184,16 +192,16 @@ selects procedures and never relaxes an invariant: those are the CLI's and the h
 
 ## What is enforced, not instructed
 
-| Law                                         | Where                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------ |
-| Done is the human's sign-off                | `kodi tickets set-status … Done` refuses without `--human` and `KODI_HUMAN=1`  |
-| A PR and its hand-off go together           | `kodi pr create` hands its tickets off                                         |
-| The full gate belongs to the closing ticket | `kodi gate --full` needs `--confirm`; the `guard-gate` hook refuses it in Bash |
-| Every turn ends on green checks             | the `stop-gate` hook runs the scoped checks for the diff                       |
-| Forced pushes only on kodi branches         | the `guard-push` hook                                                          |
-| An Accepted ADR is not edited               | the `guard-adr` hook                                                           |
-| Formatting                                  | the `format` hook                                                              |
-| No nesting                                  | no sub-agent has the `Agent` tool                                              |
+| Law                                       | Where                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| Done is the human's sign-off              | `kodi tickets set-status … Done` refuses without `--human` and `KODI_HUMAN=1`  |
+| A PR and its hand-off go together         | `kodi pr create` hands its tickets off                                         |
+| The full gate belongs to a closing ticket | `kodi gate --full` needs `--confirm`; the `guard-gate` hook refuses it in Bash |
+| Every turn ends on green checks           | the `stop-gate` hook runs the scoped checks for the diff                       |
+| Forced pushes only on kodi branches       | the `guard-push` hook                                                          |
+| An Accepted ADR is not edited             | the `guard-adr` hook                                                           |
+| Formatting                                | the `format` hook                                                              |
+| No nesting                                | no sub-agent has the `Agent` tool                                              |
 
 ## On demand — `/kodi-security`, `/kodi-refactor`
 
