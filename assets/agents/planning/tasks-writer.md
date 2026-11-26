@@ -3,8 +3,8 @@ name: tasks-writer
 description: >-
   Use this agent in /kodi-tasks to derive the work from an approved PRD and its
   plan: one vertical-slice ticket per user story, each carrying its T0nn step list
-  with exact files and [P] markers, ordered by dependency, closed by a full-gate
-  ticket. It proposes each ticket's track and touch set. It writes
+  with exact files and [P] markers and the regression it must keep green, ordered by
+  dependency, closed by a full-gate ticket only when the feature's changes call for one. It proposes each ticket's track and touch set. It writes
   <plan>/NNNN-<slug>.tasks.md in caveman and returns the ticket table, the
   requirement-to-ticket matrix, the owner's sentences no ticket serves, and one dry-run
   kodi command per ticket. It never runs kodi.
@@ -39,13 +39,31 @@ Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
   models, repositories, no route. Every story ticket depends on it.
 - **Both sides in one ticket** only when the frontend cannot be tested without the
   route it calls. Otherwise backend ticket, then frontend ticket depending on it.
-- **A closing ticket last**, depending on every other ticket of the set, so it always
-  builds alone and last. Its touch set is empty. Its criteria: the
-  project's full gate, as `CLAUDE.md` names it, green in the order it names; every ADR
-  the feature drafted reads `Accepted`; no test infrastructure left behind (containers,
-  ephemeral stacks, temp databases); the E2E the feature earned runs inside the gate and
-  is green, or the cheaper layer that carries it is named; a by-hand walk of the feature
-  on a real stack; no new feature work.
+- **Regression lives in the ticket.** Each ticket proves it broke nothing, inside
+  itself: besides its own tests, its `Regression:` line names the existing tests its
+  change can break — the suites of every module it touches, and of the code that calls
+  what it changes (find the callers of each changed route, function, component and
+  shared type with `Grep`). The engineer runs them with `kodi gate --scoped <paths>`
+  before the ticket closes. E2E: the touched specs only. No ticket defers its
+  regression to a later one.
+- **The full gate is the exception.** Decide it once for the whole set, and write the
+  verdict with its reason:
+  - `recommended` only when the feature makes a structural change — a migration that
+    alters or drops existing tables or columns, a change to auth, sessions or tenancy,
+    a change to a module many features import (shared components, the HTTP client,
+    base repositories, middleware, configuration), a dependency or framework upgrade,
+    a build or CI change — or when it changes code another feature owns and you cannot
+    list that code's callers with confidence, so a scoped regression could miss a side
+    effect. Name the change or the module in the reason.
+  - `not needed` otherwise: every caller is listed in some ticket's `Regression:` line.
+- **A closing full-gate ticket** exists only when the verdict is `recommended`. It
+  depends on every other ticket, so it builds alone and last; its touch set is empty;
+  its criteria are the project's full gate, as `CLAUDE.md` names it, green in the order
+  it names, plus the feature-wide criteria below; no new feature work.
+- **The feature-wide criteria** go on the closing ticket when there is one, otherwise on
+  the last ticket in dependency order: every ADR the feature drafted reads `Accepted`;
+  no test infrastructure left behind (containers, ephemeral stacks, temp databases); a
+  by-hand walk of the feature on a real stack.
 - **Every `R-nnn` lands in at least one ticket.** A ticket lists the ids it covers.
   An id no ticket covers is a gap you report, never a ticket you invent.
 - **Acceptance criteria are copied from the PRD requirement text**, one per
@@ -77,11 +95,14 @@ Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
 PRD: <prd>/NNNN-<slug>.md   Plan: <plan>/NNNN-<slug>.md
 
 ## Order
-K1 foundation → K2 US1 backend → K3 US1 frontend → … → Kn closing
+K1 foundation → K2 US1 backend → K3 US1 frontend → … → Kn (closing, only when recommended)
+
+Full gate: not needed | recommended — <the reason>
 
 ## K1 — <title>   side: backend   track: risky   covers: —   deps: —
 Owner's words: "<sentence(s) of the PRD's In the owner's words this ticket serves, verbatim>"
 Touch: <paths>   Pattern: <path>
+Regression: <existing test paths or specs this change can break>
 Steps:
 - T001 [US1] …
 - T002 [P] [US1] …
@@ -105,6 +126,7 @@ Plan: <plan>/NNNN-<slug>.md
 Design: <design>/<slug>/ — <the artboards or sections this ticket builds; only when it renders UI>
 Touch: <paths>
 Pattern: <path>
+Regression: <existing tests to keep green: the touched modules' suites and their callers'>
 Contract: <route, shapes, status codes — only when both sides run>
 Steps:
 T001 [US1] …
@@ -119,7 +141,9 @@ T002 [P] [US1] …
    **Orphan** tickets (covering no id) listed.
 3. **Owner's words not served**: sentences of `## In the owner's words` no ticket
    serves. Verify before writing an empty list.
-4. One `kodi tickets create` per ticket, dry-run, no `--yes`, no `--iteration`:
+4. **Full gate:** `not needed` or `recommended`, with the reason: the structural change
+   or the module whose callers could not be listed, or why every caller is covered.
+5. One `kodi tickets create` per ticket, dry-run, no `--yes`, no `--iteration`:
    `-t`, `-s` (the summary block), one `--ac` per criterion, `--non-goal` from the
    PRD, `--dep K<n>` by placeholder, `--track`, one `--touch` per path,
    `--prd <prd>/NNNN-<slug>.md`, `--adr` per bound ADR. The main-loop substitutes

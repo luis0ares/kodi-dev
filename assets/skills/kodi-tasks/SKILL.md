@@ -4,7 +4,8 @@ description: >-
   Turn one approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
   one pass: the tasks-writer derives one vertical-slice ticket per user story with
   its T0nn step list, exact files, touch set and proposed track, ordered by dependency
-  and closed by a full-gate ticket, writes <plan>/NNNN-<slug>.tasks.md, and returns
+  each ticket carrying its own regression, closed by a full-gate ticket only when the
+  feature makes a structural change, writes <plan>/NNNN-<slug>.tasks.md, and returns
   the ticket table with the requirement-to-ticket matrix; the human approves the table,
   tracks included, and the
   main-loop creates the tickets on the board through kodi in the current iteration.
@@ -41,19 +42,21 @@ It writes `<plan>/NNNN-<slug>.tasks.md` and returns: the table
 `K | title | side | track | why | covers | deps`; the matrix `R-nnn → K` with
 **Uncovered** and **Orphan**; **Owner's words not served**; one dry-run
 `kodi tickets create` per ticket with `--dep K<n>` placeholders, `--track` and
-`--touch`.
+`--touch`; and the **Full gate** verdict with its reason.
 
 ## 3. Check before the human sees it
 
 An **Uncovered** id, an **Orphan** ticket, a non-empty **Owner's words not served**,
-a set without a closing full-gate ticket, a story ticket without T0nn steps or
-without `--touch`, or a ticket without a track is a defect. Send it back once by `SendMessage` with the exact gap. Show the corrected
+a missing Full gate verdict, a `recommended` verdict without a closing ticket or a
+closing ticket without one, a story ticket without T0nn steps, without `--touch` or
+without a `Regression:` line, or a ticket without a track is a defect. Send it back once by `SendMessage` with the exact gap. Show the corrected
 result.
 
 ## 4. Sign-off: the table
 
-Show the table, the matrix and the three lists in the terminal. The human approves
-the table as a whole or names rows to change — a track included; a change goes back to
+Show the table, the matrix, the three lists and the Full gate verdict with its reason
+in the terminal. The human approves the table as a whole or names rows to change — a
+track included, or the verdict: adding a closing full-gate ticket, or dropping one; a change goes back to
 the writer once. The approved track is what `/kodi-build` and `/kodi-autopilot` follow:
 `trivial` builds with the scoped gate only, `standard` adds a reviewer of the diff,
 `risky` adds a human checkpoint before the PR.
@@ -79,14 +82,19 @@ kodi tickets tree
 
 Show the tree. Point the human at `/kodi-build <first ready key>`.
 
-## The closing ticket
+## Regression and the full gate
 
-A slice is checked by the scoped gate over its diff. The writer's rules end every set
-with one ticket that depends on every other ticket and carries the project's full gate
-from `CLAUDE.md`, every drafted ADR
-`Accepted`, no test infrastructure left behind, the E2E inside the gate or the cheaper
-layer named, a by-hand walk, and no new feature work. A table without that row goes
-back.
+Each ticket keeps its own regression: its tests, plus the existing suites of the
+modules it touches and of their callers, named on its `Regression:` line and run inside
+the ticket with `kodi gate --scoped`. Nothing is left for a final ticket to catch.
+
+The project's full gate is recommended only for a structural change — a migration that
+alters or drops existing data, auth, sessions or tenancy, a module many features import,
+a dependency or framework upgrade, build or CI — or for a change to code another feature
+owns whose callers could not be listed. Then, and only then, the set ends with a closing
+ticket that depends on every other one and runs the full gate. With or without it, the
+feature-wide criteria (drafted ADRs `Accepted`, no test infrastructure left behind, a
+by-hand walk) sit on the last ticket.
 
 ## Not done here
 

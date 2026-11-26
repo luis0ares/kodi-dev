@@ -57,7 +57,8 @@ human type any answer. In this order, because each needs the one before:
    - Any ticket whose own `Branch:` line or `Base:` note names something else. It still
      goes on this run's branch and into this run's target; `Change it` can drop it.
    - The complement verbatim, and anything in it the run will not obey.
-   - A closing full-gate ticket, if the range holds one: it builds alone, last, and the
+   - A closing full-gate ticket, if the range holds one (`/kodi-tasks` adds one only
+     for a structural change): it builds alone, last, and the
      project's full gate keeps the machine busy for hours. This go-ahead is the human's
      word for that gate.
    - The criteria already certain to end waiting on the human, read from `kodi tickets
@@ -286,9 +287,11 @@ THE OWNER'S. Mark the criterion NOT MET, WAITING ON OWNER, and carry on:
 - A merge nobody has made, such as bringing master into the track: write the exact
   commands for the owner.
 
-CHECKS. kodi gate --scoped while you iterate and once over the whole diff at the end.
-E2E only when the ticket's budget or criteria ask, the touched spec alone. The closing
-full-gate ticket runs kodi gate --full --confirm, in the background, and waits for it;
+CHECKS. kodi gate --scoped while you iterate and once over the whole diff at the end,
+then the ticket's Regression: paths with kodi gate --scoped <paths>, plus the tests of
+any caller you changed that the line misses. E2E only when the ticket's budget or
+criteria ask, the touched spec alone. A closing full-gate ticket, when the range has
+one, runs kodi gate --full --confirm, in the background, and waits for it;
 a red part goes to a fix proven by kodi gate --scoped on those files, and the report
 says which parts were green, which failed and how each fix was verified.
 

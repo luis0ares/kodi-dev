@@ -65,8 +65,11 @@ the `T0nn` steps, write the tests in the same pass, and keep every `DEVIATION:` 
 - **Checks.** `kodi gate --scoped <paths>` while you iterate. At the end of every turn
   the Stop hook runs the scoped checks for everything the slice changed; when they are
   red, the turn continues with the failing output.
-- **The closing full-gate ticket** runs the project's full gate with
-  `kodi gate --full --confirm`, once, with nothing else running.
+- **Regression.** Before the ticket closes, its `Regression:` paths run with
+  `kodi gate --scoped <paths>`, as the engineer file says. It is this ticket's job.
+- **A closing full-gate ticket**, which exists only when `/kodi-tasks` recommended one
+  for a structural change, runs the project's full gate with `kodi gate --full
+  --confirm`, once, with nothing else running.
 
 Commit as the project's conventions say.
 

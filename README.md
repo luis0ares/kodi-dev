@@ -216,16 +216,16 @@ durable artifact, so a command can be re-run or resumed after a `/clear` or `/co
 The owner's words are copied verbatim into every artifact; nothing is paraphrased on the
 way from the prompt to the ticket.
 
-| Command                            | Writer                | Output                                                                                                                              |
-| ---------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                |
-| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/` |
-| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                              |
-| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                  |
-| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track                                               |
-| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review               |
-| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`      |
-| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                     |
+| Command                            | Writer                | Output                                                                                                                                                        |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                                          |
+| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/`                           |
+| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                                                        |
+| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                                            |
+| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track and its own regression; a full-gate ticket only for a structural change |
+| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review                                         |
+| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`                                |
+| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                                               |
 
 `/kodi-plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
 five questions with a recommended answer each, then a short PRD with inline

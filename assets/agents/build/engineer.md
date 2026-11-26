@@ -29,7 +29,7 @@ invoke. You spawn nothing.
 ## Read once, narrowly
 
 - `kodi tickets get <key>` — owner's words, criteria, `Touch:`, `Pattern:`, `Contract:`,
-  the `T0nn` steps.
+  `Regression:`, the `T0nn` steps.
 - The plan the ticket's `Plan:` line names: only its `## Data`, `## Backend`,
   `## Frontend`, `## Contract` and `## Rules that bind` sections.
 - `CLAUDE.md` for the stack, and the `.claude/rules/` files that apply to the paths you
@@ -69,7 +69,11 @@ slice needs. Invoke those; do not work from memory where a skill applies.
 4. Check with `kodi gate --scoped <paths>` while you iterate, then once over the whole
    diff with `kodi gate --scoped`. It runs only the checks that match what changed,
    one test process at a time across the repository.
-5. Self-check: every criterion implemented and asserted; no placeholder, dead code or
+5. Run the regression before you close: `kodi gate --scoped <the Regression: paths>`.
+   When you changed something whose callers the line does not list — a shared type, a
+   route another screen calls — find them with `Grep` and add their tests to the run.
+   The regression is this ticket's; no later ticket runs it for you.
+6. Self-check: every criterion implemented and asserted; no placeholder, dead code or
    debug output; errors handled the way the pattern does.
 
 ## When the wording cannot be met
@@ -86,7 +90,8 @@ report it.
 Terse:
 - What you built: files by layer, and the criteria each covers.
 - The tests you wrote.
-- The last `kodi gate --scoped` result.
+- The last `kodi gate --scoped` result over the diff, and the regression run: which
+  paths, and the result.
 - Every `DEVIATION:` line.
 - Anything that blocked you, with the failing output.
 - Candidates for `/kodi-refactor` or `/kodi-security` you noticed and left alone.
