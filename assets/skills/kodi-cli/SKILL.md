@@ -221,6 +221,13 @@ kodi pr abandon 42 --yes
 - `kodi pr edit <id>` **re-renders the full body/title** from a fresh, fully-validated
   draft — pass the same required flags as `create` (it does not merge with the old
   body). No `--source/--target`.
+- **Adding work items / tickets to an open PR is an edit, never a new PR.** Pass every
+  `--issue` the PR should reference (the old ones too, since the body is re-rendered);
+  each `123` / `#123` / `AB#123` the PR does not link yet is linked through
+  `az repos pr work-item add`. `--ticket <key>` hands an added ticket off (records the
+  PR, moves it to To review), and `--link <key>` records the PR without moving it.
+  Never abandon and recreate a PR to change its work items. Links are only added, so
+  dropping an `--issue` removes it from the body but leaves the link in place.
 
 ### Provider / repository overrides (rarely needed)
 

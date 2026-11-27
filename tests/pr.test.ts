@@ -5,9 +5,12 @@ import {
   azureCreateArgs,
   azureListArgs,
   azureUpdateArgs,
+  azureWorkItemAddArgs,
   azureWorkItemIds,
+  azureWorkItemListArgs,
   handOffTickets,
   parseAzurePrList,
+  parseLinkedWorkItems,
   prRefFrom,
   renderPrList,
   ticketsForPr,
@@ -238,6 +241,46 @@ describe('pr command construction', () => {
     expect(args).toContain('--title');
     expect(args).toContain('--description');
     expect(args).not.toContain('--repository');
+  });
+
+  it('pr update cannot link work items, so an edit links them through work-item add', () => {
+    expect(azureUpdateArgs('42', draft({ relatedIssues: ['1219'] }), '<p>x</p>')).not.toContain(
+      '--work-items',
+    );
+    expect(azureWorkItemListArgs('42')).toEqual([
+      'az',
+      'repos',
+      'pr',
+      'work-item',
+      'list',
+      '--id',
+      '42',
+      '--output',
+      'json',
+    ]);
+    const args = azureWorkItemAddArgs('42', draft({ relatedIssues: ['1219', 'AB#1220'] }), []);
+    expect(args).toEqual([
+      'az',
+      'repos',
+      'pr',
+      'work-item',
+      'add',
+      '--id',
+      '42',
+      '--work-items',
+      '1219',
+      '1220',
+    ]);
+  });
+
+  it('an edit links only the work items the PR does not link yet', () => {
+    const linked = parseLinkedWorkItems('[{"id": 1219, "fields": {}}, {"nope": 1}]');
+    expect(linked).toEqual(['1219']);
+    const edited = draft({ relatedIssues: ['1219', '#1780'] });
+    expect(azureWorkItemAddArgs('42', edited, linked)?.slice(-2)).toEqual(['--work-items', '1780']);
+    expect(azureWorkItemAddArgs('42', draft({ relatedIssues: ['1219'] }), linked)).toBeUndefined();
+    expect(azureWorkItemAddArgs('42', draft(), [])).toBeUndefined(); // N/A links nothing
+    expect(parseLinkedWorkItems('')).toEqual([]);
   });
 
   it('keeps the azure PR description inline off Windows (unchanged behaviour)', () => {

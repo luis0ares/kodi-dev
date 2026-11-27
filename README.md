@@ -387,6 +387,7 @@ Bodies are portable and capped so no provider truncates them.
 kodi pr create --source slice/kodi-3 -t "Title" -s "Summary" --yes  # opens it, then hands off ticket 3
 kodi pr create --source run-branch --ticket 3 --ticket 4 --link 5 ... --yes   # 3, 4 → To review; 5 linked
 kodi pr create --source release --without-ticket ... --yes          # a PR that hands off nothing
+kodi pr edit <id> <template fields> --issue 1780 --ticket 1780 --yes  # re-render, link 1780, hand it off
 kodi pr list                 # id, state, source → target, title
 kodi pr list --json          # machine-readable, same rows
 kodi pr abandon <id>
@@ -398,6 +399,11 @@ per-PR there is otherwise no way to confirm through kodi what a PR actually targ
 
 `--issue` links a work item when it reads `123`, `#123` or `AB#123`, through
 `az repos pr create --work-items`; anything else is kept as plain text in the body.
+
+`pr edit` re-renders the whole body from a fresh draft, and links each work item it now
+references that the PR does not link yet (`az repos pr update` cannot link them), so a
+ticket joins an open PR without the PR being recreated. Its `--ticket` / `--link` hand off
+the same way `create`'s do.
 
 A PR and its hand-off always go together, so `pr create` does both: once the PR exists,
 each ticket it names records the PR and moves to To review. A PR that names no ticket —

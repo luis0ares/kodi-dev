@@ -173,6 +173,27 @@ export function azureUpdateArgs(id: string, pr: Pr, descriptionArg: string): str
   ];
 }
 
+/** The work items already linked to a PR — read first so `pr edit` only adds the
+ * new ones (`az repos pr update` cannot link work items at all). */
+export function azureWorkItemListArgs(id: string): string[] {
+  return ['az', 'repos', 'pr', 'work-item', 'list', '--id', id, '--output', 'json'];
+}
+
+/** The ids in a `work-item list` answer; anything unreadable counts as unlinked. */
+export function parseLinkedWorkItems(json: string): string[] {
+  return jsonRows(json)
+    .map((r) => String(r.id ?? ''))
+    .filter(Boolean);
+}
+
+/** Link the work items an edited draft references that the PR does not link yet,
+ * or undefined when there is nothing to add. `--work-items` is space-separated. */
+export function azureWorkItemAddArgs(id: string, pr: Pr, linked: string[]): string[] | undefined {
+  const missing = azureWorkItemIds(pr.relatedIssues).filter((w) => !linked.includes(w));
+  if (!missing.length) return undefined;
+  return ['az', 'repos', 'pr', 'work-item', 'add', '--id', id, '--work-items', ...missing];
+}
+
 const SLICE_PREFIX = 'slice/kodi-';
 
 /**
@@ -399,19 +420,56 @@ export function registerPrCommand(program: Command) {
     });
 
   addTemplateOptions(pr.command('edit <id>'))
-    .description('Edit an existing PR: re-render its body/title from a validated template draft')
+    .description(
+      'Edit an existing PR: re-render its body/title from a validated template draft, ' +
+        'and link the work items it newly references',
+    )
     .option('--provider <azure>', 'edit it on Azure DevOps even when the board is local')
+    .option(
+      '--ticket <key>',
+      'ticket this PR now hands off: records the PR, moves it to To review (repeatable)',
+      collect,
+      [],
+    )
+    .option(
+      '--link <key>',
+      'ticket that records the PR but stays where it is (repeatable)',
+      collect,
+      [],
+    )
     .option('--yes', 'execute (default: dry-run)', false)
-    .action((id: string, o: Record<string, unknown>) => {
+    .action(async (id: string, o: Record<string, unknown>) => {
       const draft = draftFromOptions(o);
       assertAzure(o.provider as string | undefined);
+      const handOff = (o.ticket as string[]).map(canonicalizeTicketKey);
+      const linkOnly = (o.link as string[]).map(canonicalizeTicketKey);
       // Same body contract as create — the full template is re-validated and re-rendered.
       assertWithinBodyLimit(renderPrMarkdown(draft));
       // On Windows this becomes an `@file` ref (the `.cmd` shim truncates a
       // multi-line value); everywhere else it stays the inline HTML body.
       const args = azureUpdateArgs(id, draft, azFileArg(renderPrHtml(draft), 'kodi-pr-'));
+      // `pr update` only rewrites the text: a work item added to Related Issues is
+      // linked by its own call, and only when the PR does not link it already.
+      const linked = parseLinkedWorkItems(execRead(azureWorkItemListArgs(id)));
+      const workItemArgs = azureWorkItemAddArgs(id, draft, linked);
       const res = execMutate(args, !(o.yes as boolean));
-      if (res.ran) process.stdout.write((res.stdout.trim() || 'PR updated') + '\n');
+      if (workItemArgs) execMutate(workItemArgs, !(o.yes as boolean));
+      if (!res.ran) {
+        const all = [
+          ...handOff.map((k) => `${k} → To review`),
+          ...linkOnly.map((k) => `${k} ↔ PR`),
+        ];
+        if (all.length) process.stdout.write(`then hand off: ${all.join(', ')}\n`);
+        return;
+      }
+      process.stdout.write((res.stdout.trim() || 'PR updated') + '\n');
+      const lines = await handOffTickets(
+        resolveProvider(process.cwd(), { yes: true }),
+        id,
+        handOff,
+        linkOnly,
+      );
+      if (lines.length) process.stdout.write(lines.join('\n') + '\n');
     });
 
   pr.command('list')
