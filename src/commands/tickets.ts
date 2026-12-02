@@ -243,7 +243,9 @@ export function registerTicketsCommand(program: Command) {
 
   tickets
     .command('tree')
-    .description('Dependency tree of every not-done ticket, with its status')
+    .description(
+      'Dependency tree of every not-done ticket, finishing tickets first, with its status',
+    )
     .option('--json', 'machine-readable output', false)
     .action(async (o) => {
       const refs = await resolveProvider().list();
@@ -576,15 +578,17 @@ function collect(value: string, previous: string[]): string[] {
 
 /**
  * A node in the not-done dependency forest built by {@link buildDependencyForest}.
- * `base` marks a dependency-free root (nothing left to do before it — a "start
- * here" ticket); `repeat` marks a node re-encountered via a second dependency edge
- * (a DAG), shown once more as a reference but not re-expanded.
+ * The forest reads bottom-up: a root is a ticket nothing else waits on, and a
+ * node's children are the tickets it depends on. `base` marks a dependency-free
+ * ticket (nothing left to do before it — a "start here" ticket). Every ticket
+ * appears exactly once; `after` lists its not-done dependencies already placed
+ * elsewhere in the forest, so no edge is lost.
  */
 export interface TreeNode {
   ref: TicketRef;
   children: TreeNode[];
   base: boolean;
-  repeat: boolean;
+  after: string[];
 }
 
 /** Numeric-aware key sort so `1206` < `1210` and `KODI-2` < `KODI-10`. */
@@ -593,64 +597,84 @@ function byKeyNumeric(a: TicketRef, b: TicketRef): number {
 }
 
 /**
- * Build the dependency forest of every not-done ticket. A ticket hangs beneath
- * each not-done ticket it depends on; a dependency already Done is satisfied and
- * creates no edge, so a ticket whose blockers are all Done surfaces as a root
- * ("base"). Done tickets are excluded entirely. DAG re-encounters are shown once
- * (marked `repeat`) and not re-expanded, and any node left unreachable by a
- * dependency cycle is still surfaced as a non-base pseudo-root so nothing is lost.
+ * Build the not-done dependency forest, bottom-up: each root is a ticket no other
+ * not-done ticket depends on (a finishing ticket), and beneath every ticket hang
+ * the tickets it depends on. A dependency already Done is satisfied and creates no
+ * edge, so a ticket whose blockers are all Done is a leaf marked `base`. Done
+ * tickets are excluded entirely. Dependencies are walked longest chain first, so
+ * the critical path reads as one straight line, and a ticket already placed is not
+ * shown again — it is named in the dependent's `after` instead. Any node left
+ * unreachable by a dependency cycle is still surfaced as a pseudo-root.
  */
 export function buildDependencyForest(refs: TicketRef[]): TreeNode[] {
   const active = refs.filter((t) => t.status !== 'Done');
   const byKey = new Map(active.map((t) => [t.key, t]));
-  const children = new Map<string, TicketRef[]>();
-  const blockerCount = new Map<string, number>();
+  const deps = new Map<string, TicketRef[]>();
+  const dependents = new Set<string>();
   for (const t of active) {
-    let blockers = 0;
-    for (const dep of t.dependencies) {
-      if (!byKey.has(dep)) continue; // dep is Done / unknown → not a tree edge
-      blockers++;
-      const arr = children.get(dep) ?? [];
-      arr.push(t);
-      children.set(dep, arr);
-    }
-    blockerCount.set(t.key, blockers);
+    // dep Done / unknown → not a tree edge
+    const own = [...new Set(t.dependencies)].flatMap((d) => byKey.get(d) ?? []);
+    deps.set(t.key, own);
+    for (const d of own) dependents.add(d.key);
   }
 
+  // Longest not-done chain beneath a ticket; a cycle counts as a dead end.
+  const depthMemo = new Map<string, number>();
+  const depth = (key: string): number => {
+    const known = depthMemo.get(key);
+    if (known !== undefined) return known;
+    depthMemo.set(key, 0);
+    const d = Math.max(-1, ...deps.get(key)!.map((r) => depth(r.key))) + 1;
+    depthMemo.set(key, d);
+    return d;
+  };
+  const longestFirst = (a: TicketRef, b: TicketRef) =>
+    depth(b.key) - depth(a.key) || byKeyNumeric(a, b);
+
   const seen = new Set<string>();
-  const build = (ref: TicketRef, base: boolean): TreeNode => {
-    if (seen.has(ref.key)) return { ref, children: [], base, repeat: true };
+  const build = (ref: TicketRef): TreeNode => {
     seen.add(ref.key);
-    const kids = (children.get(ref.key) ?? [])
-      .slice()
-      .sort(byKeyNumeric)
-      .map((k) => build(k, false));
-    return { ref, children: kids, base, repeat: false };
+    const own = deps.get(ref.key)!;
+    const children: TreeNode[] = [];
+    const after: string[] = [];
+    for (const d of own.slice().sort(longestFirst)) {
+      if (seen.has(d.key)) after.push(d.key);
+      else children.push(build(d));
+    }
+    return {
+      ref,
+      children,
+      base: own.length === 0,
+      after: after.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    };
   };
 
-  const roots = active.filter((t) => (blockerCount.get(t.key) ?? 0) === 0).sort(byKeyNumeric);
-  const forest = roots.map((r) => build(r, true));
+  const roots = active.filter((t) => !dependents.has(t.key)).sort(byKeyNumeric);
+  const forest = roots.map(build);
   // Cycle survivors (never reached from a root) — surface rather than drop them.
   for (const ref of active.slice().sort(byKeyNumeric))
-    if (!seen.has(ref.key)) forest.push(build(ref, false));
+    if (!seen.has(ref.key)) forest.push(build(ref));
   return forest;
 }
 
-/** One tree line: `<key>  (<status>)  <title>` plus a base/repeat annotation. */
+/** One tree line: `<key>  (<status>)  <title>` plus a base annotation. */
 function formatTreeNode(node: TreeNode): string {
   let line = `${node.ref.key}  (${node.ref.status})  ${node.ref.title}`;
-  if (node.repeat) line += '  ⇢ (shown above)';
-  else if (node.base) line += node.ref.status === 'Pending' ? '  [BASE] ◄ start here' : '  [BASE]';
+  if (node.base) line += node.ref.status === 'Pending' ? '  [BASE] ◄ start here' : '  [BASE]';
   return line;
 }
+
+/** Heading of the rendered tree: it reads bottom to top, last ticket first. */
+export const TREE_HEADING =
+  'Bottom to top: each finishing ticket first, with the tickets it depends on nested beneath it.';
 
 /** Render the forest with box-drawing branches (`├─`/`└─`/`│`). */
 export function renderForest(forest: TreeNode[]): string {
   if (forest.length === 0) return 'No not-done tickets to show.';
-  const lines: string[] = [];
+  const lines: string[] = [TREE_HEADING, ''];
   const walk = (node: TreeNode, prefix: string, isLast: boolean) => {
     lines.push(`${prefix}${isLast ? '└─ ' : '├─ '}${formatTreeNode(node)}`);
-    const childPrefix = `${prefix}${isLast ? '    ' : '│   '}`;
+    const childPrefix = `${prefix}${isLast ? '   ' : '│  '}`;
     node.children.forEach((c, i) => walk(c, childPrefix, i === node.children.length - 1));
   };
   forest.forEach((n, i) => walk(n, '', i === forest.length - 1));
@@ -664,7 +688,7 @@ function treeNodeToJson(node: TreeNode): unknown {
     status: node.ref.status,
     title: node.ref.title,
     base: node.base,
-    ...(node.repeat ? { repeat: true } : {}),
+    ...(node.after.length ? { after: node.after } : {}),
     children: node.children.map(treeNodeToJson),
   };
 }

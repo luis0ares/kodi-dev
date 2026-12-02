@@ -70,7 +70,7 @@ kodi tickets create \
 ```bash
 kodi tickets list                 # all tickets
 kodi tickets list-ready           # tickets with no unmet dependency (+ the blocked set)
-kodi tickets tree                 # dependency tree of every not-done ticket, with status
+kodi tickets tree                 # not-done tickets, finishing ticket down to its base, with status
 kodi tickets waves --from 1779 --to 1782 --parallel 2 --done 1779   # autopilot waves (read-only)
 kodi guard 3               # what the ticket's track asks of its build (read-only)
 kodi tickets get 3         # show one ticket

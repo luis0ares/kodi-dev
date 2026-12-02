@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildDependencyForest, renderForest, type TreeNode } from '../src/commands/tickets.js';
+import {
+  buildDependencyForest,
+  renderForest,
+  TREE_HEADING,
+  type TreeNode,
+} from '../src/commands/tickets.js';
 import type { TicketStatus } from '../src/templates/ticket.js';
 import type { TicketRef } from '../src/providers/types.js';
 
@@ -21,17 +26,19 @@ function ref(
 }
 
 describe('tickets tree — buildDependencyForest', () => {
-  it('roots the dependency-free tickets and nests dependents beneath them', () => {
+  it("roots the finishing tickets and hangs each ticket's dependencies beneath it", () => {
     const forest = buildDependencyForest([
       ref('1206', 'Pending'),
       ref('1207', 'Pending', ['1206']),
       ref('1208', 'Pending', ['1206']),
     ]);
-    expect(forest).toHaveLength(1);
-    expect(forest[0].ref.key).toBe('1206');
-    expect(forest[0].base).toBe(true);
-    expect(forest[0].children.map((c) => c.ref.key)).toEqual(['1207', '1208']);
-    expect(forest[0].children.every((c) => c.base === false)).toBe(true);
+    // nothing depends on 1207 or 1208 → both are roots; 1206 is placed once, under 1207
+    expect(forest.map((n) => n.ref.key)).toEqual(['1207', '1208']);
+    expect(forest[0].children.map((c) => c.ref.key)).toEqual(['1206']);
+    expect(forest[0].children[0].base).toBe(true);
+    expect(forest[1].children).toEqual([]);
+    expect(forest[1].after).toEqual(['1206']);
+    expect(forest.every((n) => n.base === false)).toBe(true);
   });
 
   it('excludes Done tickets, and a ticket blocked only by a Done ticket becomes a base', () => {
@@ -43,30 +50,41 @@ describe('tickets tree — buildDependencyForest', () => {
     expect(forest[0].base).toBe(true);
   });
 
-  it('shows a shared (DAG) dependent once and marks the second occurrence as repeat', () => {
+  it('shows every ticket once, naming a dependency placed elsewhere in `after`', () => {
     const forest = buildDependencyForest([
       ref('1', 'Pending'),
       ref('2', 'Pending', ['1']),
       ref('3', 'Pending', ['1']),
       ref('4', 'Pending', ['2', '3']), // depends on both 2 and 3
     ]);
-    const under2 = forest[0].children.find((c) => c.ref.key === '2')!;
-    const under3 = forest[0].children.find((c) => c.ref.key === '3')!;
-    // fully expanded under its first parent (2), a bare repeat under the second (3)
-    expect(under2.children.map((c) => c.ref.key)).toEqual(['4']);
-    expect(under2.children[0].repeat).toBe(false);
-    expect(under3.children[0].ref.key).toBe('4');
-    expect(under3.children[0].repeat).toBe(true);
-    expect(under3.children[0].children).toEqual([]);
+    expect(forest.map((n) => n.ref.key)).toEqual(['4']);
+    const [under2, under3] = forest[0].children;
+    expect([under2.ref.key, under3.ref.key]).toEqual(['2', '3']);
+    expect(under2.children.map((c) => c.ref.key)).toEqual(['1']);
+    expect(under3.children).toEqual([]);
+    expect(under3.after).toEqual(['1']);
   });
 
-  it('sorts roots and children numerically (1206 < 1210, not lexically)', () => {
+  it('walks the longest dependency chain first', () => {
+    const forest = buildDependencyForest([
+      ref('1', 'Pending'),
+      ref('2', 'Pending', ['1']),
+      ref('3', 'Pending', ['2']),
+      ref('4', 'Pending', ['1', '3']), // 1 is a short-cut; 3 → 2 → 1 is the long way
+    ]);
+    const chain: string[] = [];
+    for (let n: TreeNode | undefined = forest[0]; n; n = n.children[0]) chain.push(n.ref.key);
+    expect(chain).toEqual(['4', '3', '2', '1']);
+    expect(forest[0].after).toEqual(['1']);
+  });
+
+  it('sorts roots numerically (1206 < 1210, not lexically)', () => {
     const forest = buildDependencyForest([
       ref('1210', 'Pending', ['1206']),
       ref('1206', 'Pending'),
       ref('1207', 'Pending', ['1206']),
     ]);
-    expect(forest[0].children.map((c) => c.ref.key)).toEqual(['1207', '1210']);
+    expect(forest.map((n) => n.ref.key)).toEqual(['1207', '1210']);
   });
 
   it('surfaces cycle survivors rather than dropping them', () => {
@@ -93,34 +111,28 @@ describe('tickets tree — renderForest', () => {
       buildDependencyForest([
         ref('1206', 'Pending', [], 'audit_logs table'),
         ref('1207', 'In progress', ['1206'], 'Mutation audit: Patient'),
-        ref('1208', 'Pending', ['1206'], 'Mutation audit: clinical'),
+        ref('1208', 'Pending', ['1207'], 'Mutation audit: clinical'),
+        ref('1209', 'Pending', ['1207'], 'Mutation audit: billing'),
+        ref('1210', 'Pending', ['1208', '1209'], 'Closing gate'),
       ]),
     );
-    const lines = out.split('\n');
-    expect(lines[0]).toBe('└─ 1206  (Pending)  audit_logs table  [BASE] ◄ start here');
-    // status is rendered for every node
-    expect(out).toContain('1207  (In progress)  Mutation audit: Patient');
-    // branch glyphs + indentation for children
-    expect(out).toContain('    ├─ 1207');
-    expect(out).toContain('    └─ 1208');
+    expect(out).toBe(
+      [
+        TREE_HEADING,
+        '',
+        '└─ 1210  (Pending)  Closing gate',
+        '   ├─ 1208  (Pending)  Mutation audit: clinical',
+        '   │  └─ 1207  (In progress)  Mutation audit: Patient',
+        '   │     └─ 1206  (Pending)  audit_logs table  [BASE] ◄ start here',
+        '   └─ 1209  (Pending)  Mutation audit: billing',
+      ].join('\n'),
+    );
   });
 
   it('marks an already-started base [BASE] without "start here"', () => {
     const out = renderForest(buildDependencyForest([ref('1', 'In progress', [], 'Base')]));
-    expect(out).toBe('└─ 1  (In progress)  Base  [BASE]');
+    expect(out).toBe(`${TREE_HEADING}\n\n└─ 1  (In progress)  Base  [BASE]`);
     expect(out).not.toContain('start here');
-  });
-
-  it('renders the repeat marker for a shared DAG dependent', () => {
-    const out = renderForest(
-      buildDependencyForest([
-        ref('1', 'Pending'),
-        ref('2', 'Pending', ['1']),
-        ref('3', 'Pending', ['1']),
-        ref('4', 'Pending', ['2', '3']),
-      ]),
-    );
-    expect(out).toContain('⇢ (shown above)');
   });
 
   it('reports an empty forest with a friendly message', () => {
