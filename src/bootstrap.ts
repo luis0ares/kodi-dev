@@ -68,6 +68,9 @@ You do not auto-advance; the human runs each one.
   table, then created on the board.
 - \`/kodi-build <ticket>\` — you build the slice yourself; the ticket's track says
   whether a reviewer and a human checkpoint run.
+- \`/kodi-followup <user story>\` — one small change without a plan: the story becomes
+  one ticket, every question is asked, then you build it and close it with a PR or a
+  hand-off.
 - \`/kodi-autopilot\` — a range of tickets, unattended, in parallel waves, one PR and a
   report in \`<autopilot>/\`.
 - On demand, never inside another command: \`/kodi-security\` (audit a scope the human

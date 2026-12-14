@@ -5,7 +5,6 @@ import { registerGateCommand } from './commands/gate.js';
 import { registerHookCommand } from './commands/hook.js';
 import { registerInitCommand } from './commands/init.js';
 import { registerPrCommand } from './commands/pr.js';
-import { registerServeCommand } from './commands/serve.js';
 import { registerServerCommand } from './commands/server.js';
 import { registerGuardCommand, registerTicketsCommand } from './commands/tickets.js';
 import { registerUpdateCommand } from './commands/update.js';
@@ -23,7 +22,6 @@ program
 
 registerTicketsCommand(program);
 registerGuardCommand(program);
-registerServeCommand(program);
 registerPrCommand(program);
 registerArtifactsCommand(program, version);
 registerServerCommand(program, version);

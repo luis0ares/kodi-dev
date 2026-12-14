@@ -9,7 +9,7 @@ import {
 import { findProjectRoot } from '../config.js';
 import { readlinePrompter, type Prompter } from '../prompt.js';
 import { designFolder, ensureServer, registerProject, type DesignFolder } from '../server.js';
-import { tryOpenBrowser } from './serve.js';
+import { tryOpenBrowser } from '../browser.js';
 
 /**
  * `kodi artifacts` — the design folder (`paths.design`), at a glance.

@@ -31,7 +31,7 @@ check: lint typecheck test ## Lint + type-check + test (lint first, fails cheap)
 
 install: build ## Build board + CLI (board bundled into the package) and install kodi globally
 	npm install -g .
-	@echo "installed $(PKG) — run: kodi --help  ('kodi tickets serve' serves the bundled board)"
+	@echo "installed $(PKG) — run: kodi --help  ('kodi server' serves the board and the artifacts)"
 
 uninstall: ## Remove the globally installed kodi
 	npm uninstall -g $(PKG)

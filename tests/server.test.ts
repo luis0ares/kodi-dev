@@ -150,7 +150,9 @@ describe('the kodi server', () => {
     const { get } = await start();
     const r = await get('/');
     expect(r.body).toContain('href="/my-app/artifacts"');
-    expect(r.body).toContain('5 artifacts');
+    expect(r.body).toContain('Artifacts <span>5</span>');
+    // A `local` project has a board.
+    expect(r.body).toContain('href="/my-app/tickets"');
   });
 
   it('serves the gallery at /<project>/artifacts', async () => {

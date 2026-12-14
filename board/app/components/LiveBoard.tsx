@@ -18,7 +18,14 @@ import { getBoard } from '@/app/actions/board';
 import type { BoardModel } from '@/lib/tickets/types';
 import { Board } from './Board';
 
-export function LiveBoard({ initialModel }: { initialModel: BoardModel }) {
+export function LiveBoard({
+  initialModel,
+  project,
+}: {
+  initialModel: BoardModel;
+  /** The kodi project (`/<project>/tickets`); none for the single-folder board at `/`. */
+  project?: string;
+}) {
   const [model, setModel] = useState<BoardModel>(initialModel);
 
   // Guards against a late refetch resolving after unmount, and against
@@ -41,7 +48,7 @@ export function LiveBoard({ initialModel }: { initialModel: BoardModel }) {
       try {
         do {
           pendingRef.current = false;
-          const fresh = await getBoard();
+          const fresh = project === undefined ? await getBoard() : await getBoard(project);
           if (!activeRef.current) return;
           setModel(fresh);
         } while (pendingRef.current && activeRef.current);
@@ -53,8 +60,10 @@ export function LiveBoard({ initialModel }: { initialModel: BoardModel }) {
       }
     }
 
-    // Relative same-origin URL — no baked absolute host (SC-15).
-    const source = new EventSource('/events');
+    // Same-origin path — no baked absolute host (SC-15).
+    const source = new EventSource(
+      project === undefined ? '/events' : `/${encodeURIComponent(project)}/tickets/events`,
+    );
     source.addEventListener('change', () => {
       void refetch();
     });
@@ -63,7 +72,7 @@ export function LiveBoard({ initialModel }: { initialModel: BoardModel }) {
       activeRef.current = false;
       source.close();
     };
-  }, []);
+  }, [project]);
 
   return <Board model={model} />;
 }

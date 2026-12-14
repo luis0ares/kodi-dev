@@ -24,6 +24,7 @@ import {
   renderProjects,
 } from './artifacts.js';
 import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
+import { Board, isBoardPath } from './board.js';
 import { execRead } from './exec.js';
 import { isNewerVersion } from './update-check.js';
 
@@ -278,7 +279,16 @@ function segment(s: string): string | undefined {
 }
 
 /** The kodi server. Not listening yet: the caller binds it to 127.0.0.1. */
-export function createKodiServer(version: string): http.Server {
+/** True when the project keeps its tickets on the local board (the `local` provider). */
+function hasLocalBoard(root: string): boolean {
+  try {
+    return loadBoardConfig(root).provider === 'local';
+  } catch {
+    return false;
+  }
+}
+
+export function createKodiServer(version: string, board = new Board(kodiHome())): http.Server {
   const server = http.createServer((req, res) => {
     const addr = server.address();
     const port = addr && typeof addr === 'object' ? addr.port : 0;
@@ -287,12 +297,24 @@ export function createKodiServer(version: string): http.Server {
       res.writeHead(421, { 'content-type': 'text/plain' }).end('misdirected request\n');
       return;
     }
+    const url = new URL(req.url ?? '/', 'http://kodi');
+    const path = url.pathname;
+    // The board: `/<project>/tickets…` and its assets, its server actions included.
+    if (isBoardPath(path)) {
+      // A project kodi does not know is the server's 404: the board would stream its
+      // not-found page with a 200, its loading screen having started the answer.
+      const project = /^\/([^/]+)\/tickets/.exec(path)?.[1];
+      const name = project === undefined ? undefined : segment(project);
+      const known =
+        project === undefined || (name !== undefined && Object.hasOwn(readRegistry(), name));
+      if (!known) notFound(res, `no project "${project}" on this kodi server`);
+      else void board.forward(req, res);
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { allow: 'GET, HEAD' }).end();
       return;
     }
-    const url = new URL(req.url ?? '/', 'http://kodi');
-    const path = url.pathname;
     const query = url.searchParams;
     const address = `127.0.0.1:${port}`;
 
@@ -318,6 +340,7 @@ export function createKodiServer(version: string): http.Server {
           slug,
           root,
           artifacts: listArtifacts(designFolder(root).dir).length,
+          tickets: hasLocalBoard(root),
         }))
         .sort((a, b) => a.slug.localeCompare(b.slug));
       res
@@ -340,6 +363,7 @@ export function createKodiServer(version: string): http.Server {
     if (!rawSlug) {
       const html = renderGallery(listArtifacts(folder.dir), {
         project,
+        tickets: hasLocalBoard(root),
         designRel: folder.rel,
         address,
       });
@@ -410,6 +434,8 @@ export function createKodiServer(version: string): http.Server {
     if (file) sendFile(req, res, file, path);
     else notFound(res);
   });
+  // The board is this server's child: it stops with it.
+  server.on('close', () => board.stop());
   return server;
 }
 
@@ -655,7 +681,8 @@ export async function stopServer(port = serverPort()): Promise<number | undefine
 
 /** Serve in this process until SIGINT/SIGTERM: what the background start and the service run. */
 export async function runServer(version: string, port = serverPort()): Promise<void> {
-  const server = createKodiServer(version);
+  const board = new Board(kodiHome());
+  const server = createKodiServer(version, board);
   await new Promise<void>((ok, fail) => {
     server.once('error', fail);
     server.listen(port, '127.0.0.1', () => {
@@ -666,6 +693,8 @@ export async function runServer(version: string, port = serverPort()): Promise<v
   process.stdout.write(`kodi server ${version} at ${serverUrl(port)}. To stop it, press Ctrl+C.\n`);
   await new Promise<void>((done) => {
     const stop = () => {
+      process.off('exit', stop);
+      board.stop(); // at once: on exit, nothing asynchronous runs any more
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
       server.close(() => done());
@@ -673,6 +702,8 @@ export async function runServer(version: string, port = serverPort()): Promise<v
     };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
+    // Never let the board outlive the server.
+    process.on('exit', stop);
   });
 }
 

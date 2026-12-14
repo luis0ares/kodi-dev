@@ -34,7 +34,8 @@ Three laws hold across every command, as judgement:
 | `/kodi-plan <user story>`          | main-loop, five questions    | `plan-writer`         | `docs/prd/NNNN-<slug>.md` + `docs/plan/NNNN-<slug>.md`, ADR only when forced                           |
 | `/kodi-clarify <prd>`              | main-loop, five questions    | `plan-writer`         | answers in `## Clarifications`, ambiguous sentences replaced                                           |
 | `/kodi-tasks <prd>`                | main-loop approves the table | `tasks-writer`        | `docs/plan/NNNN-<slug>.tasks.md`, one ticket per user story on the board                               |
-| `/kodi-build <ticket>`             | —                            | the session           | the slice; `reviewer` when the track asks; PR in To Review                                             |
+| `/kodi-build <ticket>`             | every question, a go-ahead   | the session           | the slice; `reviewer` when the track asks; PR in To Review                                             |
+| `/kodi-followup <user story>`      | every question, a go-ahead   | the session           | one small change as one new ticket; `reviewer` when the track asks; a PR or a hand-off                 |
 | `/kodi-autopilot`                  | the opening questions        | `engineer` per ticket | a range in parallel waves; `reviewer` per diff; one PR, a report in `docs/autopilot/`                  |
 | `/kodi-security`, `/kodi-refactor` | —                            | main-loop             | audit reports / a tidied target                                                                        |
 
@@ -144,8 +145,11 @@ only one that talks to the human.
 
 **Goal:** one ticket, one vertical slice, one PR in To Review — built in the session.
 
-- The session runs `kodi tickets start <key> --yes` (branch or worktree), then
-  `kodi guard <key>`, which prints what the ticket's **track** asks for.
+- The session asks every question — the ticket, a complement, branch or worktree — even
+  when the invocation answers them, reads `kodi guard <key>` (what the ticket's
+  **track** asks for), and ends on a **go-ahead**: `Start` or `Change it`, with the
+  whole build summarised. Nothing moves before `Start`.
+- Then it runs `kodi tickets start <key> --yes` (branch or worktree).
 - **The session builds the slice itself**, following `.claude/agents/engineer.md`: it
   reads the ticket and the plan sections it names once, builds both sides of the
   contract and their tests, and checks with `kodi gate --scoped`. One context wrote both
@@ -169,6 +173,21 @@ only one that talks to the human.
 
 `tasks-writer` proposes the track; the human approves it in the ticket table. A track
 selects procedures and never relaxes an invariant: those are the CLI's and the hooks'.
+
+## `/kodi-followup <user story>`
+
+**Goal:** one small change, built in the session, tracked on the board like any other
+work, without `/kodi-plan` or `/kodi-tasks`.
+
+- The story is the spec. The session drafts one ticket from it (title, the story
+  verbatim as the summary, two to five testable criteria) and asks every question: the
+  change, whether it is small enough for a follow-up (else `/kodi-plan`), a new ticket
+  or an existing one, the track, branch or worktree, and how it closes — a PR, a push
+  and hand-off, or left In progress. A last question is the go-ahead, `Start` or
+  `Change it`, with the summary.
+- At `Start` it creates the ticket with `kodi tickets create`, starts it, and builds,
+  reviews and brings deviations to the human exactly as `/kodi-build` does, with the
+  criteria and the story as the whole spec.
 
 ## `/kodi-autopilot [from <start> to <finish>]`
 
