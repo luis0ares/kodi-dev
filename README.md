@@ -375,6 +375,32 @@ kodi tickets serve --port 4000
 It is intentionally read-only — a fast way to _see_ the backlog and its dependency graph,
 not to edit it. Mutations always go through the CLI.
 
+### Artifacts
+
+The design folder (`paths.design`, default `docs/artifacts`) holds one folder per approved
+`/kodi-design` artifact, each with its row in the folder's `README.md`.
+
+```bash
+kodi artifacts                    # pick: the gallery in the browser, or one artifact
+kodi artifacts pr-edit-links      # open one directly
+kodi artifacts --gallery          # the gallery, without asking
+kodi artifacts --list             # one line per artifact (also what a non-TTY gets)
+kodi artifacts --install-service  # keep the gallery running from boot
+kodi artifacts --uninstall-service
+```
+
+The gallery shows every artifact as a card with a live miniature (its own HTML in a
+scaled, sandboxed iframe, or its image), its status and date from the README row, and a
+**stale** badge when its files changed after that date. Search and status chips filter it.
+Clicking a card opens the artifact. A folder with no README row shows as **Unlisted**.
+
+It is a read-only server on `127.0.0.1` only, on a port fixed per project (41000–41999),
+serving nothing outside the design folder. `--install-service` installs it as a systemd
+user unit on Linux (`loginctl enable-linger $USER` starts it at boot before you log in) or a
+launchd agent on macOS. Once it runs, `kodi artifacts` reuses it instead of starting
+another, and opening one artifact goes through it. Without the service, the gallery runs in
+the foreground until Ctrl+C, and one artifact opens as a file.
+
 ### Pull requests
 
 Every PR follows a **strict template validated in code** (summary, type of change,

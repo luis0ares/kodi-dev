@@ -11,3 +11,5 @@ archive/
 eslint-suppressions.json
 # Local, untracked agent/editor settings — not part of the gate.
 .claude/
+# Design artifact snapshots: kept byte for byte as the tool saved them.
+docs/artifacts/*/
