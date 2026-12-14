@@ -84,8 +84,16 @@ It is approved only when they say so.
 
 Under `<design>/<slug>/`, `<slug>` two to four kebab-case words naming the feature:
 
-- The artifact's own files: the canvas snapshot (one file per artboard plus the
-  canvas's notes), the exported frames, or the self-contained HTML page.
+- The artifact's own files: the canvas snapshot, the exported frames, or the
+  self-contained HTML page.
+- A Claude Design canvas is saved as the canvas holds it, under `<slug>/canvas/`:
+  `canvas.json` and every `*.dc.html` artboard and support file at its own path, byte
+  for byte (the folder must not be reformatted). Each uploaded picture or font an
+  artboard links as `/_blob/<id>` is read by its id and saved as
+  `canvas/_blob/<id>.<ext>`, the links left as they are. `kodi artifacts` then shows it
+  as the canvas it is: the artboards where they were placed, the notes, the pages, each
+  artboard opening full window, working when it is interactive. Put the canvas link in
+  the row's artifact column: the viewer's "Open original" opens it.
 - An entry in `<design>/README.md`, created if missing, one row per artifact:
 
   | directory | artifact | version | status |

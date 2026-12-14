@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   statSync,
@@ -14,9 +15,17 @@ import {
 import http from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
-import { artifactPath, listArtifacts, renderGallery, renderProjects } from './artifacts.js';
+import { fileURLToPath } from 'node:url';
+import {
+  artifactPath,
+  listArtifacts,
+  renderCanvasViewer,
+  renderGallery,
+  renderProjects,
+} from './artifacts.js';
 import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
 import { execRead } from './exec.js';
+import { isNewerVersion } from './update-check.js';
 
 /**
  * The kodi server: one loopback HTTP server for every project on this machine.
@@ -194,6 +203,68 @@ function sendFile(
   else createReadStream(file).pipe(res);
 }
 
+/** kodi's canvas runtime and viewer, shipped in the package's `assets/canvas/`. */
+const CANVAS_ASSETS = fileURLToPath(new URL('../assets/canvas/', import.meta.url));
+
+function sendAsset(res: http.ServerResponse, name: 'support.js' | 'viewer.js'): void {
+  res
+    .writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' })
+    .end(readFileSync(join(CANVAS_ASSETS, name)));
+}
+
+/**
+ * The artboards a `.dc.html` imports, recursively, by name → source. They come inlined
+ * into the artboard, so a sandboxed artboard (an opaque origin) needs no fetch.
+ */
+export function importedArtboards(file: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const dir = dirname(file);
+  const visit = (html: string) => {
+    for (const m of html.matchAll(/<dc-import\b[^>]*\bname="([^"]+)"/g)) {
+      const name = m[1];
+      if (name in out) continue;
+      const child = resolveInside(dir, `/${name}.dc.html`);
+      out[name] = child ? readFileSync(child, 'utf-8') : '';
+      if (child) visit(out[name]);
+    }
+  };
+  visit(readFileSync(file, 'utf-8'));
+  return out;
+}
+
+/**
+ * A canvas links its uploaded pictures and fonts as `/_blob/<id>`, from the site root.
+ * Saved, they sit in the canvas folder as `_blob/<id>.<ext>`: point the links there.
+ */
+export function relinkBlobs(html: string, file: string, stop: string): string {
+  let dir = dirname(file);
+  let up = '';
+  while (dir !== stop && dir.startsWith(stop) && !existsSync(join(dir, 'canvas.json'))) {
+    dir = dirname(dir);
+    up += '../';
+  }
+  return html.replace(/(["'(\s])\/_blob\//g, `$1${up || './'}_blob/`);
+}
+
+function sendArtboard(res: http.ServerResponse, file: string, stop: string): void {
+  const html = relinkBlobs(readFileSync(file, 'utf-8'), file, stop);
+  const json = JSON.stringify(importedArtboards(file)).replace(/</g, '\\u003c');
+  const tag = `<script type="application/json" id="kodi-dc-sources">${json}</script>`;
+  const at = /<head[^>]*>/i.exec(html);
+  const out = at ? html.replace(at[0], () => `${at[0]}\n${tag}`) : `${tag}\n${html}`;
+  res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(out);
+}
+
+/** `_blob/<id>` names a saved upload by its id: the file is `_blob/<id>.<ext>`. */
+function savedBlob(dir: string, urlPath: string): string | undefined {
+  const m = /^(.*\/_blob)\/([A-Za-z0-9_-]+)$/.exec(urlPath);
+  if (!m) return undefined;
+  const blobs = resolveInside(dir, m[1]);
+  if (!blobs || !statSync(blobs).isDirectory()) return undefined;
+  const name = readdirSync(blobs).find((f) => f.startsWith(`${m[2]}.`));
+  return name ? join(blobs, name) : undefined;
+}
+
 function notFound(res: http.ServerResponse, what = 'not found'): void {
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(`${what}\n`);
 }
@@ -220,13 +291,19 @@ export function createKodiServer(version: string): http.Server {
       res.writeHead(405, { allow: 'GET, HEAD' }).end();
       return;
     }
-    const path = (req.url ?? '/').split('?')[0];
+    const url = new URL(req.url ?? '/', 'http://kodi');
+    const path = url.pathname;
+    const query = url.searchParams;
     const address = `127.0.0.1:${port}`;
 
     if (path === HEALTH) {
       res
         .writeHead(200, { 'content-type': 'application/json' })
         .end(JSON.stringify({ app: 'kodi-server', version, pid: process.pid }));
+      return;
+    }
+    if (path === '/__kodi/canvas/viewer.js') {
+      sendAsset(res, 'viewer.js');
       return;
     }
     if (path === '/favicon.ico') {
@@ -283,12 +360,36 @@ export function createKodiServer(version: string): http.Server {
     // A file beside the entry.
     if (rest !== '/') {
       const file = resolveInside(folder.dir, `/${rawSlug}${rest}`);
-      if (file) sendFile(req, res, file, path);
+      const blob = file ? undefined : savedBlob(folder.dir, `/${rawSlug}${rest}`);
+      if (file && file.endsWith('.dc.html')) sendArtboard(res, file, join(folder.dir, slug));
+      else if (file || blob) sendFile(req, res, (file ?? blob)!, path);
+      // An artboard's `./support.js` is kodi's runtime unless the canvas ships its own.
+      else if (rest.endsWith('/support.js')) sendAsset(res, 'support.js');
       else notFound(res);
       return;
     }
     // /<project>/artifacts/<slug>/ → the artifact itself.
     const e = artifact.entry;
+    if (e.kind === 'canvas') {
+      const file = resolveInside(folder.dir, `/${slug}/${e.file}`);
+      let canvas: unknown;
+      try {
+        canvas = JSON.parse(readFileSync(file ?? '', 'utf-8'));
+      } catch {
+        notFound(res, `${slug}/${e.file} is not a readable canvas`);
+        return;
+      }
+      const dir = e.file.slice(0, -'canvas.json'.length);
+      const html = renderCanvasViewer({
+        canvas,
+        base: `${path}${dir.split('/').filter(Boolean).map(encodeURIComponent).join('/')}${dir ? '/' : ''}`,
+        project,
+        artifact,
+        embed: query.get('embed') === '1',
+      });
+      res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html);
+      return;
+    }
     if (e.kind === 'link') {
       res.writeHead(302, { location: e.url }).end();
       return;
@@ -360,14 +461,7 @@ function cliEntry(): string {
   return realpathSync(process.argv[1]);
 }
 
-/**
- * The running kodi server's URL, starting it in the background when none answers.
- * The background server outlives this command on purpose (it is the one server for
- * every project) and logs to `~/.kodi/server.log`.
- */
-export async function ensureServer(): Promise<string> {
-  const port = serverPort();
-  if (await probeServer(port)) return serverUrl(port);
+function spawnBackground(): string {
   mkdirSync(kodiHome(), { recursive: true });
   const log = join(kodiHome(), 'server.log');
   const fd = openSync(log, 'a');
@@ -378,13 +472,176 @@ export async function ensureServer(): Promise<string> {
     env: { ...process.env, KODI_NO_AUTO_UPDATE: '1' },
   });
   child.unref();
-  if (!(await waitFor(async () => !!(await probeServer(port)), START_TIMEOUT_MS))) {
+  return log;
+}
+
+/** True when the boot service is installed (then it, not kodi, owns the server). */
+export function serviceInstalled(): boolean {
+  if (process.platform === 'linux') return existsSync(join(systemdDir(), SYSTEMD_UNIT));
+  if (process.platform === 'darwin') return existsSync(launchdPlistPath());
+  return false;
+}
+
+function restartService(): void {
+  if (process.platform === 'linux') execRead(['systemctl', '--user', 'restart', SYSTEMD_UNIT]);
+  else execRead(['launchctl', 'kickstart', '-k', `gui/${process.getuid?.()}/${LAUNCHD_LABEL}`]);
+}
+
+/**
+ * The running kodi server's URL. None answering, it is started in the background: it
+ * outlives this command on purpose (one server for every project) and logs to
+ * `~/.kodi/server.log`. One answering from an older kodi is restarted on this one, so
+ * an update reaches the server too: through the boot service when it is installed,
+ * else by stopping it and starting this version in its place.
+ */
+export async function ensureServer(version: string): Promise<string> {
+  const port = serverPort();
+  const url = serverUrl(port);
+  const running = await probeServer(port);
+  if (running && !isNewerVersion(version, running.version)) return url;
+
+  if (running) {
+    if (serviceInstalled()) restartService();
+    else await stopServer(port);
+  }
+  // Whenever this kodi (re)starts the server, the per-project galleries of 1.13.0 go.
+  await stopLegacyGalleries();
+  let log = join(kodiHome(), 'server.log');
+  if (!running || !serviceInstalled()) log = spawnBackground();
+
+  const up = await waitFor(async () => !!(await probeServer(port)), START_TIMEOUT_MS);
+  if (!up) {
     throw new Error(
       `the kodi server did not start on port ${port}. See ${log}` +
         ` (another program on that port? set KODI_SERVER_PORT).`,
     );
   }
-  return serverUrl(port);
+  const now = await probeServer(port);
+  if (now && isNewerVersion(version, now.version)) {
+    // The service runs another kodi install than this one: say so, once per start.
+    process.stderr.write(
+      `kodi: the kodi server runs ${now.version}, not ${version}. ` +
+        'Run `kodi server --install-service` from this kodi to move it.\n',
+    );
+  }
+  return url;
+}
+
+// ── 1.13.0's per-project galleries ──────────────────────────────────────────────
+
+/** 1.13.0 served each project on its own port in 41000–41999, as `kodi-artifacts`. */
+const LEGACY_PORTS = { from: 41_000, to: 41_999 };
+
+function probeLegacy(port: number): Promise<string | undefined> {
+  return new Promise((done) => {
+    const req = http.get({ host: '127.0.0.1', port, path: HEALTH, timeout: 400 }, (res) => {
+      let body = '';
+      res.setEncoding('utf-8');
+      res.on('data', (c) => (body += c));
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(body) as { app?: string; dir?: string };
+          done(j.app === 'kodi-artifacts' ? (j.dir ?? '') : undefined);
+        } catch {
+          done(undefined);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => done(undefined));
+  });
+}
+
+/** The ports in the legacy range something is listening on, from the kernel's table. */
+function listeningPorts(): number[] {
+  if (process.platform !== 'linux') return [];
+  const ports = new Set<number>();
+  for (const table of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    try {
+      for (const line of readFileSync(table, 'utf-8').split('\n').slice(1)) {
+        const f = line.trim().split(/\s+/);
+        if (f[3] === '0A') ports.add(parseInt(f[1].split(':')[1], 16));
+      }
+    } catch {
+      /* no such table */
+    }
+  }
+  return [...ports].filter((p) => p >= LEGACY_PORTS.from && p <= LEGACY_PORTS.to);
+}
+
+/** The pid listening on `port`: from /proc on Linux, from lsof on macOS. */
+export function listenerPid(port: number): number | undefined {
+  if (process.platform === 'darwin') {
+    try {
+      const out = execRead(['lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']).trim();
+      return Number(out.split('\n')[0]) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (process.platform !== 'linux') return undefined;
+  const hex = port.toString(16).toUpperCase().padStart(4, '0');
+  const inodes = new Set<string>();
+  for (const table of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    try {
+      for (const line of readFileSync(table, 'utf-8').split('\n').slice(1)) {
+        const f = line.trim().split(/\s+/);
+        if (f[3] === '0A' && f[1]?.endsWith(`:${hex}`)) inodes.add(f[9]);
+      }
+    } catch {
+      /* no such table */
+    }
+  }
+  for (const pid of readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    let fds: string[];
+    try {
+      fds = readdirSync(`/proc/${pid}/fd`);
+    } catch {
+      continue; // another user's process
+    }
+    for (const fd of fds) {
+      try {
+        const link = readlinkSync(`/proc/${pid}/fd/${fd}`);
+        const inode = /^socket:\[(\d+)\]$/.exec(link)?.[1];
+        if (inode && inodes.has(inode)) return Number(pid);
+      } catch {
+        /* closed meanwhile */
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Stop the per-project galleries 1.13.0 left running (`kodi artifacts --gallery` in a
+ * terminal, or its per-project service): each answers `kodi-artifacts` on its health
+ * path. Answers what it stopped. `only` limits the ports looked at.
+ */
+export async function stopLegacyGalleries(only?: number[]): Promise<string[]> {
+  const everyPort = Array.from(
+    { length: LEGACY_PORTS.to - LEGACY_PORTS.from + 1 },
+    (_, i) => LEGACY_PORTS.from + i,
+  );
+  const candidates = only ?? (process.platform === 'linux' ? listeningPorts() : everyPort);
+  const stopped: string[] = [];
+  for (const port of candidates) {
+    if (port === serverPort()) continue;
+    const dir = await probeLegacy(port);
+    if (dir === undefined) continue;
+    const pid = listenerPid(port);
+    if (!pid) {
+      process.stderr.write(
+        `kodi: an old kodi gallery for ${dir} still runs on port ${port}; press Ctrl+C in its terminal.\n`,
+      );
+      continue;
+    }
+    process.kill(pid, 'SIGTERM');
+    stopped.push(`${dir} (port ${port})`);
+  }
+  if (stopped.length) {
+    process.stderr.write(`kodi: stopped the old kodi gallery for ${stopped.join(', ')}.\n`);
+  }
+  return stopped;
 }
 
 /** Stop the running kodi server. Answers its pid, or undefined when none ran. */
@@ -536,6 +793,7 @@ export async function installService(): Promise<string> {
     const legacy = removeLegacyUnits();
     if (legacy.length) process.stdout.write(`Removed the per-project ${legacy.join(', ')}.\n`);
     await stopServer();
+    await stopLegacyGalleries();
     mkdirSync(systemdDir(), { recursive: true });
     writeFileSync(join(systemdDir(), name), systemdUnit(spec), 'utf-8');
     execRead(['systemctl', '--user', 'daemon-reload']);

@@ -41,6 +41,6 @@ export function registerServerCommand(program: Command, version: string): void {
         return;
       }
       currentProject(findProjectRoot());
-      await openOrPrint(`${await ensureServer()}/`);
+      await openOrPrint(`${await ensureServer(version)}/`);
     });
 }

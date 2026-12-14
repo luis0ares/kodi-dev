@@ -12,7 +12,9 @@ export type ArtifactStatus = 'Approved' | 'Draft' | 'Unlisted';
 
 /** What opening an artifact opens: a file in its folder, a link, or the folder itself. */
 export type ArtifactEntry =
-  { kind: 'html' | 'image'; file: string } | { kind: 'link'; url: string } | { kind: 'none' };
+  | { kind: 'canvas' | 'html' | 'image'; file: string }
+  | { kind: 'link'; url: string }
+  | { kind: 'none' };
 
 export interface Artifact {
   slug: string;
@@ -22,6 +24,8 @@ export interface Artifact {
   /** Who approved it, from "Approved 2026-12-02 by <who>". */
   approver?: string;
   version?: string;
+  /** The original, when its README row links it (a Claude Design canvas, a Figma file). */
+  link?: string;
   /** The first line of the owner's verbatim words in the artifact's README section. */
   story?: string;
   entry: ArtifactEntry;
@@ -125,12 +129,21 @@ function localDay(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const URL_IN_CELL = /https?:\/\/[^\s)>\]`|,]+/;
+
 /**
- * What opening the artifact opens: the file its README row names, else `index.html`,
+ * What opening the artifact opens: a saved Claude Design canvas (a `canvas.json` beside
+ * its `*.dc.html` artboards), else the file its README row names, else `index.html`,
  * else its first HTML page, else its first image, else the link in its row, else the
  * folder.
  */
 export function resolveEntry(files: string[], rowArtifact = ''): ArtifactEntry {
+  const canvas = files.find((f) => {
+    if (!/(^|\/)canvas\.json$/.test(f)) return false;
+    const dir = f.slice(0, -'canvas.json'.length);
+    return files.some((g) => g.startsWith(dir) && g.endsWith('.dc.html'));
+  });
+  if (canvas) return { kind: 'canvas', file: canvas };
   const named = files.find((f) => rowArtifact.includes(f) || rowArtifact.includes(`/${f}`));
   if (named && HTML.test(named)) return { kind: 'html', file: named };
   if (named && IMAGE.test(named)) return { kind: 'image', file: named };
@@ -138,7 +151,7 @@ export function resolveEntry(files: string[], rowArtifact = ''): ArtifactEntry {
   if (html) return { kind: 'html', file: html };
   const image = files.find((f) => IMAGE.test(f));
   if (image) return { kind: 'image', file: image };
-  const url = /https?:\/\/[^\s)>\]`|]+/.exec(rowArtifact)?.[0];
+  const url = URL_IN_CELL.exec(rowArtifact)?.[0];
   if (url) return { kind: 'link', url };
   return { kind: 'none' };
 }
@@ -168,6 +181,7 @@ export function listArtifacts(designDir: string): Artifact[] {
       date: row ? row.date : newestDay,
       approver: row?.approver,
       version: row?.version,
+      link: row ? URL_IN_CELL.exec(row.artifact)?.[0] : undefined,
       story: stories.get(d.name),
       entry: resolveEntry(files, row?.artifact),
       files: files.length,
@@ -227,7 +241,10 @@ const ICON = {
 function thumb(project: string, a: Artifact): string {
   const e = a.entry;
   let inner: string;
-  if (e.kind === 'html') {
+  if (e.kind === 'canvas') {
+    // The canvas itself, fitted, without its toolbar.
+    inner = `<iframe src="${esc(artifactPath(project, a.slug))}?embed=1" loading="lazy" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
+  } else if (e.kind === 'html') {
     // Live: the page itself at desktop width, scaled to the card. The sandbox without
     // allow-same-origin gives it an opaque origin, so it can't reach the gallery.
     inner = `<iframe src="${esc(artifactPath(project, a.slug))}" loading="lazy" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
@@ -251,11 +268,13 @@ function card(project: string, a: Artifact, designRel: string): string {
       ? `changed ${humanDate(a.date)}`
       : [humanDate(a.date), a.approver].filter(Boolean).join(' · ');
   const entry =
-    a.entry.kind === 'html' || a.entry.kind === 'image'
-      ? a.entry.file
-      : a.entry.kind === 'link'
-        ? 'canvas link'
-        : '—';
+    a.entry.kind === 'canvas'
+      ? 'canvas'
+      : a.entry.kind === 'html' || a.entry.kind === 'image'
+        ? a.entry.file
+        : a.entry.kind === 'link'
+          ? 'canvas link'
+          : '—';
   const meta = [
     when,
     `<span class="mono">${esc(entry)}</span>`,
@@ -343,11 +362,11 @@ document.querySelector('.none button').addEventListener('click',()=>{q.value='';
 `;
 
 /** The gallery page: every artifact as a card with a live miniature. */
-function page(title: string, body: string): string {
+function page(title: string, body: string, css = CSS, bodyClass = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head>
-<body>${body}</body></html>`;
+<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${css}</style></head>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}</body></html>`;
 }
 
 function header(title: string, where: string, address: string, back = false): string {
@@ -417,4 +436,101 @@ export function renderProjects(projects: ProjectSummary[], address: string): str
     : `<div class="empty"><div class="icon">${ICON.empty}</div><h2>No projects yet</h2>
 <p>Run <span class="mono">kodi artifacts</span> in a project and it shows up here.</p></div>`;
   return page('kodi', top + main);
+}
+
+const VIEWER_CSS = `
+:root{--bg:#f5f5f4;--dot:#d6d3d1;--bar:#fff;--fg:#18181b;--muted:#6b6b76;--line:#e4e4e7;--primary:#422ad5;--strip:#52525b;
+--ok-bg:#dcf5ea;--ok-fg:#006b45;--warn-bg:#fff4d1;--warn-fg:#8a5b00}
+@media (prefers-color-scheme: dark){:root{--bg:#141619;--dot:#2c3036;--bar:#191e24;--fg:#ecf9ff;--muted:#9aa7b4;--line:#2e3640;--primary:#605dff;--strip:#c1c7cf;
+--ok-bg:rgba(0,211,144,.16);--ok-fg:#00d390;--warn-bg:rgba(252,183,0,.16);--warn-fg:#fcb700}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top a{color:inherit}
+.crumbs{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 280px}
+.crumbs .back{color:var(--muted);text-decoration:none}
+.crumbs .back:hover{color:var(--primary)}
+.crumbs h1{margin:0;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.badge.approved{background:var(--ok-bg);color:var(--ok-fg)}
+.badge.draft{background:var(--warn-bg);color:var(--warn-fg)}
+.badge.unlisted{border-color:var(--line);color:var(--muted)}
+.tools{display:flex;align-items:center;gap:4px}
+.tools button,.tools a.btn,.tab{height:28px;min-width:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.tools button:hover,.tools a.btn:hover,.tab:hover{border-color:var(--primary)}
+.tools a.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+#pages{display:flex;gap:4px;flex-wrap:wrap}
+.tab[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
+#viewport{position:fixed;inset:45px 0 0 0;overflow:hidden;cursor:default;touch-action:none;
+background-image:radial-gradient(var(--dot) 1px,transparent 1px)}
+.embed #viewport{inset:0}
+#world{position:absolute;top:0;left:0;transform-origin:0 0}
+.board{position:absolute;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06)}
+.board iframe{display:block;border:0;background:#fff}
+.strip{position:absolute;left:0;bottom:100%;width:calc(100% / var(--inv,1));transform:scale(var(--inv,1));transform-origin:bottom left;
+display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var(--strip);white-space:nowrap}
+.strip-name{overflow:hidden;text-overflow:ellipsis}
+.strip-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--primary);color:#fff}
+.strip-open{margin-left:auto;border:0;background:none;color:var(--primary);font:inherit;font-size:12px;cursor:pointer;padding:0;opacity:0}
+.board:hover .strip-open,.strip-open:focus{opacity:1}
+.embed .board iframe,.panning #world iframe{pointer-events:none}
+.panning #viewport{cursor:grabbing}
+.note-title{position:absolute;width:max-content;font-size:72px;font-weight:700;line-height:1.1;white-space:pre-wrap;color:var(--fg)}
+.note-sticky{position:absolute;padding:16px;font-size:16px;line-height:1.45;white-space:pre-wrap;color:#18181b;box-shadow:0 2px 6px rgba(0,0,0,.12);border-radius:2px}
+.note-shape{position:absolute;border:2px solid var(--muted);padding:8px;white-space:pre-wrap}
+.note-oval{border-radius:50%}
+.note-section{border-style:dashed;border-radius:12px}
+#focus{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column}
+#focus[hidden]{display:none}
+.focus-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line)}
+.focus-bar b{flex:1;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#focus-stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#focus-stage iframe{border:0;background:#fff;flex-shrink:0;transform-origin:center;box-shadow:0 8px 32px rgba(0,0,0,.15)}
+#focus-stage.fill iframe{width:100%;height:100%;transform:none;box-shadow:none}
+.help{color:var(--muted);font-size:12px}
+@media (max-width:700px){.help{display:none}}
+`;
+
+/** A saved Claude Design canvas, laid out as it was made: artboards, notes and pages. */
+export function renderCanvasViewer(opts: {
+  canvas: unknown;
+  /** The canvas folder's URL, with its trailing slash: artboards load relative to it. */
+  base: string;
+  project: string;
+  artifact: Artifact;
+  embed: boolean;
+}): string {
+  const { canvas, base, project, artifact: a, embed } = opts;
+  const title =
+    (canvas &&
+    typeof canvas === 'object' &&
+    typeof (canvas as { title?: unknown }).title === 'string'
+      ? (canvas as { title: string }).title
+      : '') || a.slug;
+  const data = JSON.stringify({ canvas, base, embed }).replace(/</g, '\\u003c');
+  const original = a.link
+    ? `<a class="btn primary" href="${esc(a.link)}" target="_blank" rel="noopener">Open original</a>`
+    : '';
+  const chrome = embed
+    ? ''
+    : `<div class="top">
+<div class="crumbs"><a class="back" href="${esc(galleryPath(project))}">← ${esc(project)} · Artifacts</a><span class="help">/</span>
+<h1>${esc(title)}</h1><span class="badge ${a.status.toLowerCase()}">${a.status}</span>
+<span class="help mono">${esc(a.slug)}/${a.version ? ` · ${esc(a.version)}` : ''}</span></div>
+<div id="pages"></div>
+<div class="tools"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom" type="button" title="100%">100%</button>
+<button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>${original}</div>
+</div>
+<div id="focus" hidden><div class="focus-bar"><button id="focus-close" type="button" class="tab">← Canvas</button><b id="focus-name"></b>
+<span id="focus-count" class="help"></span><button id="focus-prev" type="button" class="tab" aria-label="Previous artboard">←</button>
+<button id="focus-next" type="button" class="tab" aria-label="Next artboard">→</button></div><div id="focus-stage"></div></div>`;
+  return page(
+    `${title} · ${project} · kodi`,
+    `${chrome}<div id="viewport"><div id="world"></div></div>
+<script type="application/json" id="kodi-canvas">${data}</script>
+<script src="/__kodi/canvas/viewer.js"></script>`,
+    VIEWER_CSS,
+    embed ? 'embed' : '',
+  );
 }

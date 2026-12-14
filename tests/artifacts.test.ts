@@ -78,6 +78,16 @@ describe('resolveEntry', () => {
       url: 'https://claude.ai/artifact/abc',
     });
     expect(resolveEntry(['notes.md'])).toEqual({ kind: 'none' });
+    expect(
+      resolveEntry(['index.html', 'canvas/Main.dc.html', 'canvas/canvas.json'], '`index.html`'),
+    ).toEqual({
+      kind: 'canvas',
+      file: 'canvas/canvas.json',
+    });
+    expect(resolveEntry(['canvas.json', 'index.html'])).toEqual({
+      kind: 'html',
+      file: 'index.html',
+    });
   });
 });
 

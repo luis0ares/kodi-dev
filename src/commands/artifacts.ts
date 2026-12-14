@@ -62,6 +62,7 @@ export async function pick(
 
 export function registerArtifactsCommand(
   program: Command,
+  version: string,
   prompter: () => Prompter = readlinePrompter,
 ): void {
   program
@@ -77,9 +78,10 @@ export function registerArtifactsCommand(
       const project = registerProject(root);
       const folder = designFolder(root);
       const artifacts = listArtifacts(folder.dir);
-      const gallery = async () => openOrPrint(`${await ensureServer()}${galleryPath(project)}`);
+      const gallery = async () =>
+        openOrPrint(`${await ensureServer(version)}${galleryPath(project)}`);
       const one = async (a: Artifact) =>
-        openOrPrint(`${await ensureServer()}${artifactPath(project, a.slug)}`);
+        openOrPrint(`${await ensureServer(version)}${artifactPath(project, a.slug)}`);
 
       if (o.gallery) return gallery();
       if (slug) {

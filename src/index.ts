@@ -25,7 +25,7 @@ registerTicketsCommand(program);
 registerGuardCommand(program);
 registerServeCommand(program);
 registerPrCommand(program);
-registerArtifactsCommand(program);
+registerArtifactsCommand(program, version);
 registerServerCommand(program, version);
 registerGateCommand(program);
 registerHookCommand(program);
