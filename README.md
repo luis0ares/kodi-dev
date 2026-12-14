@@ -375,7 +375,7 @@ kodi tickets serve --port 4000
 It is intentionally read-only — a fast way to _see_ the backlog and its dependency graph,
 not to edit it. Mutations always go through the CLI.
 
-### Artifacts
+### Artifacts and the kodi server
 
 The design folder (`paths.design`, default `docs/artifacts`) holds one folder per approved
 `/kodi-design` artifact, each with its row in the folder's `README.md`.
@@ -385,21 +385,36 @@ kodi artifacts                    # pick: the gallery in the browser, or one art
 kodi artifacts pr-edit-links      # open one directly
 kodi artifacts --gallery          # the gallery, without asking
 kodi artifacts --list             # one line per artifact (also what a non-TTY gets)
-kodi artifacts --install-service  # keep the gallery running from boot
-kodi artifacts --uninstall-service
+
+kodi server                       # open the kodi server: every project
+kodi server --install-service     # start it at boot
+kodi server --uninstall-service
+kodi server --stop
 ```
 
-The gallery shows every artifact as a card with a live miniature (its own HTML in a
-scaled, sandboxed iframe, or its image), its status and date from the README row, and a
-**stale** badge when its files changed after that date. Search and status chips filter it.
-Clicking a card opens the artifact. A folder with no README row shows as **Unlisted**.
+One **kodi server** serves every project on the machine, on `http://127.0.0.1:41000`
+(`KODI_SERVER_PORT` changes it):
 
-It is a read-only server on `127.0.0.1` only, on a port fixed per project (41000–41999),
-serving nothing outside the design folder. `--install-service` installs it as a systemd
-user unit on Linux (`loginctl enable-linger $USER` starts it at boot before you log in) or a
-launchd agent on macOS. Once it runs, `kodi artifacts` reuses it instead of starting
-another, and opening one artifact goes through it. Without the service, the gallery runs in
-the foreground until Ctrl+C, and one artifact opens as a file.
+| Path                               | Shows                                            |
+| ---------------------------------- | ------------------------------------------------ |
+| `/`                                | every project kodi knows                         |
+| `/<project>/artifacts`             | the project's gallery                            |
+| `/<project>/artifacts/<artifact>/` | one artifact; the files beside its entry resolve |
+
+A project is registered, under its folder name, the first time `kodi artifacts` or `kodi
+server` runs in it (`~/.kodi/projects.json`). Whatever needs the server and finds none
+starts it in the background (logs in `~/.kodi/server.log`). `--install-service` starts it
+at boot instead: a systemd user unit on Linux (`loginctl enable-linger $USER` starts it
+before you log in) or a launchd agent on macOS.
+
+Every command opens its page in the browser (through Windows under WSL) and prints the URL
+only when no browser could be opened.
+
+The gallery shows each artifact as a card with a live miniature (its own HTML in a scaled,
+sandboxed iframe, or its image), its status and date from the README row, and a **stale**
+badge when its files changed after that date. Search and status chips filter it. A folder
+with no README row shows as **Unlisted**. The server is read-only, listens on `127.0.0.1`
+only, and serves nothing outside a registered project's design folder.
 
 ### Pull requests
 

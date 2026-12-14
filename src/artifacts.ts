@@ -181,16 +181,19 @@ export function listArtifacts(designDir: string): Artifact[] {
   return [...listed, ...unlisted];
 }
 
-/** The URL path that serves a file inside the design folder. */
-export function assetPath(slug: string, file = ''): string {
-  return `/a/${[slug, ...file.split('/')].filter(Boolean).map(encodeURIComponent).join('/')}${file ? '' : '/'}`;
+/** A project's gallery path on the kodi server: `/<project>/artifacts`. */
+export function galleryPath(project: string): string {
+  return `/${encodeURIComponent(project)}/artifacts`;
 }
 
-/** Where a gallery card links to. */
-export function entryHref(a: Artifact): string {
-  if (a.entry.kind === 'link') return a.entry.url;
-  if (a.entry.kind === 'none') return assetPath(a.slug);
-  return assetPath(a.slug, a.entry.file);
+/** The path that opens one artifact: `/<project>/artifacts/<slug>/`. */
+export function artifactPath(project: string, slug: string): string {
+  return `${galleryPath(project)}/${encodeURIComponent(slug)}/`;
+}
+
+/** Where a gallery card links to: its link, or the artifact's own path. */
+export function entryHref(project: string, a: Artifact): string {
+  return a.entry.kind === 'link' ? a.entry.url : artifactPath(project, a.slug);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -221,15 +224,15 @@ const ICON = {
     '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
 };
 
-function thumb(a: Artifact): string {
+function thumb(project: string, a: Artifact): string {
   const e = a.entry;
   let inner: string;
   if (e.kind === 'html') {
     // Live: the page itself at desktop width, scaled to the card. The sandbox without
     // allow-same-origin gives it an opaque origin, so it can't reach the gallery.
-    inner = `<iframe src="${esc(assetPath(a.slug, e.file))}" loading="lazy" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
+    inner = `<iframe src="${esc(artifactPath(project, a.slug))}" loading="lazy" sandbox="allow-scripts" tabindex="-1" aria-hidden="true" scrolling="no"></iframe>`;
   } else if (e.kind === 'image') {
-    inner = `<img src="${esc(assetPath(a.slug, e.file))}" alt="" loading="lazy">`;
+    inner = `<img src="${esc(artifactPath(project, a.slug))}" alt="" loading="lazy">`;
   } else if (e.kind === 'link') {
     inner = `<div class="ph">${ICON.link}<div>Canvas link · opens in a new tab</div></div>`;
   } else {
@@ -241,7 +244,7 @@ function thumb(a: Artifact): string {
   return `<div class="thumb">${inner}${stale}</div>`;
 }
 
-function card(a: Artifact, designRel: string): string {
+function card(project: string, a: Artifact, designRel: string): string {
   const story = a.story ?? (a.status === 'Unlisted' ? `No row in ${designRel}/README.md yet.` : '');
   const when =
     a.status === 'Unlisted' && a.date
@@ -262,8 +265,8 @@ function card(a: Artifact, designRel: string): string {
     .map((m) => (m.startsWith('<span') ? m : esc(m)))
     .join('<span>·</span>');
   const search = `${a.slug} ${a.story ?? ''}`.toLowerCase();
-  return `<a class="card" href="${esc(entryHref(a))}" target="_blank" rel="noopener" data-status="${a.status}" data-search="${esc(search)}">
-${thumb(a)}
+  return `<a class="card" href="${esc(entryHref(project, a))}" target="_blank" rel="noopener" data-status="${a.status}" data-search="${esc(search)}">
+${thumb(project, a)}
 <div class="body">
   <div class="row"><div class="slug mono">${esc(a.slug)}/</div><span class="badge ${a.status.toLowerCase()}">${a.status}</span></div>
   <div class="story">${esc(story)}</div>
@@ -282,7 +285,8 @@ body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 ui-sans-serif,s
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:20px 32px;border-bottom:1px solid var(--line);background:var(--bar)}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
-.logo{width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+.back{color:var(--muted);margin-right:12px}.back:hover{color:var(--primary)}
+.logo{text-decoration:none;width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
 h1{margin:0;font-size:18px;font-weight:650}
 .where{font-size:12px;color:var(--muted)}
 .served{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
@@ -322,6 +326,7 @@ h1{margin:0;font-size:18px;font-weight:650}
 .empty p{margin:0;line-height:1.5}
 .empty code{margin-top:8px;padding:10px 14px;border-radius:8px;background:var(--code-bg);color:var(--code-fg);font-size:13px}
 [hidden]{display:none!important}
+.projects .meta{word-break:break-all}
 @media (max-width:600px){header,.tools,.grid{padding-left:16px;padding-right:16px}}
 `;
 
@@ -338,17 +343,35 @@ document.querySelector('.none button').addEventListener('click',()=>{q.value='';
 `;
 
 /** The gallery page: every artifact as a card with a live miniature. */
+function page(title: string, body: string): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head>
+<body>${body}</body></html>`;
+}
+
+function header(title: string, where: string, address: string, back = false): string {
+  const up = back ? `<a class="back" href="/">All projects</a>` : '';
+  return `<header>
+<div class="brand"><a class="logo" href="/" aria-label="All projects">k</a><div><h1>${esc(title)}</h1>
+<div class="where mono">${where}</div></div></div>
+<div class="served">${up}<span class="dot"></span><span>kodi server · ${esc(address)}</span></div>
+</header>`;
+}
+
+/** The gallery page of one project: every artifact as a card with a live miniature. */
 export function renderGallery(
   artifacts: Artifact[],
-  opts: { designRel: string; address: string },
+  opts: { project: string; designRel: string; address: string },
 ): string {
-  const { designRel, address } = opts;
+  const { project, designRel, address } = opts;
   const count = `${artifacts.length} artifact${artifacts.length === 1 ? '' : 's'}`;
-  const header = `<header>
-<div class="brand"><div class="logo">k</div><div><h1>Artifacts</h1>
-<div class="where mono">${esc(designRel)} · ${count} · from paths.design in .claude/kodi-dev.yaml</div></div></div>
-<div class="served"><span class="dot"></span><span>Served at ${esc(address)}</span></div>
-</header>`;
+  const top = header(
+    `${project} · Artifacts`,
+    `${esc(designRel)} · ${count} · from paths.design in .claude/kodi-dev.yaml`,
+    address,
+    true,
+  );
 
   let main: string;
   if (artifacts.length === 0) {
@@ -365,13 +388,33 @@ export function renderGallery(
       .join('');
     main = `<div class="tools"><label class="search">${ICON.search}<input id="q" type="search" placeholder="Search by name or story" autocomplete="off"></label>
 <div class="chips">${chips}</div></div>
-<div class="grid">${artifacts.map((a) => card(a, designRel)).join('\n')}</div>
+<div class="grid">${artifacts.map((a) => card(project, a, designRel)).join('\n')}</div>
 <div class="none" hidden><b>No artifact matches this search</b><div>Clear the search or pick All to see every artifact again.</div><button type="button">Clear filters</button></div>
 <script>${SCRIPT}</script>`;
   }
 
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>Artifacts · kodi</title><style>${CSS}</style></head>
-<body>${header}${main}</body></html>`;
+  return page(`${project} · Artifacts · kodi`, top + main);
+}
+
+export interface ProjectSummary {
+  slug: string;
+  root: string;
+  artifacts: number;
+}
+
+/** The server's home: every project kodi knows, each linking to its gallery. */
+export function renderProjects(projects: ProjectSummary[], address: string): string {
+  const n = `${projects.length} project${projects.length === 1 ? '' : 's'}`;
+  const top = header('kodi', `${n} · registered by kodi artifacts`, address);
+  const main = projects.length
+    ? `<div class="grid projects">${projects
+        .map(
+          (p) => `<a class="card project" href="${esc(galleryPath(p.slug))}">
+<div class="body"><div class="row"><div class="slug mono">${esc(p.slug)}</div><span class="badge unlisted">${p.artifacts} artifact${p.artifacts === 1 ? '' : 's'}</span></div>
+<div class="meta mono">${esc(p.root)}</div></div></a>`,
+        )
+        .join('\n')}</div>`
+    : `<div class="empty"><div class="icon">${ICON.empty}</div><h2>No projects yet</h2>
+<p>Run <span class="mono">kodi artifacts</span> in a project and it shows up here.</p></div>`;
+  return page('kodi', top + main);
 }
