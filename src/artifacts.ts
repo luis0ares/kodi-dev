@@ -200,6 +200,11 @@ export function galleryPath(project: string): string {
   return `/${encodeURIComponent(project)}/artifacts`;
 }
 
+/** A project's board on the kodi server: `/<project>/tickets`. */
+export function ticketsPath(project: string): string {
+  return `/${encodeURIComponent(project)}/tickets`;
+}
+
 /** The path that opens one artifact: `/<project>/artifacts/<slug>/`. */
 export function artifactPath(project: string, slug: string): string {
   return `${galleryPath(project)}/${encodeURIComponent(slug)}/`;
@@ -346,6 +351,10 @@ h1{margin:0;font-size:18px;font-weight:650}
 .empty code{margin-top:8px;padding:10px 14px;border-radius:8px;background:var(--code-bg);color:var(--code-fg);font-size:13px}
 [hidden]{display:none!important}
 .projects .meta{word-break:break-all}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.links a{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:13px}
+.links a:hover{border-color:var(--primary);color:var(--primary)}
+.links a span{color:var(--muted);font-size:12px}
 @media (max-width:600px){header,.tools,.grid{padding-left:16px;padding-right:16px}}
 `;
 
@@ -369,8 +378,16 @@ function page(title: string, body: string, css = CSS, bodyClass = ''): string {
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}</body></html>`;
 }
 
-function header(title: string, where: string, address: string, back = false): string {
-  const up = back ? `<a class="back" href="/">All projects</a>` : '';
+function header(
+  title: string,
+  where: string,
+  address: string,
+  back = false,
+  tickets?: string,
+): string {
+  const up =
+    (tickets ? `<a class="back" href="${esc(tickets)}">Tickets</a>` : '') +
+    (back ? `<a class="back" href="/">All projects</a>` : '');
   return `<header>
 <div class="brand"><a class="logo" href="/" aria-label="All projects">k</a><div><h1>${esc(title)}</h1>
 <div class="where mono">${where}</div></div></div>
@@ -381,15 +398,16 @@ function header(title: string, where: string, address: string, back = false): st
 /** The gallery page of one project: every artifact as a card with a live miniature. */
 export function renderGallery(
   artifacts: Artifact[],
-  opts: { project: string; designRel: string; address: string },
+  opts: { project: string; designRel: string; address: string; tickets?: boolean },
 ): string {
-  const { project, designRel, address } = opts;
+  const { project, designRel, address, tickets } = opts;
   const count = `${artifacts.length} artifact${artifacts.length === 1 ? '' : 's'}`;
   const top = header(
     `${project} · Artifacts`,
     `${esc(designRel)} · ${count} · from paths.design in .claude/kodi-dev.yaml`,
     address,
     true,
+    tickets ? ticketsPath(project) : undefined,
   );
 
   let main: string;
@@ -419,6 +437,8 @@ export interface ProjectSummary {
   slug: string;
   root: string;
   artifacts: number;
+  /** The project keeps its tickets on the local board. */
+  tickets?: boolean;
 }
 
 /** The server's home: every project kodi knows, each linking to its gallery. */
@@ -428,9 +448,10 @@ export function renderProjects(projects: ProjectSummary[], address: string): str
   const main = projects.length
     ? `<div class="grid projects">${projects
         .map(
-          (p) => `<a class="card project" href="${esc(galleryPath(p.slug))}">
-<div class="body"><div class="row"><div class="slug mono">${esc(p.slug)}</div><span class="badge unlisted">${p.artifacts} artifact${p.artifacts === 1 ? '' : 's'}</span></div>
-<div class="meta mono">${esc(p.root)}</div></div></a>`,
+          (p) => `<div class="card project">
+<div class="body"><div class="row"><div class="slug mono">${esc(p.slug)}</div></div>
+<div class="meta mono">${esc(p.root)}</div>
+<div class="links"><a href="${esc(galleryPath(p.slug))}">Artifacts <span>${p.artifacts}</span></a>${p.tickets ? `<a href="${esc(ticketsPath(p.slug))}">Tickets</a>` : ''}</div></div></div>`,
         )
         .join('\n')}</div>`
     : `<div class="empty"><div class="icon">${ICON.empty}</div><h2>No projects yet</h2>

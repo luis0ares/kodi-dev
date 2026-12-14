@@ -216,16 +216,17 @@ durable artifact, so a command can be re-run or resumed after a `/clear` or `/co
 The owner's words are copied verbatim into every artifact; nothing is paraphrased on the
 way from the prompt to the ticket.
 
-| Command                            | Writer                | Output                                                                                                                                                        |
-| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                                          |
-| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/`                           |
-| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                                                        |
-| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                                            |
-| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track and its own regression; a full-gate ticket only for a structural change |
-| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review                                         |
-| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`                                |
-| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                                               |
+| Command                            | Writer                | Output                                                                                                                                                                                           |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                                                                             |
+| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/`                                                              |
+| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                                                                                           |
+| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                                                                               |
+| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track and its own regression; a full-gate ticket only for a structural change                                    |
+| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review                                                                            |
+| `/kodi-followup <user story>`      | the session           | one small change without a plan: the story becomes one ticket, every question asked, a Start or Change it go-ahead, then built, reviewed when its track asks, and closed with a PR or a hand-off |
+| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`                                                                   |
+| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                                                                                  |
 
 `/kodi-plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
 five questions with a recommended answer each, then a short PRD with inline
@@ -364,16 +365,16 @@ already in **To review** leaves the status alone and just (re-)writes the line.
 ### The local board
 
 With the `local` provider, tickets are separate files under `docs/tickets/`. Browse them
-in a **read-only board application** built for navigating tickets and their dependencies:
+in a **read-only board application** built for navigating tickets and their dependencies,
+on the kodi server at `/<project>/tickets` (see below):
 
 ```bash
-kodi tickets serve      # launch the board UI in your browser
-kodi tickets open       # alias of serve
-kodi tickets serve --port 4000
+kodi server             # every project, each with its Tickets and its Artifacts
 ```
 
-It is intentionally read-only — a fast way to _see_ the backlog and its dependency graph,
-not to edit it. Mutations always go through the CLI.
+The board updates live as the CLI moves tickets. It is intentionally read-only — a fast
+way to _see_ the backlog and its dependency graph, not to edit it. Mutations always go
+through the CLI. (Until 1.17.0 it ran on its own with `kodi tickets serve`.)
 
 ### Artifacts and the kodi server
 
@@ -399,6 +400,7 @@ One **kodi server** serves every project on the machine, on `http://127.0.0.1:41
 | ---------------------------------- | ---------------------------------------------------------- |
 | `/`                                | every project kodi knows                                   |
 | `/<project>/artifacts`             | the project's gallery                                      |
+| `/<project>/tickets`               | the project's board (the `local` provider)                 |
 | `/<project>/artifacts/<artifact>/` | one artifact: a saved canvas as its canvas, else its entry |
 
 **Canvases open as canvases.** An artifact saved from Claude Design (`canvas/canvas.json`
@@ -518,6 +520,7 @@ kodi init                    # once per project — wires the harness + board
 /kodi-tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
 /kodi-build 1                 # → build one slice, scoped checks, PR to To Review
 /kodi-autopilot                      # → a range of tickets in parallel waves, one PR, a report
+/kodi-followup make the cards open in the same tab  # → one small change, one ticket, a PR
 /kodi-security diff                  # → audit a scope you name → docs/security/ reports
 /kodi-refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name
 ```

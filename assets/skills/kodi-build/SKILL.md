@@ -1,8 +1,9 @@
 ---
 name: kodi-build
 description: >-
-  Build one board ticket as a vertical slice in this session: start it with kodi, read
-  its track with kodi guard, build both sides with their tests, have a read-only
+  Build one board ticket as a vertical slice in this session: ask every question about
+  it and end on a Start or Change it summary, start it with kodi, read its track with
+  kodi guard, build both sides with their tests, have a read-only
   reviewer check the diff against the criteria when the track asks, bring every
   deviation to the human, and close with a PR that hands the ticket off. Use whenever
   the user runs /kodi-build <ticket>, or says "start ticket 14", "build this
@@ -39,7 +40,26 @@ human type any answer. In this order, because each needs the one before:
   and leaves this checkout alone. A worktree has no `.env`: symlink it
   (`ln -s ../../../.env <worktree>/.env`), so no second secrets file outlives it.
 
-Then:
+Then read what the build will owe, before anything moves: `kodi tickets get <key>` and
+`kodi guard <key>`, which prints what this ticket's track asks for (reviewer, human
+checkpoint). Follow the track; the human approved it with the ticket table, so it is not
+re-judged here.
+
+**The go-ahead** is the last question, options `Start` and `Change it`, with this
+summary in the `preview` of `Start`, because the dialog may be all the human sees:
+
+- each ticket: key, title, status, track and what that track runs;
+- the complement verbatim, and where it differs from the ticket;
+- the branch or worktree, with its name and path, and its base (`sourceBranch`, else the
+  current branch);
+- the close: the PR and its target (`prTarget`) on Azure, the hand-off on the local
+  board;
+- anything the human should know first: the ticket already `In progress` or holding a
+  PR, a `slice/kodi-<key>` branch or worktree that exists, uncommitted changes in this
+  checkout, the design artifact its `Design:` line names.
+
+`Change it` goes back to the first question, with every answer so far as the first
+options. Nothing on the board or in git changes before `Start`. Then:
 
 1. **Start it on the board.**
 
@@ -47,10 +67,6 @@ Then:
    kodi tickets start <key> --yes                 # cuts slice/kodi-<key>; or --worktree
    kodi tickets start <key2> --no-branch --yes    # bundling: every key after the first
    ```
-
-2. **Read the track.** `kodi guard <key>` prints what this ticket's track asks for:
-   reviewer, human checkpoint. Follow it; the human approved the track with
-   the ticket table, so it is not re-judged here.
 
 ## 2. Build
 

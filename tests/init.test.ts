@@ -312,6 +312,7 @@ describe('installHarness (files only)', () => {
       'kodi-clarify',
       'kodi-tasks',
       'kodi-build',
+      'kodi-followup',
       'kodi-design',
       'kodi-autopilot',
       'kodi-cli',
