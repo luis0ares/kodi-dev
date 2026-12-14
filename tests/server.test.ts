@@ -1,0 +1,202 @@
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createKodiServer,
+  launchdPlist,
+  probeServer,
+  readRegistry,
+  registerProject,
+  resolveInside,
+  serverPort,
+  slugFor,
+  systemdUnit,
+} from '../src/server.js';
+
+/** A project with a kodi config and a design folder holding three kinds of artifact. */
+function project(name = 'my-app'): string {
+  const root = join(mkdtempSync(join(tmpdir(), 'kodi-server-')), name);
+  mkdirSync(join(root, '.claude'), { recursive: true });
+  writeFileSync(join(root, '.claude', 'kodi-dev.yaml'), 'provider: local\n');
+  const design = join(root, 'docs', 'artifacts');
+  const put = (rel: string, body: string) => {
+    mkdirSync(join(design, rel, '..'), { recursive: true });
+    writeFileSync(join(design, rel), body);
+  };
+  put(
+    'README.md',
+    [
+      '| directory | artifact | version | status |',
+      '|---|---|---|---|',
+      '| `page/` | `index.html` | — | Approved 2026-12-02 by Ana |',
+      '| `deep/` | `canvas/Main.html` | — | Draft 2026-12-01 |',
+      '| `remote/` | https://example.com/canvas | — | Draft 2026-12-03 |',
+    ].join('\n'),
+  );
+  put('page/index.html', '<link rel="stylesheet" href="style.css"><h1>page</h1>');
+  put('page/style.css', 'h1{}');
+  put('deep/canvas/Main.html', '<h1>deep</h1>');
+  put('remote/notes.md', '# n');
+  put('bare/notes.md', '# n');
+  return root;
+}
+
+let home: string;
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'kodi-home-'));
+  process.env.KODI_HOME = home;
+});
+afterEach(() => {
+  delete process.env.KODI_HOME;
+});
+
+describe('the project registry', () => {
+  it('gives a project its folder name, the same every time', () => {
+    const root = project('My App');
+    expect(slugFor(root)).toBe('my-app');
+    expect(registerProject(root)).toBe('my-app');
+    expect(registerProject(root)).toBe('my-app');
+    expect(readRegistry()).toEqual({ 'my-app': root });
+  });
+
+  it('tells two projects with the same folder name apart', () => {
+    const a = registerProject(project('api'));
+    const b = registerProject(project('api'));
+    expect(a).toBe('api');
+    expect(b).toMatch(/^api-[0-9a-f]{4}$/);
+  });
+});
+
+describe('resolveInside', () => {
+  it('finds files inside the folder and nothing outside it', () => {
+    const dir = join(project(), 'docs', 'artifacts');
+    const outside = mkdtempSync(join(tmpdir(), 'kodi-outside-'));
+    writeFileSync(join(outside, 'secret'), 's');
+    symlinkSync(outside, join(dir, 'leak'));
+    expect(resolveInside(dir, '/page/index.html')).toBe(join(dir, 'page', 'index.html'));
+    expect(resolveInside(dir, '/../../.claude/kodi-dev.yaml')).toBeUndefined();
+    expect(resolveInside(dir, '/%2e%2e/%2e%2e/.claude/kodi-dev.yaml')).toBeUndefined();
+    expect(resolveInside(dir, '/leak/secret')).toBeUndefined();
+    expect(resolveInside(dir, '/%E0%A4%A')).toBeUndefined();
+  });
+});
+
+describe('the kodi server', () => {
+  let server: http.Server | undefined;
+  afterEach(() => {
+    server?.close();
+    server = undefined;
+  });
+
+  async function start() {
+    const slug = registerProject(project());
+    server = createKodiServer('9.9.9');
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+    const get = (path: string, host = `127.0.0.1:${port}`) =>
+      new Promise<{ status: number; location?: string; type?: string; body: string }>((done) =>
+        http.get({ host: '127.0.0.1', port, path, headers: { host } }, (res) => {
+          let body = '';
+          res.setEncoding('utf-8');
+          res.on('data', (c) => (body += c));
+          res.on('end', () =>
+            done({
+              status: res.statusCode ?? 0,
+              location: res.headers.location,
+              type: res.headers['content-type'],
+              body,
+            }),
+          );
+        }),
+      );
+    return { slug, port, get };
+  }
+
+  it('answers its health probe with its version and pid', async () => {
+    const { port } = await start();
+    expect(await probeServer(port)).toEqual({
+      app: 'kodi-server',
+      version: '9.9.9',
+      pid: process.pid,
+    });
+  });
+
+  it('lists every project at /', async () => {
+    const { get } = await start();
+    const r = await get('/');
+    expect(r.body).toContain('href="/my-app/artifacts"');
+    expect(r.body).toContain('4 artifacts');
+  });
+
+  it('serves the gallery at /<project>/artifacts', async () => {
+    const { get } = await start();
+    for (const path of ['/my-app/artifacts', '/my-app/artifacts/']) {
+      const r = await get(path);
+      expect(r.status).toBe(200);
+      expect(r.body).toContain('my-app · Artifacts');
+      expect(r.body).toContain('<iframe src="/my-app/artifacts/page/"');
+    }
+    expect((await get('/nobody/artifacts')).status).toBe(404);
+  });
+
+  it('opens one artifact at /<project>/artifacts/<slug>/, its files beside it', async () => {
+    const { get } = await start();
+    expect(await get('/my-app/artifacts/page')).toMatchObject({
+      status: 301,
+      location: '/my-app/artifacts/page/',
+    });
+    const page = await get('/my-app/artifacts/page/');
+    expect(page).toMatchObject({ status: 200, body: expect.stringContaining('<h1>page</h1>') });
+    expect(await get('/my-app/artifacts/page/style.css')).toMatchObject({
+      status: 200,
+      type: 'text/css; charset=utf-8',
+    });
+    expect(await get('/my-app/artifacts/deep/')).toMatchObject({
+      status: 302,
+      location: '/my-app/artifacts/deep/canvas/Main.html',
+    });
+    expect(await get('/my-app/artifacts/remote/')).toMatchObject({
+      status: 302,
+      location: 'https://example.com/canvas',
+    });
+    expect((await get('/my-app/artifacts/bare/')).body).toContain('notes.md');
+    expect((await get('/my-app/artifacts/nope/')).status).toBe(404);
+    expect((await get('/my-app/artifacts/page/%2e%2e/%2e%2e/README.md')).status).toBe(404);
+  });
+
+  it('refuses a Host that is not the loopback address', async () => {
+    const { get } = await start();
+    expect((await get('/', 'evil.example')).status).toBe(421);
+  });
+});
+
+describe('the boot service', () => {
+  const spec = { node: '/usr/bin/node', cli: '/opt/kodi/dist/index.js', home: '/home/a 100%' };
+
+  it('runs the server in the foreground from the home folder (systemd)', () => {
+    const unit = systemdUnit(spec);
+    expect(unit).toContain('WorkingDirectory=/home/a 100%%');
+    expect(unit).toContain(
+      'ExecStart="/usr/bin/node" "/opt/kodi/dist/index.js" "server" "--foreground"',
+    );
+    expect(unit).toContain('Restart=on-failure');
+    expect(unit).toContain('WantedBy=default.target');
+  });
+
+  it('starts at login and restarts only after a failure (launchd)', () => {
+    const plist = launchdPlist(spec);
+    expect(plist).toContain('<string>--foreground</string>');
+    expect(plist).toContain('<key>RunAtLoad</key>\n  <true/>');
+    expect(plist).toContain('<key>SuccessfulExit</key>\n    <false/>');
+  });
+
+  it('uses port 41000 unless KODI_SERVER_PORT says otherwise', () => {
+    expect(serverPort()).toBe(41_000);
+    process.env.KODI_SERVER_PORT = '4123';
+    expect(serverPort()).toBe(4123);
+    delete process.env.KODI_SERVER_PORT;
+  });
+});

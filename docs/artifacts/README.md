@@ -9,7 +9,7 @@
 > i want a new command in kodi cli "kodi artifacts" this command lists all artifacts saved in the project locally by the path configured in kodi config file, the first option is to open in the browser an interface listing in miniature all saved artifacts but if i select an specific artifact, it needs to open it directly
 
 Later: "keep the web server always up in background starting when the system boots up, if
-we can't just ignore this" → `kodi artifacts --install-service`.
+we can't just ignore this" → `kodi server --install-service` (1.14.0; `kodi artifacts --install-service` in 1.13.0).
 
 - **Tool:** Claude Design canvas. `canvas/` is the canvas snapshot at the version in the
   row; `index.html` is the gallery as `kodi artifacts` renders it, from sample data.

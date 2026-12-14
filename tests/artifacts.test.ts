@@ -1,21 +1,9 @@
-import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { listArtifacts, parseDesignReadme, renderGallery, resolveEntry } from '../src/artifacts.js';
-import {
-  GALLERY_CHOICE,
-  createGalleryServer,
-  folderId,
-  pick,
-  probeGallery,
-  projectPort,
-  resolveInside,
-  systemdUnit,
-  launchdPlist,
-  type ServiceSpec,
-} from '../src/commands/artifacts.js';
+import { GALLERY_CHOICE, pick } from '../src/commands/artifacts.js';
 import type { Prompter } from '../src/prompt.js';
 
 const README = `# Design artifacts
@@ -117,10 +105,11 @@ describe('renderGallery', () => {
     const dir = designDir();
     file(dir, '<b>x/index.html', 'evil');
     const html = renderGallery(listArtifacts(dir), {
+      project: 'kodi',
       designRel: 'docs/artifacts',
       address: '127.0.0.1:1',
     });
-    expect(html).toContain('<iframe src="/a/pr-edit-links/index.html"');
+    expect(html).toContain('<iframe src="/kodi/artifacts/pr-edit-links/"');
     expect(html).toContain('sandbox="allow-scripts"');
     expect(html).toContain('href="https://claude.ai/artifact/abc"');
     expect(html).toContain('No row in docs/artifacts/README.md yet.');
@@ -128,70 +117,24 @@ describe('renderGallery', () => {
     expect(html).not.toContain('<b>x/');
   });
 
+  it('links each card to /<project>/artifacts/<slug>/, and back to every project', () => {
+    const html = renderGallery(listArtifacts(designDir()), {
+      project: 'my app',
+      designRel: 'docs/artifacts',
+      address: '127.0.0.1:1',
+    });
+    expect(html).toContain('href="/my%20app/artifacts/pr-edit-links/"');
+    expect(html).toContain('href="/"');
+  });
+
   it('shows the empty state for no artifacts', () => {
-    const html = renderGallery([], { designRel: 'docs/artifacts', address: '127.0.0.1:1' });
+    const html = renderGallery([], {
+      project: 'kodi',
+      designRel: 'docs/artifacts',
+      address: '127.0.0.1:1',
+    });
     expect(html).toContain('No artifacts yet');
     expect(html).toContain('/kodi-design &lt;user story&gt;');
-  });
-});
-
-describe('resolveInside', () => {
-  it('serves files inside the folder and nothing outside it', () => {
-    const dir = designDir();
-    const outside = mkdtempSync(join(tmpdir(), 'kodi-outside-'));
-    writeFileSync(join(outside, 'secret'), 's');
-    symlinkSync(outside, join(dir, 'leak'));
-    expect(resolveInside(dir, '/pr-edit-links/index.html')).toBe(
-      join(dir, 'pr-edit-links/index.html'),
-    );
-    expect(resolveInside(dir, '/../README.md')).toBeUndefined();
-    expect(resolveInside(dir, '/%2e%2e/%2e%2e/etc/passwd')).toBeUndefined();
-    expect(resolveInside(dir, '/leak/secret')).toBeUndefined();
-    expect(resolveInside(dir, '/%E0%A4%A')).toBeUndefined();
-  });
-});
-
-describe('the gallery server', () => {
-  let close: (() => void) | undefined;
-  afterEach(() => close?.());
-
-  async function start() {
-    const dir = designDir();
-    const server = createGalleryServer({ dir, rel: 'docs/artifacts' });
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    close = () => server.close();
-    return { dir, port: (server.address() as AddressInfo).port };
-  }
-
-  it('answers the health probe with its folder, the page, and the files', async () => {
-    const { dir, port } = await start();
-    expect(await probeGallery(port)).toBe(dir);
-    const page = await fetch(`http://127.0.0.1:${port}/`);
-    expect(await page.text()).toContain('pr-edit-links/');
-    const entry = await fetch(`http://127.0.0.1:${port}/a/pr-edit-links/index.html`);
-    expect(entry.headers.get('content-type')).toContain('text/html');
-    expect(await entry.text()).toBe('<h1>pr</h1>');
-    expect((await fetch(`http://127.0.0.1:${port}/a/%2e%2e/README.md`)).status).toBe(404);
-    expect((await fetch(`http://127.0.0.1:${port}/a/zz-notes/`)).status).toBe(200);
-  });
-
-  it('refuses a Host that is not the loopback address', async () => {
-    const { port } = await start();
-    const http = await import('node:http');
-    const status = await new Promise<number>((r) =>
-      http.get({ host: '127.0.0.1', port, path: '/', headers: { host: 'evil.example' } }, (res) => {
-        res.resume();
-        r(res.statusCode ?? 0);
-      }),
-    );
-    expect(status).toBe(421);
-  });
-
-  it('probes nothing on a closed port', async () => {
-    const { port } = await start();
-    close?.();
-    close = undefined;
-    expect(await probeGallery(port)).toBeUndefined();
   });
 });
 
@@ -221,38 +164,5 @@ describe('pick', () => {
       list,
     );
     expect(one).toMatchObject({ slug: 'pr-edit-links' });
-  });
-});
-
-describe('the boot service', () => {
-  const spec: ServiceSpec = {
-    id: folderId('/p/docs/artifacts'),
-    folder: { dir: '/p/docs/artifacts', rel: 'docs/artifacts' },
-    root: '/p 100%',
-    port: projectPort('/p/docs/artifacts'),
-    node: '/usr/bin/node',
-    cli: '/opt/kodi/dist/index.js',
-  };
-
-  it('picks the same port in 41000..41999 for the same folder', () => {
-    expect(projectPort('/p/docs/artifacts')).toBe(spec.port);
-    expect(spec.port).toBeGreaterThanOrEqual(41_000);
-    expect(spec.port).toBeLessThan(42_000);
-  });
-
-  it('runs the gallery without a browser from the project root (systemd)', () => {
-    const unit = systemdUnit(spec);
-    expect(unit).toContain('WorkingDirectory=/p 100%%');
-    expect(unit).toContain(
-      `ExecStart="/usr/bin/node" "/opt/kodi/dist/index.js" "artifacts" "--gallery" "--no-open" "--port" "${spec.port}"`,
-    );
-    expect(unit).toContain('WantedBy=default.target');
-  });
-
-  it('keeps it alive from login (launchd)', () => {
-    const plist = launchdPlist(spec, 'dev.kodi.artifacts.x');
-    expect(plist).toContain('<string>--no-open</string>');
-    expect(plist).toContain('<key>RunAtLoad</key>\n  <true/>');
-    expect(plist).toContain('<string>/p 100%</string>');
   });
 });
