@@ -196,6 +196,7 @@ describe('the kodi server', () => {
     expect(viewer.body).toContain('id="kodi-canvas"');
     expect(viewer.body).toContain('"base":"/my-app/artifacts/board/canvas/"');
     expect(viewer.body).toContain('href="https://claude.ai/artifact/abc"');
+    expect(viewer.body).toContain('id="page-select"');
     const embed = await get('/my-app/artifacts/board/?embed=1');
     expect(embed.body).toContain('<body class="embed">');
     expect(embed.body).not.toContain('Open original');

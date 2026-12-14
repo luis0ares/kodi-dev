@@ -388,6 +388,55 @@
       },
       { passive: false },
     );
+
+    // The wheel button grabs the canvas over an artboard too. The drag goes to the
+    // canvas as positions in this artboard; the canvas, which knows where the artboard
+    // is and how far it is zoomed, turns them into screen positions.
+    var grab = false;
+    var post = function (m) {
+      m.kodi = 'pan';
+      window.parent.postMessage(m, '*');
+    };
+    window.addEventListener(
+      'mousedown',
+      function (e) {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        grab = true;
+        post({ phase: 'start', x: e.clientX, y: e.clientY });
+      },
+      true,
+    );
+    window.addEventListener(
+      'mousemove',
+      function (e) {
+        if (!grab) return;
+        if (!(e.buttons & 4)) {
+          grab = false;
+          post({ phase: 'end' });
+          return;
+        }
+        post({ phase: 'move', x: e.clientX, y: e.clientY });
+      },
+      true,
+    );
+    window.addEventListener(
+      'mouseup',
+      function (e) {
+        if (e.button !== 1 || !grab) return;
+        grab = false;
+        post({ phase: 'end' });
+      },
+      true,
+    );
+    // A middle click must not paste or follow a link while grabbing.
+    window.addEventListener(
+      'auxclick',
+      function (e) {
+        if (e.button === 1) e.preventDefault();
+      },
+      true,
+    );
   }
 
   // ── boot ────────────────────────────────────────────────────────────────────
