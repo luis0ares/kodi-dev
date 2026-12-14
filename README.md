@@ -403,12 +403,15 @@ One **kodi server** serves every project on the machine, on `http://127.0.0.1:41
 
 **Canvases open as canvases.** An artifact saved from Claude Design (`canvas/canvas.json`
 beside its `*.dc.html` artboards, as `/kodi-design` saves it) opens the way it was made:
-the artboards where they were placed, with their names, the notes and titles, and the
-pages, on a canvas you pan (drag, or Space + drag, or scroll, over the artboards too) and zoom (Ctrl/⌘ + scroll,
-`+` `−`, `0` to fit). An artboard opens full window from its name strip or a double click,
-working when it is interactive; `←` `→` step through them, `Esc` returns. kodi renders the
-artboards with its own runtime, so a design system's mounted components show as labelled
-outlines. **Open original** opens the canvas the README row links.
+the artboards where they were placed, with their names, and the notes and titles. A
+canvas with several pages gets a **Page** picker. The canvas pans with a drag of the
+background, a drag with the wheel button (over the artboards too), Space + drag, or the
+wheel, and zooms with Ctrl/⌘ + wheel (over the artboards too), `+` `−`, `0` to fit. An
+artboard opens full window from its name strip or a double click, working when it is
+interactive; `←` `→` step through them, and Esc or the browser's Back returns to the
+canvas. Artifacts open in the same tab, so Back also returns from a canvas to the gallery.
+kodi renders the artboards with its own runtime, so a design system's mounted components
+show as labelled outlines. **Open original** opens the canvas the README row links.
 
 A project is registered, under its folder name, the first time `kodi artifacts` or `kodi
 server` runs in it (`~/.kodi/projects.json`). Whatever needs the server and finds none

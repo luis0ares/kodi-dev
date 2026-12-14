@@ -133,7 +133,9 @@ describe('renderGallery', () => {
       designRel: 'docs/artifacts',
       address: '127.0.0.1:1',
     });
-    expect(html).toContain('href="/my%20app/artifacts/pr-edit-links/"');
+    // In the same tab, so the browser's Back returns to the gallery; a link opens a new one.
+    expect(html).toContain('<a class="card" href="/my%20app/artifacts/pr-edit-links/" data-status');
+    expect(html).toContain('href="https://claude.ai/artifact/abc" target="_blank"');
     expect(html).toContain('href="/"');
   });
 

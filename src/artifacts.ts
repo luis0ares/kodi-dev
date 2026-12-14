@@ -284,7 +284,7 @@ function card(project: string, a: Artifact, designRel: string): string {
     .map((m) => (m.startsWith('<span') ? m : esc(m)))
     .join('<span>·</span>');
   const search = `${a.slug} ${a.story ?? ''}`.toLowerCase();
-  return `<a class="card" href="${esc(entryHref(project, a))}" target="_blank" rel="noopener" data-status="${a.status}" data-search="${esc(search)}">
+  return `<a class="card" href="${esc(entryHref(project, a))}"${a.entry.kind === 'link' ? ' target="_blank" rel="noopener"' : ''} data-status="${a.status}" data-search="${esc(search)}">
 ${thumb(project, a)}
 <div class="body">
   <div class="row"><div class="slug mono">${esc(a.slug)}/</div><span class="badge ${a.status.toLowerCase()}">${a.status}</span></div>
@@ -460,7 +460,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .tools button,.tools a.btn,.tab{height:28px;min-width:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .tools button:hover,.tools a.btn:hover,.tab:hover{border-color:var(--primary)}
 .tools a.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
-#pages{display:flex;gap:4px;flex-wrap:wrap}
+.page-pick{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.page-pick[hidden]{display:none}
+.page-pick select{height:28px;max-width:220px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:inherit;cursor:pointer}
+.page-pick select:hover,.page-pick select:focus{border-color:var(--primary);outline:none}
 .tab[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
 #viewport{position:fixed;inset:45px 0 0 0;overflow:hidden;cursor:default;touch-action:none;
 background-image:radial-gradient(var(--dot) 1px,transparent 1px)}
@@ -474,8 +477,10 @@ display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var
 .strip-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--primary);color:#fff}
 .strip-open{margin-left:auto;border:0;background:none;color:var(--primary);font:inherit;font-size:12px;cursor:pointer;padding:0;opacity:0}
 .board:hover .strip-open,.strip-open:focus{opacity:1}
+.board.no-tag .strip-tag,.board.no-tag .strip-open{display:none}
+.board.no-strip .strip{display:none}
 .embed .board iframe,.panning #world iframe{pointer-events:none}
-.panning #viewport{cursor:grabbing}
+.panning #viewport,.grabbing #viewport{cursor:grabbing}
 .note-title{position:absolute;width:max-content;font-size:72px;font-weight:700;line-height:1.1;white-space:pre-wrap;color:var(--fg)}
 .note-sticky{position:absolute;padding:16px;font-size:16px;line-height:1.45;white-space:pre-wrap;color:#18181b;box-shadow:0 2px 6px rgba(0,0,0,.12);border-radius:2px}
 .note-shape{position:absolute;border:2px solid var(--muted);padding:8px;white-space:pre-wrap}
@@ -518,7 +523,7 @@ export function renderCanvasViewer(opts: {
 <div class="crumbs"><a class="back" href="${esc(galleryPath(project))}">← ${esc(project)} · Artifacts</a><span class="help">/</span>
 <h1>${esc(title)}</h1><span class="badge ${a.status.toLowerCase()}">${a.status}</span>
 <span class="help mono">${esc(a.slug)}/${a.version ? ` · ${esc(a.version)}` : ''}</span></div>
-<div id="pages"></div>
+<label class="page-pick" hidden>Page <select id="page-select" aria-label="Page"></select></label>
 <div class="tools"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom" type="button" title="100%">100%</button>
 <button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>${original}</div>
 </div>

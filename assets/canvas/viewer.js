@@ -96,6 +96,7 @@
       var b = boards[path];
       if (!onPage(b)) return;
       var frame = el('div', 'board');
+      frame.dataset.w = b.w;
       frame.style.left = b.x + 'px';
       frame.style.top = b.y + 'px';
       frame.style.width = b.w + 'px';
@@ -110,7 +111,7 @@
         var open = el('button', 'strip-open', 'Open');
         open.type = 'button';
         open.addEventListener('click', function () {
-          focus(path);
+          focus(path, 'push');
         });
         strip.appendChild(open);
       }
@@ -125,7 +126,7 @@
       iframe.style.height = b.h + 'px';
       frame.appendChild(iframe);
       frame.addEventListener('dblclick', function () {
-        if (!embed) focus(path);
+        if (!embed) focus(path, 'push');
       });
       world.appendChild(frame);
     });
@@ -155,13 +156,32 @@
     apply();
   }
 
+  /**
+   * The dot grid's spacing on screen: 24 canvas px, doubled while zooming out squeezes
+   * the dots closer than 18 px (a 3–4 px grid blurs into a woven pattern on a wide,
+   * zoomed-out canvas) and halved past 72 px, then rounded to whole pixels so every
+   * dot lands sharp.
+   */
+  function grid() {
+    var g = 24 * view.z;
+    while (g < 18) g *= 2;
+    while (g > 72) g /= 2;
+    return Math.round(g);
+  }
+
   function apply() {
     world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
     world.style.setProperty('--inv', String(1 / view.z));
-    var g = 24 * view.z;
-    viewport.style.backgroundSize = g + 'px ' + g + 'px';
-    viewport.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+    viewport.style.backgroundSize = grid() + 'px ' + grid() + 'px';
+    viewport.style.backgroundPosition = Math.round(view.x % grid()) + 'px ' + Math.round(view.y % grid()) + 'px';
     if (zoomLabel) zoomLabel.textContent = Math.round(view.z * 100) + '%';
+    // A name strip stays screen size: on an artboard shrunk smaller than its strip, the
+    // tag goes first, then the strip, as in Claude.
+    Array.prototype.forEach.call(world.querySelectorAll('.board'), function (f) {
+      var shown = Number(f.dataset.w) * view.z;
+      f.classList.toggle('no-tag', shown < 160);
+      f.classList.toggle('no-strip', shown < 60);
+    });
   }
 
   function zoomAt(z, cx, cy) {
@@ -186,10 +206,16 @@
     }
     viewport.addEventListener('pointerdown', function (e) {
       var onBackground = e.target === viewport || e.target === world;
-      if (!onBackground && !space) return;
+      // The wheel button grabs the canvas from anywhere, as in Claude.
+      var middle = e.button === 1;
+      if (!onBackground && !space && !middle) return;
+      if (middle) e.preventDefault(); // no autoscroll, no paste
       drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
       viewport.setPointerCapture(e.pointerId);
       panning(true);
+    });
+    viewport.addEventListener('mousedown', function (e) {
+      if (e.button === 1) e.preventDefault(); // the wheel button pans: no autoscroll
     });
     viewport.addEventListener('pointermove', function (e) {
       if (!drag) return;
@@ -221,19 +247,34 @@
       },
       { passive: false },
     );
-    // Over an artboard the wheel reaches its frame, not the canvas: the artboard's
-    // runtime sends it here, with its position inside the artboard.
+    // Over an artboard the wheel and the wheel button reach its frame, not the canvas:
+    // the artboard's runtime sends them here, with the mouse's position inside it.
+    var grabAt = null;
     window.addEventListener('message', function (e) {
       var m = e.data;
-      if (!m || m.kodi !== 'wheel') return;
+      if (!m || (m.kodi !== 'wheel' && m.kodi !== 'pan')) return;
       var frame = Array.prototype.find.call(world.querySelectorAll('iframe'), function (f) {
         return f.contentWindow === e.source;
       });
       if (!frame) return;
+      // Where the mouse is in the viewport, from where the artboard is right now.
       var fr = frame.getBoundingClientRect();
       var r = viewport.getBoundingClientRect();
+      var x = fr.left - r.left + (m.x || 0) * view.z;
+      var y = fr.top - r.top + (m.y || 0) * view.z;
+      if (m.kodi === 'pan') {
+        // The artboards keep their pointer events: the drag is still theirs to deliver.
+        document.body.classList.toggle('grabbing', m.phase !== 'end');
+        if (m.phase === 'move' && grabAt) {
+          view.x += x - grabAt.x;
+          view.y += y - grabAt.y;
+          apply();
+        }
+        grabAt = m.phase === 'end' ? null : { x: x, y: y };
+        return;
+      }
       var unit = m.deltaMode === 1 ? 16 : 1;
-      wheel(m.deltaX * unit, m.deltaY * unit, m.zoom, fr.left - r.left + m.x * view.z, fr.top - r.top + m.y * view.z);
+      wheel(m.deltaX * unit, m.deltaY * unit, m.zoom, x, y);
     });
     document.addEventListener('keydown', function (e) {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -278,22 +319,34 @@
 
   // ── pages ───────────────────────────────────────────────────────────────────
 
-  var tabs = document.getElementById('pages');
-  function drawTabs() {
-    if (!tabs || pages.length < 2) return;
-    tabs.replaceChildren();
+  var picker = document.getElementById('page-select');
+
+  /** Show a page: its artboards and notes, fitted. */
+  function showPage(id) {
+    page = id;
+    if (picker) picker.value = id;
+    history.replaceState(history.state, '', location.pathname + location.search + '#page-' + encodeURIComponent(id));
+    build();
+    fit();
+  }
+
+  /** The page picker: shown when the canvas has more than one page. */
+  function drawPicker() {
+    if (!picker) return;
+    var many = pages.length > 1;
+    picker.parentNode.hidden = !many;
+    if (!many) return;
+    picker.replaceChildren();
     pages.forEach(function (p) {
-      var t = el('button', 'tab', p.name || p.id);
-      t.type = 'button';
-      t.setAttribute('aria-pressed', String(p.id === page));
-      t.addEventListener('click', function () {
-        page = p.id;
-        history.replaceState(null, '', '#page-' + p.id);
-        drawTabs();
-        build();
-        fit();
-      });
-      tabs.appendChild(t);
+      var o = el('option', null, p.name || p.id);
+      o.value = p.id;
+      picker.appendChild(o);
+    });
+    picker.value = page;
+  }
+  if (picker) {
+    picker.addEventListener('change', function () {
+      showPage(picker.value);
     });
   }
 
@@ -308,7 +361,12 @@
     });
   }
 
-  function focus(path) {
+  /**
+   * Open one artboard full window. `how` says what it does to the history: 'push' when
+   * the human opens it (Back returns to the canvas), 'replace' when stepping between
+   * artboards, 'none' when the URL already names it.
+   */
+  function focus(path, how) {
     if (!overlay) return;
     focused = path;
     var b = boards[path];
@@ -330,22 +388,44 @@
       iframe.style.transform = 'scale(' + s + ')';
       iframe.style.margin = ((b.h * (s - 1)) / 2) + 'px ' + ((b.w * (s - 1)) / 2) + 'px';
     }
-    history.replaceState(null, '', '#artboard-' + anchorOf(path));
+    var url = location.pathname + location.search + '#artboard-' + anchorOf(path);
+    if (how === 'push') history.pushState({ kodiFocus: true }, '', url);
+    else if (how === 'replace') history.replaceState(history.state, '', url);
     var list = visible();
     document.getElementById('focus-count').textContent = list.indexOf(path) + 1 + ' / ' + list.length;
   }
 
-  function unfocus() {
+  function closeView() {
     focused = null;
     if (overlay) overlay.hidden = true;
     document.getElementById('focus-stage').replaceChildren();
+  }
+
+  /** Back to the canvas: through the history when opening the artboard pushed a step. */
+  function unfocus() {
+    if (history.state && history.state.kodiFocus) {
+      history.back();
+      return;
+    }
+    closeView();
     history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  /** Show what the URL names: an artboard, or the canvas. */
+  function syncToUrl() {
+    var m = /^artboard-(.+)$/.exec(decodeURIComponent(location.hash.slice(1)));
+    var path = m && order.find(function (p) { return anchorOf(p) === m[1]; });
+    if (path && !embed) {
+      if (path !== focused) focus(path, 'none');
+    } else if (focused) {
+      closeView();
+    }
   }
 
   function step(d) {
     var list = visible();
     var i = list.indexOf(focused);
-    focus(list[(i + d + list.length) % list.length]);
+    focus(list[(i + d + list.length) % list.length], 'replace');
   }
 
   if (overlay) {
@@ -357,7 +437,7 @@
       step(1);
     });
     window.addEventListener('resize', function () {
-      if (focused) focus(focused);
+      if (focused) focus(focused, 'none');
     });
   }
 
@@ -371,17 +451,14 @@
   if (!target && canvas.launch && canvas.launch.view === 'focused' && boards[canvas.launch.file]) target = canvas.launch.file;
   if (target && pages.length) page = boards[target].page || pages[0].id;
 
-  drawTabs();
+  drawPicker();
   build();
   fit();
   window.addEventListener('resize', function () {
     if (!focused) apply();
   });
-  if (target && !embed) focus(target);
+  if (target && !embed) focus(target, boardHash ? 'none' : 'replace');
 
-  window.addEventListener('hashchange', function () {
-    var m = /^artboard-(.+)$/.exec(decodeURIComponent(location.hash.slice(1)));
-    var path = m && order.find(function (p) { return anchorOf(p) === m[1]; });
-    if (path && !embed && path !== focused) focus(path);
-  });
+  window.addEventListener('popstate', syncToUrl);
+  window.addEventListener('hashchange', syncToUrl);
 })();
