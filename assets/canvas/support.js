@@ -363,6 +363,33 @@
     }
   }
 
+  // ── on kodi's canvas ────────────────────────────────────────────────────────
+
+  // On the canvas (?kodi=canvas) the wheel belongs to the canvas, as in Claude: it pans,
+  // and Ctrl/⌘ + wheel zooms the canvas instead of the browser page. Opened on its own,
+  // the artboard keeps the browser's wheel.
+  if (window.parent !== window && /[?&]kodi=canvas\b/.test(location.search)) {
+    window.addEventListener(
+      'wheel',
+      function (e) {
+        e.preventDefault();
+        window.parent.postMessage(
+          {
+            kodi: 'wheel',
+            deltaX: e.deltaX,
+            deltaY: e.deltaY,
+            deltaMode: e.deltaMode,
+            zoom: e.ctrlKey || e.metaKey,
+            x: e.clientX,
+            y: e.clientY,
+          },
+          '*',
+        );
+      },
+      { passive: false },
+    );
+  }
+
   // ── boot ────────────────────────────────────────────────────────────────────
 
   function boot() {

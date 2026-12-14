@@ -117,7 +117,7 @@
       frame.appendChild(strip);
 
       var iframe = document.createElement('iframe');
-      iframe.src = src(path);
+      iframe.src = src(path) + '?kodi=canvas';
       iframe.loading = 'lazy';
       iframe.title = nameOf(path);
       iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
@@ -201,20 +201,40 @@
       drag = null;
       if (!space) panning(false);
     });
+    /** A wheel at (x, y) in the viewport: Ctrl/⌘ zooms around it, otherwise it pans. */
+    function wheel(dx, dy, zoom, x, y) {
+      // A mouse notch (~100) zooms about 1.2×; a trackpad pinch sends many small steps.
+      if (zoom) zoomAt(view.z * Math.exp(-Math.max(-100, Math.min(100, dy)) * 0.002), x, y);
+      else {
+        view.x -= dx;
+        view.y -= dy;
+        apply();
+      }
+    }
     viewport.addEventListener(
       'wheel',
       function (e) {
         e.preventDefault();
         var r = viewport.getBoundingClientRect();
-        if (e.ctrlKey || e.metaKey) zoomAt(view.z * Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
-        else {
-          view.x -= e.deltaX;
-          view.y -= e.deltaY;
-          apply();
-        }
+        var unit = e.deltaMode === 1 ? 16 : 1;
+        wheel(e.deltaX * unit, e.deltaY * unit, e.ctrlKey || e.metaKey, e.clientX - r.left, e.clientY - r.top);
       },
       { passive: false },
     );
+    // Over an artboard the wheel reaches its frame, not the canvas: the artboard's
+    // runtime sends it here, with its position inside the artboard.
+    window.addEventListener('message', function (e) {
+      var m = e.data;
+      if (!m || m.kodi !== 'wheel') return;
+      var frame = Array.prototype.find.call(world.querySelectorAll('iframe'), function (f) {
+        return f.contentWindow === e.source;
+      });
+      if (!frame) return;
+      var fr = frame.getBoundingClientRect();
+      var r = viewport.getBoundingClientRect();
+      var unit = m.deltaMode === 1 ? 16 : 1;
+      wheel(m.deltaX * unit, m.deltaY * unit, m.zoom, fr.left - r.left + m.x * view.z, fr.top - r.top + m.y * view.z);
+    });
     document.addEventListener('keydown', function (e) {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (focused) {
