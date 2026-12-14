@@ -118,7 +118,7 @@
       frame.appendChild(strip);
 
       var iframe = document.createElement('iframe');
-      iframe.src = src(path) + '?kodi=canvas';
+      iframe.src = src(path);
       iframe.loading = 'lazy';
       iframe.title = nameOf(path);
       iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
@@ -204,29 +204,43 @@
     function panning(on) {
       document.body.classList.toggle('panning', on);
     }
+    // As on Claude's canvas, the artboards here are previews that never take the
+    // pointer (CSS), so the canvas gets every press, drag and wheel, over an artboard
+    // too, and nothing moves under a drag that a frame would have to report. The left
+    // or the wheel button pans from anywhere; a press becomes a pan only past a few
+    // pixels, so a click or a double click still opens what it is on.
+    var DRAG_SLOP = 3;
+    var press = null;
     viewport.addEventListener('pointerdown', function (e) {
-      var onBackground = e.target === viewport || e.target === world;
-      // The wheel button grabs the canvas from anywhere, as in Claude.
-      var middle = e.button === 1;
-      if (!onBackground && !space && !middle) return;
-      if (middle) e.preventDefault(); // no autoscroll, no paste
-      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-      viewport.setPointerCapture(e.pointerId);
-      panning(true);
+      if (e.button !== 0 && e.button !== 1) return;
+      if (e.target.closest && e.target.closest('button, a, select')) return;
+      if (e.button === 1) e.preventDefault(); // no autoscroll, no paste
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+      // Space held, or the wheel button: the pan starts at once.
+      if (space || e.button === 1) startDrag();
     });
+    function startDrag() {
+      drag = press;
+      viewport.setPointerCapture(drag.id);
+      panning(true);
+    }
     viewport.addEventListener('mousedown', function (e) {
       if (e.button === 1) e.preventDefault(); // the wheel button pans: no autoscroll
     });
     viewport.addEventListener('pointermove', function (e) {
+      if (press && !drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_SLOP) startDrag();
       if (!drag) return;
       view.x = drag.vx + e.clientX - drag.x;
       view.y = drag.vy + e.clientY - drag.y;
       apply();
     });
-    viewport.addEventListener('pointerup', function () {
+    function endDrag() {
+      press = null;
       drag = null;
       if (!space) panning(false);
-    });
+    }
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
     /** A wheel at (x, y) in the viewport: Ctrl/⌘ zooms around it, otherwise it pans. */
     function wheel(dx, dy, zoom, x, y) {
       // A mouse notch (~100) zooms about 1.2×; a trackpad pinch sends many small steps.
@@ -247,35 +261,6 @@
       },
       { passive: false },
     );
-    // Over an artboard the wheel and the wheel button reach its frame, not the canvas:
-    // the artboard's runtime sends them here, with the mouse's position inside it.
-    var grabAt = null;
-    window.addEventListener('message', function (e) {
-      var m = e.data;
-      if (!m || (m.kodi !== 'wheel' && m.kodi !== 'pan')) return;
-      var frame = Array.prototype.find.call(world.querySelectorAll('iframe'), function (f) {
-        return f.contentWindow === e.source;
-      });
-      if (!frame) return;
-      // Where the mouse is in the viewport, from where the artboard is right now.
-      var fr = frame.getBoundingClientRect();
-      var r = viewport.getBoundingClientRect();
-      var x = fr.left - r.left + (m.x || 0) * view.z;
-      var y = fr.top - r.top + (m.y || 0) * view.z;
-      if (m.kodi === 'pan') {
-        // The artboards keep their pointer events: the drag is still theirs to deliver.
-        document.body.classList.toggle('grabbing', m.phase !== 'end');
-        if (m.phase === 'move' && grabAt) {
-          view.x += x - grabAt.x;
-          view.y += y - grabAt.y;
-          apply();
-        }
-        grabAt = m.phase === 'end' ? null : { x: x, y: y };
-        return;
-      }
-      var unit = m.deltaMode === 1 ? 16 : 1;
-      wheel(m.deltaX * unit, m.deltaY * unit, m.zoom, x, y);
-    });
     document.addEventListener('keydown', function (e) {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (focused) {

@@ -470,7 +470,7 @@ background-image:radial-gradient(var(--dot) 1px,transparent 1px)}
 .embed #viewport{inset:0}
 #world{position:absolute;top:0;left:0;transform-origin:0 0}
 .board{position:absolute;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06)}
-.board iframe{display:block;border:0;background:#fff}
+.board iframe{display:block;border:0;background:#fff;pointer-events:none}
 .strip{position:absolute;left:0;bottom:100%;width:calc(100% / var(--inv,1));transform:scale(var(--inv,1));transform-origin:bottom left;
 display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var(--strip);white-space:nowrap}
 .strip-name{overflow:hidden;text-overflow:ellipsis}
@@ -479,8 +479,7 @@ display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var
 .board:hover .strip-open,.strip-open:focus{opacity:1}
 .board.no-tag .strip-tag,.board.no-tag .strip-open{display:none}
 .board.no-strip .strip{display:none}
-.embed .board iframe,.panning #world iframe{pointer-events:none}
-.panning #viewport,.grabbing #viewport{cursor:grabbing}
+.panning #viewport{cursor:grabbing}
 .note-title{position:absolute;width:max-content;font-size:72px;font-weight:700;line-height:1.1;white-space:pre-wrap;color:var(--fg)}
 .note-sticky{position:absolute;padding:16px;font-size:16px;line-height:1.45;white-space:pre-wrap;color:#18181b;box-shadow:0 2px 6px rgba(0,0,0,.12);border-radius:2px}
 .note-shape{position:absolute;border:2px solid var(--muted);padding:8px;white-space:pre-wrap}
