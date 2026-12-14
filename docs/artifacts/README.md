@@ -1,8 +1,8 @@
 # Design artifacts
 
-| directory                 | artifact                                                                 | version           | status                             |
-| ------------------------- | ------------------------------------------------------------------------ | ----------------- | ---------------------------------- |
-| `kodi-artifacts-gallery/` | https://claude.ai/artifact/JazxH7M7y8hm1TyAnnbdyg, snapshot `index.html` | `1797262023-c35b` | Approved 2026-12-14 by Luis Soares |
+| directory                 | artifact                                                              | version           | status                             |
+| ------------------------- | --------------------------------------------------------------------- | ----------------- | ---------------------------------- |
+| `kodi-artifacts-gallery/` | https://claude.ai/artifact/JazxH7M7y8hm1TyAnnbdyg, snapshot `canvas/` | `1797262023-c35b` | Approved 2026-12-14 by Luis Soares |
 
 ## kodi-artifacts-gallery
 
@@ -11,8 +11,8 @@
 Later: "keep the web server always up in background starting when the system boots up, if
 we can't just ignore this" → `kodi server --install-service` (1.14.0; `kodi artifacts --install-service` in 1.13.0).
 
-- **Tool:** Claude Design canvas. `canvas/` is the canvas snapshot at the version in the
-  row; `index.html` is the gallery as `kodi artifacts` renders it, from sample data.
+- **Tool:** Claude Design canvas. `canvas/` is the canvas at the version in the row:
+  `kodi artifacts kodi-artifacts-gallery` shows it as it was made.
 - **Libraries:** none. Plain HTML and CSS in the board's daisyUI light and dark colors,
   following the OS color scheme. The terminal uses kodi's `@inquirer` select.
 - **Decisions:** one entry per `<design>/<slug>/` folder, described by its row here. The

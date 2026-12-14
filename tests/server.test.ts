@@ -4,9 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawn } from 'node:child_process';
 import {
   createKodiServer,
   launchdPlist,
+  listenerPid,
+  stopLegacyGalleries,
   probeServer,
   readRegistry,
   registerProject,
@@ -34,6 +37,7 @@ function project(name = 'my-app'): string {
       '| `page/` | `index.html` | — | Approved 2026-12-02 by Ana |',
       '| `deep/` | `canvas/Main.html` | — | Draft 2026-12-01 |',
       '| `remote/` | https://example.com/canvas | — | Draft 2026-12-03 |',
+      '| `board/` | https://claude.ai/artifact/abc, snapshot `canvas/` | `v7` | Draft 2026-12-04 |',
     ].join('\n'),
   );
   put('page/index.html', '<link rel="stylesheet" href="style.css"><h1>page</h1>');
@@ -41,6 +45,24 @@ function project(name = 'my-app'): string {
   put('deep/canvas/Main.html', '<h1>deep</h1>');
   put('remote/notes.md', '# n');
   put('bare/notes.md', '# n');
+  put(
+    'board/canvas/canvas.json',
+    JSON.stringify({
+      v: 3,
+      title: 'Board',
+      boards: { 'Main.dc.html': { x: 0, y: 0, w: 400, h: 300 } },
+      order: ['Main.dc.html'],
+      notes: {},
+    }),
+  );
+  put(
+    'board/canvas/Main.dc.html',
+    '<!doctype html><html><head><script src="./support.js"></script></head><body><x-dc>' +
+      '<img src="/_blob/abc12"><dc-import name="Card"></dc-import></x-dc></body></html>',
+  );
+  put('board/canvas/Card.dc.html', '<x-dc><dc-import name="Chip"></dc-import></x-dc>');
+  put('board/canvas/Chip.dc.html', '<x-dc>chip</x-dc>');
+  put('board/canvas/_blob/abc12.png', 'png');
   return root;
 }
 
@@ -128,7 +150,7 @@ describe('the kodi server', () => {
     const { get } = await start();
     const r = await get('/');
     expect(r.body).toContain('href="/my-app/artifacts"');
-    expect(r.body).toContain('4 artifacts');
+    expect(r.body).toContain('5 artifacts');
   });
 
   it('serves the gallery at /<project>/artifacts', async () => {
@@ -167,6 +189,34 @@ describe('the kodi server', () => {
     expect((await get('/my-app/artifacts/page/%2e%2e/%2e%2e/README.md')).status).toBe(404);
   });
 
+  it('shows a saved canvas as a canvas, with a link to the original', async () => {
+    const { get } = await start();
+    const viewer = await get('/my-app/artifacts/board/');
+    expect(viewer.status).toBe(200);
+    expect(viewer.body).toContain('id="kodi-canvas"');
+    expect(viewer.body).toContain('"base":"/my-app/artifacts/board/canvas/"');
+    expect(viewer.body).toContain('href="https://claude.ai/artifact/abc"');
+    const embed = await get('/my-app/artifacts/board/?embed=1');
+    expect(embed.body).toContain('<body class="embed">');
+    expect(embed.body).not.toContain('Open original');
+    expect((await get('/__kodi/canvas/viewer.js')).body).toContain('kodi-canvas');
+    expect((await get('/my-app/artifacts')).body).toContain('/my-app/artifacts/board/?embed=1');
+  });
+
+  it("serves an artboard with kodi's runtime, its imports inlined, its uploads relinked", async () => {
+    const { get } = await start();
+    expect((await get('/my-app/artifacts/board/canvas/support.js')).body).toContain('DCLogic');
+    const main = await get('/my-app/artifacts/board/canvas/Main.dc.html');
+    expect(main.body).toContain('id="kodi-dc-sources"');
+    expect(main.body).toContain('"Card":');
+    expect(main.body).toContain('"Chip":');
+    expect(main.body).toContain('<img src="./_blob/abc12">');
+    expect(await get('/my-app/artifacts/board/canvas/_blob/abc12')).toMatchObject({
+      status: 200,
+      type: 'image/png',
+    });
+  });
+
   it('refuses a Host that is not the loopback address', async () => {
     const { get } = await start();
     expect((await get('/', 'evil.example')).status).toBe(421);
@@ -198,5 +248,37 @@ describe('the boot service', () => {
     process.env.KODI_SERVER_PORT = '4123';
     expect(serverPort()).toBe(4123);
     delete process.env.KODI_SERVER_PORT;
+  });
+});
+
+describe.runIf(process.platform === 'linux')('1.13.0 galleries left running', () => {
+  it('finds the pid listening on a port', async () => {
+    const server = http.createServer();
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as AddressInfo).port;
+    expect(listenerPid(port)).toBe(process.pid);
+    server.close();
+  });
+
+  it('stops a per-project gallery on its old port, and nothing else', async () => {
+    // A stand-in for a 1.13.0 gallery: a separate process answering its health probe.
+    const script = `
+      const http = require('node:http');
+      const s = http.createServer((q, r) => r.end(JSON.stringify({ app: 'kodi-artifacts', dir: '/old' })));
+      const tryPort = (p) => s.once('error', () => tryPort(p + 1)).listen(p, '127.0.0.1', () => console.log(p));
+      tryPort(41900);`;
+    const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const port = await new Promise<number>((r) =>
+      child.stdout.once('data', (d) => r(Number(String(d)))),
+    );
+    const exited = new Promise((r) => child.once('exit', r));
+
+    const other = http.createServer((_q, r) => r.end('{}'));
+    await new Promise<void>((r) => other.listen(port + 1, '127.0.0.1', r));
+
+    expect(await stopLegacyGalleries([port, port + 1])).toEqual([`/old (port ${port})`]);
+    await exited;
+    expect(other.listening).toBe(true);
+    other.close();
   });
 });

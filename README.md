@@ -395,17 +395,30 @@ kodi server --stop
 One **kodi server** serves every project on the machine, on `http://127.0.0.1:41000`
 (`KODI_SERVER_PORT` changes it):
 
-| Path                               | Shows                                            |
-| ---------------------------------- | ------------------------------------------------ |
-| `/`                                | every project kodi knows                         |
-| `/<project>/artifacts`             | the project's gallery                            |
-| `/<project>/artifacts/<artifact>/` | one artifact; the files beside its entry resolve |
+| Path                               | Shows                                                      |
+| ---------------------------------- | ---------------------------------------------------------- |
+| `/`                                | every project kodi knows                                   |
+| `/<project>/artifacts`             | the project's gallery                                      |
+| `/<project>/artifacts/<artifact>/` | one artifact: a saved canvas as its canvas, else its entry |
+
+**Canvases open as canvases.** An artifact saved from Claude Design (`canvas/canvas.json`
+beside its `*.dc.html` artboards, as `/kodi-design` saves it) opens the way it was made:
+the artboards where they were placed, with their names, the notes and titles, and the
+pages, on a canvas you pan (drag, or Space + drag, or scroll) and zoom (Ctrl/⌘ + scroll,
+`+` `−`, `0` to fit). An artboard opens full window from its name strip or a double click,
+working when it is interactive; `←` `→` step through them, `Esc` returns. kodi renders the
+artboards with its own runtime, so a design system's mounted components show as labelled
+outlines. **Open original** opens the canvas the README row links.
 
 A project is registered, under its folder name, the first time `kodi artifacts` or `kodi
 server` runs in it (`~/.kodi/projects.json`). Whatever needs the server and finds none
 starts it in the background (logs in `~/.kodi/server.log`). `--install-service` starts it
 at boot instead: a systemd user unit on Linux (`loginctl enable-linger $USER` starts it
 before you log in) or a launchd agent on macOS.
+
+A server left running by an older kodi is restarted on the new one the next time a command
+needs it (through the service when it is installed), and the per-project galleries 1.13.0
+started are stopped.
 
 Every command opens its page in the browser (through Windows under WSL) and prints the URL
 only when no browser could be opened.
