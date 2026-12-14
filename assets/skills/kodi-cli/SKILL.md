@@ -238,6 +238,18 @@ kodi pr abandon 42 --yes
 
 ---
 
+## Design artifacts — `kodi artifacts`
+
+```bash
+kodi artifacts --list          # slug, status, date, stale / link / no preview
+kodi artifacts <slug>          # open one artifact in the human's browser
+kodi artifacts --gallery       # the gallery of all of them (foreground unless the service runs)
+```
+
+Use `--list` to find an artifact from a session; open one only when the human asks to see
+it. `--install-service` / `--uninstall-service` change the human's machine (a systemd user
+unit or a launchd agent): run them only when asked.
+
 ## Typical slice flow
 
 ```bash

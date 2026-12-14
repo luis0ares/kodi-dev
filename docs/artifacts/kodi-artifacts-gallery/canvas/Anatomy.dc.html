@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kodi artifacts — card anatomy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#422ad5}a:hover{color:#2f1ca8}
+</style>
+</helmet>
+<div style="width: 1280px; height: 760px; box-sizing: border-box; padding: 48px; background: #f8f8f8; color: #18181b; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; gap: 56px">
+  <div style="width: 440px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 650">One card, one folder</h1>
+    <div style="position: relative; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid #e4e4e7; background: #ffffff; overflow: visible; box-shadow: 0 4px 16px rgba(0,0,0,0.06)">
+      <div style="position: relative; aspect-ratio: 16 / 10; background: #eeeeef; border-bottom: 1px solid #e4e4e7; border-radius: 14px 14px 0 0; overflow: hidden">
+        <div style="position: absolute; inset: 14px 14px 0 14px; border-radius: 8px 8px 0 0; background: #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: flex; flex-direction: column; overflow: hidden">
+          <div style="height: 16px; background: #00a96e; opacity: 0.85"></div>
+          <div style="display: flex; gap: 8px; padding: 10px; flex: 1">
+            <div style="flex: 1; background: #eeeeef; border-radius: 4px"></div>
+            <div style="flex: 2; display: flex; flex-direction: column; gap: 6px">
+              <div style="height: 22px; border-radius: 3px; border: 1px solid #e4e4e7"></div>
+              <div style="height: 22px; border-radius: 3px; border: 1px solid #e4e4e7"></div>
+              <div style="height: 40px; border-radius: 3px; border: 1px solid #e4e4e7"></div>
+            </div>
+          </div>
+        </div>
+        <div style="position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: 999px; background: #fff4d1; color: #8a5b00; font-size: 12px; font-weight: 600">Stale · edited 9 Dec</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px">
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; font-weight: 600">pr-edit-links/</div>
+          <span style="padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dcf5ea; color: #006b45">Approved</span>
+        </div>
+        <div style="color: #6b6b76; font-size: 14px; line-height: 1.45">kodi pr edit links the work items an open PR newly references.</div>
+        <div style="font-size: 13px; color: #6b6b76">2 Dec 2026 · Luis Soares · <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">index.html</span> · 3 files</div>
+      </div>
+      <div style="position: absolute; left: -14px; top: 40px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</div>
+      <div style="position: absolute; right: -14px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">2</div>
+      <div style="position: absolute; left: -14px; top: 290px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</div>
+      <div style="position: absolute; right: -14px; top: 290px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">4</div>
+      <div style="position: absolute; left: -14px; top: 326px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">5</div>
+      <div style="position: absolute; left: -14px; bottom: 12px; width: 26px; height: 26px; border-radius: 50%; background: #422ad5; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">6</div>
+    </div>
+    <div style="font-size: 13px; color: #6b6b76; line-height: 1.5">The whole card is the click target. It opens the entry file in a new tab, served from the gallery's own loopback server.</div>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 20px; min-width: 0">
+    <div style="display: grid; grid-template-columns: 36px 180px minmax(0, 1fr); gap: 0; border-radius: 12px; border: 1px solid #e4e4e7; background: #ffffff; overflow: hidden; font-size: 13.5px">
+      <div style="padding: 10px 12px; background: #f4f4f5; font-weight: 600; font-size: 12px; color: #6b6b76">#</div>
+      <div style="padding: 10px 12px; background: #f4f4f5; font-weight: 600; font-size: 12px; color: #6b6b76">Part</div>
+      <div style="padding: 10px 12px; background: #f4f4f5; font-weight: 600; font-size: 12px; color: #6b6b76">Comes from</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">1</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Miniature</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">The entry file, live: an HTML entry in an iframe at 1280px scaled to the card width (sandboxed, no pointer events, lazy-loaded); an image entry as an &lt;img&gt;; a link entry as the link card; none as the dashed "No previewable file" card.</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">2</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Stale badge</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">Newest mtime of any file in the folder is a later day than the README row's date. The badge names that day. Absent without a row date.</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">3</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Slug</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">The folder name under paths.design. Also the argument of <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">kodi artifacts &lt;slug&gt;</span> and the search key.</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">4</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Status</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">The README row's status column: Approved or Draft. A folder with no row is Unlisted.</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">5</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Story</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">The first quoted line of the owner's verbatim words in the artifact's README section, clamped to two lines. Unlisted: "No row in &lt;design&gt;/README.md yet."</div>
+
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 700; color: #422ad5">6</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; font-weight: 600">Meta line</div>
+      <div style="padding: 10px 12px; border-top: 1px solid #e4e4e7; line-height: 1.45">Date and approver from the status cell ("Approved 2026-12-02 by Luis Soares"); the entry file's name; the count of files in the folder. Unlisted rows show the newest mtime instead of a date.</div>
+    </div>
+
+    <div style="padding: 16px 18px; border-radius: 12px; background: #fff4d1; color: #5c3d00; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-weight: 650">What the data does not carry</div>
+      <div>No thumbnail image is stored: the miniature is always the live entry. No title beyond the slug, no tags, and no owner on a Draft. The gallery never writes to the folder or the README.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

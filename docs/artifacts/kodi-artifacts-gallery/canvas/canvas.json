@@ -1,0 +1,23 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-14T12:00:00Z" },
+  "title": "kodi artifacts gallery",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1280, "h": 980, "title": "Gallery — light", "expand": "fill", "is_interactive": true },
+    "Dark.dc.html": { "x": 1360, "y": 0, "w": 1280, "h": 980, "title": "Gallery — dark (OS preference)", "expand": "fill", "is_interactive": true },
+    "Terminal.dc.html": { "x": 0, "y": 1100, "w": 880, "h": 620, "title": "Terminal — kodi artifacts" },
+    "Empty.dc.html": { "x": 960, "y": 1100, "w": 1280, "h": 620, "title": "Gallery — empty design folder", "expand": "fill" },
+    "Anatomy.dc.html": { "x": 0, "y": 1840, "w": 1280, "h": 760, "title": "Card anatomy — where each part comes from" }
+  },
+  "order": ["Main.dc.html", "Dark.dc.html", "Terminal.dc.html", "Empty.dc.html", "Anatomy.dc.html"],
+  "notes": {
+    "heading": { "x": 0, "y": -300, "text": "kodi artifacts — the design folder, at a glance", "kind": "title1", "maxW": 2640 },
+    "story": { "x": 2720, "y": 0, "w": 420, "fill": "blue", "text": "Story (verbatim):\n\"i want a new command in kodi cli \"kodi artifacts\" this command lists all artifacts saved in the project locally by the path configured in kodi config file, the first option is to open in the browser an interface listing in miniature all saved artifacts but if i select an specific artifact, it needs to open it directly\"" },
+    "decisions": { "x": 2720, "y": 520, "w": 420, "fill": "orange", "text": "Decisions (grill):\n• One entry per <design>/<slug>/ folder; title, status, version and date from its README.md row.\n• Miniature = the artifact's own HTML in a scaled iframe (live, no screenshots). Images show as <img>; a link-only artifact shows a link card.\n• Gallery served by a loopback node:http server (127.0.0.1, random port), like `kodi tickets serve`; Ctrl+C stops it.\n• Search + status filter, empty & no-preview states, stale badge, light/dark from the OS." },
+    "rules": { "x": 2720, "y": 1100, "w": 420, "fill": "green", "text": "Rules the drawing can't show:\n• Folder = paths.design from .claude/kodi-dev.yaml (default docs/artifacts).\n• Order: newest README date first; unlisted folders last, by name.\n• Entry file: index.html → the only/first *.html → first image (png/jpg/svg/webp) → the link in the README row → none.\n• Stale: the newest file mtime in the folder is after the row's date.\n• The server serves ONLY files inside the design folder (no .., no symlinks out); read-only.\n• Picking one artifact in the terminal opens its entry directly (file or link) and exits — no server." },
+    "open": { "x": 2720, "y": 1600, "w": 420, "fill": "pink", "text": "Opening a card in the gallery opens the artifact's entry in a new tab, served from the same loopback server, so relative assets resolve." }
+  },
+  "designSystems": []
+}

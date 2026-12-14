@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { registerAddCommand } from './commands/add.js';
+import { registerArtifactsCommand } from './commands/artifacts.js';
 import { registerGateCommand } from './commands/gate.js';
 import { registerHookCommand } from './commands/hook.js';
 import { registerInitCommand } from './commands/init.js';
@@ -23,6 +24,7 @@ registerTicketsCommand(program);
 registerGuardCommand(program);
 registerServeCommand(program);
 registerPrCommand(program);
+registerArtifactsCommand(program);
 registerGateCommand(program);
 registerHookCommand(program);
 registerInitCommand(program);
