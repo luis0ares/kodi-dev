@@ -22,7 +22,6 @@ import {
   type ArtifactKind,
   type ArtifactPaths,
   type BoardConfig,
-  type ProviderName,
 } from '../config.js';
 import { DEFAULT_COLUMNS } from '../providers/azure.js';
 import {
@@ -380,12 +379,6 @@ function pruneRetiredAssets(root: string): string[] {
 
 export interface InstallOptions {
   assetsDir?: string;
-  /**
-   * The configured board provider. The tickets folder is the LOCAL provider's ticket
-   * store; the azure board keeps its tickets on the remote, so it is not scaffolded
-   * for azure. Defaults to `local`.
-   */
-  provider?: ProviderName;
   /** The artifact folders to scaffold; a kind left out takes its default. */
   paths?: Partial<ArtifactPaths>;
 }
@@ -431,14 +424,8 @@ export function installHarness(root: string, opts: InstallOptions = {}): string[
     ...pruneRetiredAssets(root),
   );
 
-  // The tickets folder is the local provider's store; an azure board keeps its
-  // tickets on the remote. Autopilot reports are created by the first run.
-  const provider = opts.provider ?? 'local';
   const paths = artifactPaths({ paths: opts.paths });
-  for (const kind of ARTIFACT_KINDS) {
-    if (kind === 'autopilot' || (kind === 'tickets' && provider !== 'local')) continue;
-    mkdirSync(join(root, paths[kind]), { recursive: true });
-  }
+  for (const kind of ARTIFACT_KINDS) mkdirSync(join(root, paths[kind]), { recursive: true });
 
   return changed;
 }
@@ -664,11 +651,10 @@ export async function configureBoard(
 /**
  * Ask where each kind of artifact is written, one folder at a time, each prefilled
  * with what the project already uses or the default. A folder given as a flag is not
- * asked. The tickets folder is asked only for the local board, which stores them.
+ * asked.
  */
 export async function askArtifactPaths(
   prompter: Prompter,
-  provider: ProviderName,
   current: Partial<ArtifactPaths> = {},
   given: Partial<ArtifactPaths> = {},
 ): Promise<ArtifactPaths> {
@@ -676,7 +662,6 @@ export async function askArtifactPaths(
   const out = { ...base };
   for (const kind of ARTIFACT_KINDS) {
     if (given[kind]) out[kind] = given[kind]!;
-    else if (kind === 'tickets' && provider !== 'local') continue;
     else {
       const answer = await prompter.input(`Folder for ${ARTIFACT_DESCRIPTIONS[kind]}`, base[kind]);
       out[kind] = answer.trim() || base[kind];
@@ -732,7 +717,7 @@ export async function runInit(
   const existing = readExistingConfig(root);
   const { kodiVersion: _v, paths: _p, ...existingBoard } = existing ?? { provider: 'local' };
   const board = opts.keepBoard && existing ? existingBoard : await configureBoard(prompter, opts);
-  const paths = await askArtifactPaths(prompter, board.provider, existing?.paths, opts.paths);
+  const paths = await askArtifactPaths(prompter, existing?.paths, opts.paths);
   const config: BoardConfig = {
     ...board,
     kodiVersion: opts.kodiVersion ?? KODI_VERSION,
@@ -742,7 +727,6 @@ export async function runInit(
     ...(existing?.sourceBranch ? { sourceBranch: existing.sourceBranch } : {}),
   };
   const changed = installHarness(root, {
-    provider: config.provider,
     paths,
     assetsDir: opts.assetsDir,
   });

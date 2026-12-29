@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { artifactPaths, loadBoardConfig } from './config.js';
+import { legacyArtifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
 import {
   changedFiles,
@@ -238,9 +238,9 @@ export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
 /** The project's artifact folders; an unreadable config reads as the defaults. */
 function configuredPaths(dir: string) {
   try {
-    return artifactPaths(loadBoardConfig(dir));
+    return legacyArtifactPaths(loadBoardConfig(dir));
   } catch {
-    return artifactPaths();
+    return legacyArtifactPaths();
   }
 }
 

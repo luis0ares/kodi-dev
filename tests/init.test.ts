@@ -321,9 +321,11 @@ describe('installHarness (files only)', () => {
     }
     // every law the completion rule stated is enforced by the CLI now
     expect(existsSync(join(dir, '.claude/rules/ticket-completion.md'))).toBe(false);
-    expect(existsSync(join(dir, 'docs/adr'))).toBe(true);
-    // Default provider is local → the local ticket store IS scaffolded.
-    expect(existsSync(join(dir, 'docs/tickets'))).toBe(true);
+    // only the two folders kodi writes to are scaffolded
+    expect(existsSync(join(dir, 'docs/artifacts'))).toBe(true);
+    expect(existsSync(join(dir, 'docs/hld'))).toBe(true);
+    expect(existsSync(join(dir, 'docs/adr'))).toBe(false);
+    expect(existsSync(join(dir, 'docs/tickets'))).toBe(false);
     // the board state file is NOT written by installHarness (the wizard writes it)
     expect(existsSync(join(dir, '.claude/kodi-dev.yaml'))).toBe(false);
   });
@@ -395,18 +397,6 @@ describe('installHarness (files only)', () => {
       expect.arrayContaining(['.claude/settings.json (hooks + permissions + env)']),
     );
   });
-
-  it.each(['azure'] as const)(
-    'does NOT scaffold docs/tickets for the %s provider (remote board owns its tickets)',
-    (provider) => {
-      installHarness(dir, { assetsDir: REPO_ASSETS, provider });
-      // Remote board: no local ticket store…
-      expect(existsSync(join(dir, 'docs/tickets'))).toBe(false);
-      // …but the provider-independent docs scaffold is still installed.
-      expect(existsSync(join(dir, 'docs/adr'))).toBe(true);
-      expect(existsSync(join(dir, 'docs/prd'))).toBe(true);
-    },
-  );
 });
 
 describe('normalizeOrgUrl', () => {

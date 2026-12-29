@@ -13,7 +13,13 @@ import {
   runInit,
 } from '../src/commands/init.js';
 import { upgradeProject } from '../src/commands/upgrade.js';
-import { artifactPaths, DEFAULT_ARTIFACT_PATHS, localPaths } from '../src/config.js';
+import {
+  artifactPaths,
+  DEFAULT_ARTIFACT_PATHS,
+  LEGACY_ARTIFACT_PATHS,
+  legacyArtifactPaths,
+  localPaths,
+} from '../src/config.js';
 import { guardAdr } from '../src/hooks.js';
 import type { Prompter } from '../src/prompt.js';
 import { version } from '../package.json';
@@ -51,36 +57,41 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('artifact folders', () => {
   it('default under docs/, and a configured one wins', () => {
     expect(artifactPaths()).toEqual(DEFAULT_ARTIFACT_PATHS);
-    expect(artifactPaths({ paths: { prd: 'specs/prd/', adr: './decisions' } })).toMatchObject({
-      prd: 'specs/prd',
-      adr: 'decisions',
-      plan: 'docs/plan',
+    expect(artifactPaths({ paths: { hld: 'specs/hld/', design: './mockups' } })).toEqual({
+      hld: 'specs/hld',
+      design: 'mockups',
     });
   });
 
-  it('asks every folder, each prefilled, and skips tickets on azure', async () => {
-    const { prompter, asked } = scripted(['', 'specs/prd']); // design kept, prd changed
-    const paths = await askArtifactPaths(prompter, 'local');
-    expect(asked.map(([, def]) => def)).toEqual(Object.values(DEFAULT_ARTIFACT_PATHS));
-    expect(paths.prd).toBe('specs/prd');
+  it('holds only the design and hld folders, whatever an old config still names', () => {
+    expect(Object.keys(DEFAULT_ARTIFACT_PATHS)).toEqual(['design', 'hld']);
+    expect(artifactPaths({ paths: { prd: 'specs/prd', tickets: 'work/tickets' } })).toEqual(
+      DEFAULT_ARTIFACT_PATHS,
+    );
+  });
 
-    const azure = scripted();
-    await askArtifactPaths(azure.prompter, 'azure');
-    expect(azure.asked.some(([m]) => m.includes('tickets'))).toBe(false);
+  it('asks every folder, each prefilled', async () => {
+    const { prompter, asked } = scripted(['', 'specs/hld']); // design kept, hld changed
+    const paths = await askArtifactPaths(prompter);
+    expect(asked.map(([, def]) => def)).toEqual(Object.values(DEFAULT_ARTIFACT_PATHS));
+    expect(paths.hld).toBe('specs/hld');
   });
 
   it('does not ask a folder given as a flag', async () => {
     const { prompter, asked } = scripted();
-    const paths = await askArtifactPaths(prompter, 'local', {}, parsePathFlags(['adr=arch/adr']));
-    expect(paths.adr).toBe('arch/adr');
-    expect(asked.some(([m]) => m.includes('decision'))).toBe(false);
+    const paths = await askArtifactPaths(prompter, {}, parsePathFlags(['hld=arch/hld']));
+    expect(paths.hld).toBe('arch/hld');
+    expect(asked.some(([m]) => m.includes('HLD'))).toBe(false);
   });
 
   it('refuses a --path that names no kind', () => {
     expect(() => parsePathFlags(['specs=x'])).toThrow(/kind one of/);
+    expect(() => parsePathFlags(['prd=specs/prd'])).toThrow(/kind one of/);
   });
 
-  it('puts the local board in the configured tickets folder', () => {
+  it('reads the folders of a project not yet upgraded from 1.x', () => {
+    expect(legacyArtifactPaths()).toEqual(LEGACY_ARTIFACT_PATHS);
+    expect(legacyArtifactPaths({ paths: { adr: './arch/' } }).adr).toBe('arch');
     mkdirSync(join(dir, '.claude'));
     writeFileSync(
       join(dir, '.claude', 'kodi-dev.yaml'),
@@ -92,13 +103,14 @@ describe('artifact folders', () => {
 
 describe('init', () => {
   it('records the kodi version and the folders, and scaffolds them', async () => {
-    const { prompter } = scripted(['', 'specs/prd']); // design kept, prd changed
+    const { prompter } = scripted(['', 'specs/hld']); // design kept, hld changed
     await runInit(dir, prompter, { provider: 'local', assetsDir: ASSETS });
     const cfg = config();
     expect(cfg.kodiVersion).toBe(version);
-    expect(cfg.paths.prd).toBe('specs/prd');
+    expect(cfg.paths).toEqual({ design: 'docs/artifacts', hld: 'specs/hld' });
     expect(cfg.prefix).toBeUndefined();
-    expect(existsSync(join(dir, 'specs', 'prd'))).toBe(true);
+    expect(existsSync(join(dir, 'specs', 'hld'))).toBe(true);
+    expect(existsSync(join(dir, 'docs', 'hld'))).toBe(false);
     expect(existsSync(join(dir, 'docs', 'prd'))).toBe(false);
   });
 
@@ -106,12 +118,12 @@ describe('init', () => {
     mkdirSync(join(dir, '.claude'));
     writeFileSync(
       join(dir, '.claude', 'kodi-dev.yaml'),
-      'provider: local\nprefix: KODI\nworktreesDir: wt\nsourceBranch: develop\npaths:\n  plan: p\n',
+      'provider: local\nprefix: KODI\nworktreesDir: wt\nsourceBranch: develop\npaths:\n  hld: h\n',
     );
     const { prompter, asked } = scripted();
     await runInit(dir, prompter, { provider: 'local', assetsDir: ASSETS });
     expect(config()).toMatchObject({ prefix: 'KODI', worktreesDir: 'wt', sourceBranch: 'develop' });
-    expect(asked.find(([m]) => m.includes('technical plans'))?.[1]).toBe('p');
+    expect(asked.find(([m]) => m.includes('one folder per HLD'))?.[1]).toBe('h');
   });
 
   it('denies upgrade to agents, as it does init', () => {
@@ -135,8 +147,11 @@ describe('upgrade', () => {
     expect(config()).toMatchObject({ kodiVersion: '9.9.9', paths: { prd: 'specs/prd' } });
     // every folder kind is written out, the ones the project lacked at their default
     expect(config().paths).toEqual({ ...DEFAULT_ARTIFACT_PATHS, prd: 'specs/prd' });
-    expect(out.kind === 'upgraded' && out.lines).toContain(
-      'paths.design: docs/artifacts (new folder, default)',
+    expect(out.kind === 'upgraded' && out.lines).toEqual(
+      expect.arrayContaining([
+        'paths.design: docs/artifacts (new folder, default)',
+        'paths.hld: docs/hld (new folder, default)',
+      ]),
     );
     expect(existsSync(join(dir, '.claude', 'agents', 'engineer.md'))).toBe(true);
     expect(existsSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'))).toBe(false);
@@ -184,8 +199,8 @@ describe('upgrade', () => {
 
 describe('the session sees the folders and the version', () => {
   it('injects the configured folders', () => {
-    const text = orchestratorBootstrap(artifactPaths({ paths: { prd: 'specs/prd' } }));
-    expect(text).toContain('`prd` → `specs/prd/`');
+    const text = orchestratorBootstrap(artifactPaths({ paths: { hld: 'specs/hld' } }));
+    expect(text).toContain('`hld` → `specs/hld/`');
     expect(text).not.toContain('## Version');
   });
 

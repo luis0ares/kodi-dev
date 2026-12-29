@@ -56,10 +56,9 @@ export async function upgradeProject(
   const config: BoardConfig = {
     ...existing,
     kodiVersion: running,
-    paths: artifactPaths(existing),
+    paths: { ...existing.paths, ...artifactPaths(existing) },
   };
   const lines = installHarness(root, {
-    provider: config.provider,
     paths: config.paths,
     assetsDir: opts.assetsDir,
   });

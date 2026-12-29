@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import {
-  artifactPaths,
   DEFAULT_WORKTREES_DIR,
   findProjectRoot,
+  legacyArtifactPaths,
   loadBoardConfig,
 } from '../config.js';
 import { DEFAULT_REMOTE, startAutopilotGit, startSliceGit, startWaveGit } from '../git.js';
@@ -700,7 +700,7 @@ function treeNodeToJson(node: TreeNode): unknown {
  * not migrate, and instructs the user how to proceed.
  */
 function renderLegacyRefusal(report: LegacyDataReport): string {
-  const base = artifactPaths(loadBoardConfig()).tickets;
+  const base = legacyArtifactPaths(loadBoardConfig()).tickets;
   const list = report.folders.map((f) => `${base}/${f}`).join(' and ');
   const files = `${report.ticketCount} ticket file${report.ticketCount === 1 ? '' : 's'}`;
   return (
