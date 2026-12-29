@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kodi server</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.kd{--bg:#fafafa;--panel:#ffffff;--side:#f4f4f5;--fg:#18181b;--muted:#71717a;--faint:#a1a1aa;--line:#e4e4e7;--hover:#ececef;--accent:#4f46e5;--accent-soft:#eef2ff;--accent-fg:#4338ca;--code:#f4f4f5;--shadow:0 24px 64px rgba(24,24,27,.18);--scrim:rgba(24,24,27,.32);--dot:#d4d4d8;--frame:#ffffff}
+.kd.dark{--bg:#09090b;--panel:#111113;--side:#0c0c0e;--fg:#ededef;--muted:#8b8b94;--faint:#5c5c66;--line:#232328;--hover:#1b1b20;--accent:#818cf8;--accent-soft:rgba(129,140,248,.14);--accent-fg:#a5b4fc;--code:#18181c;--shadow:0 24px 64px rgba(0,0,0,.6);--scrim:rgba(0,0,0,.55);--dot:#26262c;--frame:#1c1c21}
+a{color:var(--accent-fg)}a:hover{color:var(--accent)}
+.hv:hover{background:var(--hover)}
+.lk:hover{background:var(--accent-soft);border-color:var(--accent)}
+.card:hover{border-color:var(--faint)}
+.ib:disabled{opacity:.35;cursor:not-allowed}
+.ib:not(:disabled):hover{background:var(--hover)}
+.noselect{user-select:none;-webkit-user-select:none}
+</style>
+</helmet>
+<div class="kd {{themeClass}}" style="position: relative; height: 100vh; min-height: 640px; width: 100%; display: flex; background: var(--bg); color: var(--fg); font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 13px; line-height: 1.45; overflow: hidden">
+
+<aside style="flex: 0 0 auto; width: {{sideW}}; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 10px 8px; box-sizing: border-box; gap: 4px; position: relative; z-index: 2">
+<div style="display: flex; align-items: center; gap: 8px; padding: 2px 4px 10px">
+<div onClick="{{goProjects}}" title="All projects" style="flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; background: var(--fg); color: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer">k</div>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+<button class="hv" onClick="{{toggleSwitcher}}" style="flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 7px; padding: 5px 8px; font: inherit; font-weight: 600; cursor: pointer; text-align: left">
+<span style="flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{projectLabel}}</span>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--muted)"><path d="M7 10l5 5 5-5"></path></svg>
+</button>
+</sc-if>
+</div>
+
+<sc-if value="{{switcherOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; top: 46px; left: 42px; right: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); padding: 4px; z-index: 5">
+<div style="padding: 6px 8px 4px; font-size: 11px; color: var(--muted)">Projects</div>
+<sc-for list="{{projects}}" as="pr" hint-placeholder-count="2">
+<div class="hv" onClick="{{pr.pick}}" style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer">
+<span style="flex: 1 1 auto; font-weight: 500">{{pr.name}}</span>
+<sc-if value="{{pr.current}}" hint-placeholder-val="{{ false }}"><span style="color: var(--accent-fg)">✓</span></sc-if>
+</div>
+</sc-for>
+<div style="height: 1px; background: var(--line); margin: 4px 0"></div>
+<div class="hv" onClick="{{goProjects}}" style="padding: 6px 8px; border-radius: 6px; cursor: pointer; color: var(--muted)">All projects</div>
+</div>
+</sc-if>
+
+<sc-if value="{{inProject}}" hint-placeholder-val="{{ true }}">
+<nav style="display: flex; flex-direction: column; gap: 2px">
+<div class="hv" onClick="{{goArtifacts}}" title="Artifacts" style="{{navArt}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="1.5"></rect><circle cx="17" cy="7" r="4"></circle><path d="M3 21l4-7 4 7z"></path><rect x="13" y="13" width="8" height="8" rx="1.5"></rect></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span style="flex: 1 1 auto">Artifacts</span><span style="font-size: 11px; color: var(--muted)">{{artifactCount}}</span></sc-if>
+</div>
+<div class="hv" onClick="{{goTickets}}" title="Tickets" style="{{navTic}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="10" y="4" width="5" height="10" rx="1.5"></rect><rect x="17" y="4" width="4" height="13" rx="1.5"></rect></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span style="flex: 1 1 auto">Tickets</span><span style="font-size: 11px; color: var(--muted)">{{ticketCount}}</span></sc-if>
+</div>
+<div class="hv" onClick="{{goDocuments}}" title="Documents" style="{{navDoc}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h9l5 5v13H5z"></path><path d="M14 3v5h5"></path><path d="M8 13h8M8 17h5"></path></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span style="flex: 1 1 auto">Documents</span><span style="font-size: 11px; color: var(--muted)">29</span></sc-if>
+</div>
+</nav>
+</sc-if>
+
+<div style="flex: 1 1 auto"></div>
+
+<div class="hv" onClick="{{toggleTheme}}" title="{{themeTitle}}" style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 7px; cursor: pointer; color: var(--muted)">
+<sc-if value="{{isDark}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></sc-if>
+<sc-if value="{{isLight}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"></path></svg></sc-if>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>{{themeTitle}}</span></sc-if>
+</div>
+<div class="hv" onClick="{{toggleSide}}" title="{{sideTitle}}" style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 7px; cursor: pointer; color: var(--muted)">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>Collapse</span></sc-if>
+</div>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 6px; padding: 8px 8px 2px; font-size: 11px; color: var(--muted)"><span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981"></span>127.0.0.1:41000</div>
+</sc-if>
+</aside>
+
+<main style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto">
+<header style="height: 48px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--panel)">
+<span style="color: var(--muted)">{{crumbProject}}</span>
+<sc-if value="{{inProject}}" hint-placeholder-val="{{ true }}"><span style="color: var(--faint)">/</span></sc-if>
+<span style="font-weight: 600">{{crumbPage}}</span>
+<sc-if value="{{isCanvas}}" hint-placeholder-val="{{ false }}"><span style="color: var(--faint)">/</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">{{canvas.slug}}</span></sc-if>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; color: var(--faint); width: 220px; max-width: 40%">
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<span>Search IDs and names</span>
+<span style="margin-left: auto; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px">/</span>
+</div>
+</header>
+
+<sc-if value="{{isProjects}}" hint-placeholder-val="{{ false }}">
+<section style="padding: 28px 32px; max-width: 980px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+<div>
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Projects</h1>
+<p style="margin: 4px 0 0; color: var(--muted)">2 projects registered on this kodi server</p>
+</div>
+<div style="border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden">
+<sc-for list="{{projects}}" as="pr" hint-placeholder-count="2">
+<div class="hv" onClick="{{pr.pick}}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); cursor: pointer">
+<div style="flex: 1 1 260px; min-width: 0">
+<div style="font-weight: 600; font-size: 14px">{{pr.name}}</div>
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{pr.path}}</div>
+</div>
+<div style="display: flex; gap: 18px; color: var(--muted); font-size: 12px">
+<span><b style="color: var(--fg); font-weight: 600">{{pr.artifacts}}</b> artifacts</span>
+<span><b style="color: var(--fg); font-weight: 600">{{pr.tickets}}</b> tickets</span>
+<span><b style="color: var(--fg); font-weight: 600">{{pr.docs}}</b> documents</span>
+</div>
+<span style="color: var(--faint)">→</span>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isArtifacts}}" hint-placeholder-val="{{ false }}">
+<section style="padding: 24px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Artifacts</h1>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted)">docs/artifacts</span>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel)">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+<span onClick="{{f.pick}}" style="{{f.style}}">{{f.label}} <span style="color: var(--muted)">{{f.count}}</span></span>
+</sc-for>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px">
+<sc-for list="{{artifacts}}" as="a" hint-placeholder-count="6">
+<div class="card" onClick="{{a.open}}" style="border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; cursor: pointer">
+<div style="height: 128px; background: var(--code); border-bottom: 1px solid var(--line); padding: 14px; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="grid-column: span 3; height: 10px; border-radius: 3px; background: var(--line)"></div>
+<div style="height: 64px; border-radius: 4px; background: var(--frame); border: 1px solid var(--line)"></div>
+<div style="height: 64px; border-radius: 4px; background: var(--frame); border: 1px solid var(--line)"></div>
+<div style="height: 64px; border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--line)"></div>
+</div>
+<div style="padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1 1 auto; min-width: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{a.slug}}</span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted)"><span style="{{a.dot}}"></span>{{a.status}}</span>
+</div>
+<div style="color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{a.note}}</div>
+<div style="color: var(--faint); font-size: 11px">{{a.meta}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isCanvas}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel)">
+<button class="ib" onClick="{{goArtifacts}}" style="border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer">← Artifacts</button>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted)"><span style="{{canvas.dot}}"></span>{{canvas.status}}</span>
+<span style="color: var(--faint); font-size: 12px">{{canvas.meta}}</span>
+<div style="flex: 1 1 auto"></div>
+<span style="border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 12px">Page: Flows ▾</span>
+<div style="display: flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden">
+<button class="ib" onClick="{{zoomOut}}" style="border: 0; background: transparent; color: var(--fg); padding: 4px 10px; font: inherit; cursor: pointer">−</button>
+<span style="min-width: 44px; text-align: center; font-size: 12px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); padding: 4px 0">{{zoomLabel}}</span>
+<button class="ib" onClick="{{zoomIn}}" style="border: 0; background: transparent; color: var(--fg); padding: 4px 10px; font: inherit; cursor: pointer">+</button>
+</div>
+<button class="ib" onClick="{{fit}}" style="border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer">Fit</button>
+<a href="https://claude.ai" style="border-radius: 6px; padding: 4px 10px; background: var(--fg); color: var(--bg); text-decoration: none; font-size: 12px">Open original ↗</a>
+</div>
+<div class="noselect" onMouseDown="{{panStart}}" onMouseMove="{{panMove}}" onMouseUp="{{panEnd}}" onMouseLeave="{{panEnd}}" style="position: relative; flex: 1 1 auto; overflow: hidden; cursor: {{panCursor}}; background-color: var(--bg); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 20px 20px">
+<div style="position: absolute; top: 0; left: 0; transform-origin: 0 0; transform: {{worldTransform}}">
+<div style="position: absolute; left: 0; top: -240px; font-size: 64px; font-weight: 700; white-space: nowrap; color: var(--fg)">Schedule to resolve</div>
+<sc-for list="{{frames}}" as="fr" hint-placeholder-count="3">
+<div style="position: absolute; left: {{fr.x}}; top: 0; width: 560px">
+<div style="display: flex; align-items: center; gap: 6px; padding-bottom: 8px; font-size: 18px; color: var(--muted)"><span>{{fr.title}}</span><sc-if value="{{fr.live}}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff">Interactive</span></sc-if></div>
+<div style="height: 380px; background: var(--frame); border: 1px solid var(--line); border-radius: 6px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08)">
+<div style="height: 22px; width: 60%; border-radius: 4px; background: var(--line)"></div>
+<div style="height: 12px; width: 85%; border-radius: 4px; background: var(--hover)"></div>
+<div style="height: 12px; width: 70%; border-radius: 4px; background: var(--hover)"></div>
+<div style="flex: 1 1 auto; border-radius: 6px; background: var(--accent-soft)"></div>
+<div style="height: 34px; width: 140px; border-radius: 6px; background: var(--accent)"></div>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="position: absolute; left: 16px; bottom: 14px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px">Drag to pan · ⌘ + wheel to zoom · double-click a frame to open it</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isTickets}}" hint-placeholder-val="{{ false }}">
+<section style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Tickets</h1>
+<span style="color: var(--muted)">Azure DevOps · EPR-V2 · Sprint 14</span>
+<div style="flex: 1 1 auto"></div>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981"></span>Live</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start">
+<sc-for list="{{columns}}" as="col" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px; padding: 2px 4px">
+<span style="{{col.dot}}"></span>
+<span style="font-weight: 600">{{col.name}}</span>
+<span style="color: var(--muted)">{{col.count}}</span>
+</div>
+<sc-for list="{{col.tickets}}" as="t" hint-placeholder-count="2">
+<div class="card" onClick="{{t.open}}" style="border: 1px solid var(--line); border-radius: 9px; background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted)">{{t.key}}</span>
+<span style="margin-left: auto; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted)">{{t.hld}}</span>
+</div>
+<div style="font-weight: 500">{{t.name}}</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="flex: 1 1 auto; height: 4px; border-radius: 999px; background: var(--hover); overflow: hidden"><div style="height: 4px; width: {{t.pct}}; background: var(--accent)"></div></div>
+<span style="font-size: 11px; color: var(--muted)">{{t.subs}}</span>
+</div>
+<sc-if value="{{t.hasDep}}" hint-placeholder-val="{{ false }}"><div style="font-size: 11px; color: var(--muted)">after <span style="font-family: 'JetBrains Mono', ui-monospace, monospace">{{t.dep}}</span></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{col.empty}}" hint-placeholder-val="{{ false }}"><div style="border: 1px dashed var(--line); border-radius: 9px; padding: 14px; text-align: center; color: var(--faint); font-size: 12px">Nothing here</div></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isDocuments}}" hint-placeholder-val="{{ false }}">
+<section style="padding: 20px 24px; max-width: 1100px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Documents</h1>
+<span style="color: var(--muted)">29 HLDs · 171 documents</span>
+<div style="flex: 1 1 auto"></div>
+<div style="display: flex; gap: 12px; font-size: 12px; color: var(--muted)">
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span>draft</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #f59e0b"></span>review</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #10b981"></span>approved</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #ef4444"></span>deprecated</span>
+</div>
+</div>
+<div style="border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden">
+<sc-for list="{{tree}}" as="g" hint-placeholder-count="4">
+<div style="border-bottom: 1px solid var(--line)">
+<div class="hv" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px">
+<span onClick="{{g.toggle}}" style="width: 16px; color: var(--muted); cursor: pointer; text-align: center">{{g.chevron}}</span>
+<div onClick="{{g.open}}" style="flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted)">{{g.id}}</span>
+<span style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.name}}</span>
+<span style="font-size: 12px; color: var(--faint)">{{g.type}}</span>
+<span style="{{g.dot}}" title="{{g.status}}"></span>
+</div>
+<span style="font-size: 12px; color: var(--muted)">{{g.count}}</span>
+<span style="font-size: 12px; color: var(--muted); min-width: 64px; text-align: right">{{g.tickets}}</span>
+</div>
+<sc-if value="{{g.isOpen}}" hint-placeholder-val="{{ true }}">
+<div style="padding: 0 12px 8px 38px">
+<sc-for list="{{g.children}}" as="d" hint-placeholder-count="3">
+<div class="hv" onClick="{{d.open}}" style="display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; cursor: pointer; margin-left: {{d.indent}}; border-left: 1px solid var(--line)">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted); min-width: 66px">{{d.id}}</span>
+<span style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{d.name}}</span>
+<span style="font-size: 12px; color: var(--faint)">{{d.type}}</span>
+<sc-if value="{{d.hasOq}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; padding: 0 6px; border-radius: 999px; background: rgba(245,158,11,.16); color: #b45309">{{d.oq}} open</span></sc-if>
+<span style="{{d.dot}}" title="{{d.status}}"></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+</main>
+
+<sc-if value="{{ticketOpen}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeTicket}}" style="position: absolute; inset: 0; background: var(--scrim); z-index: 10"></div>
+<div role="dialog" style="position: absolute; top: 72px; left: 50%; transform: translateX(-50%); width: 680px; max-width: calc(100% - 32px); max-height: 760px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 11; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line)">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted)">{{ticket.key}}</span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted)"><span style="{{ticket.dot}}"></span>{{ticket.status}}</span>
+<span style="font-size: 12px; color: var(--faint)">Azure #{{ticket.work}}</span>
+<button class="ib" onClick="{{closeTicket}}" style="margin-left: auto; border: 0; background: transparent; color: var(--muted); width: 28px; height: 28px; border-radius: 6px; font-size: 15px; cursor: pointer">✕</button>
+</div>
+<div style="padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600">{{ticket.name}}</h2>
+<div style="display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 12px; font-size: 12px">
+<span style="color: var(--muted)">HLD</span><span><span class="lk" onClick="{{ticket.openHld}}" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent-fg); cursor: pointer">{{ticket.hld}}</span></span>
+<span style="color: var(--muted)">Derived from</span><span><span class="lk" onClick="{{ticket.openPrd}}" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent-fg); cursor: pointer">{{ticket.prd}}</span></span>
+<span style="color: var(--muted)">Depends on</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px">{{ticket.depText}}</span>
+<span style="color: var(--muted)">Branch</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px">{{ticket.branch}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">What</h3>
+<p style="margin: 0; color: var(--muted)">{{ticket.what}}</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Sub tasks <span style="color: var(--muted); font-weight: 400">{{ticket.subs}}</span></h3>
+<div style="border: 1px solid var(--line); border-radius: 8px; overflow: hidden">
+<sc-for list="{{ticket.subList}}" as="s" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--line)">
+<span style="{{s.box}}">{{s.mark}}</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted)">{{s.id}}</span>
+<span style="flex: 1 1 auto">{{s.text}}</span>
+<span style="font-size: 11px; color: var(--faint)">#{{s.work}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600">Acceptance criteria</h3>
+<ol style="margin: 0; padding-left: 18px; color: var(--muted); display: flex; flex-direction: column; gap: 3px">
+<sc-for list="{{ticket.criteria}}" as="c" hint-placeholder-count="2"><li>{{c}}</li></sc-for>
+</ol>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeSheet}}" style="position: absolute; inset: 0; background: var(--scrim); z-index: 20"></div>
+<aside role="dialog" style="position: absolute; top: 0; right: 0; bottom: 0; width: 80%; min-width: 320px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: var(--shadow); z-index: 21; display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 16px; border-bottom: 1px solid var(--line)">
+<button class="ib" onClick="{{back}}" disabled="{{cannotBack}}" title="Back" style="border: 1px solid var(--line); background: transparent; color: var(--fg); width: 28px; height: 28px; border-radius: 6px; cursor: pointer">←</button>
+<button class="ib" onClick="{{forward}}" disabled="{{cannotForward}}" title="Forward" style="border: 1px solid var(--line); background: transparent; color: var(--fg); width: 28px; height: 28px; border-radius: 6px; cursor: pointer">→</button>
+<span style="font-size: 11px; color: var(--muted); margin: 0 6px">{{position}}</span>
+<sc-for list="{{trail}}" as="st" hint-placeholder-count="2">
+<sc-if value="{{st.sep}}" hint-placeholder-val="{{ false }}"><span style="color: var(--faint)">›</span></sc-if>
+<span onClick="{{st.go}}" style="{{st.style}}">{{st.id}}</span>
+</sc-for>
+<span style="margin-left: auto; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--faint)">?doc={{doc.id}}</span>
+<button class="ib" onClick="{{closeSheet}}" title="Close (Esc)" style="border: 0; background: transparent; color: var(--muted); width: 28px; height: 28px; border-radius: 6px; font-size: 15px; cursor: pointer">✕</button>
+</div>
+<div style="flex: 1 1 auto; overflow-y: auto; padding: 26px 36px 48px">
+<div style="max-width: 860px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted)">{{doc.id}}</span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted)"><span style="{{doc.dot}}"></span>{{doc.status}}</span>
+<span style="font-size: 12px; color: var(--faint)">{{doc.kindType}}</span>
+</div>
+<h2 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.01em">{{doc.name}}</h2>
+</div>
+<div style="border: 1px solid var(--line); border-radius: 9px; overflow: hidden">
+<div style="display: grid; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr)">
+<sc-for list="{{doc.fields}}" as="f" hint-placeholder-count="6">
+<div style="padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--code); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted)">{{f.key}}</div>
+<div style="padding: 5px 12px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 20px">
+<sc-for list="{{f.values}}" as="v" hint-placeholder-count="1">
+<sc-if value="{{v.link}}" hint-placeholder-val="{{ false }}"><span class="lk" onClick="{{v.go}}" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent-fg); cursor: pointer">{{v.text}}</span></sc-if>
+<sc-if value="{{v.plain}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: {{v.color}}">{{v.text}}</span></sc-if>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+<sc-for list="{{doc.sections}}" as="s" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h3 style="margin: 6px 0 0; font-size: 15px; font-weight: 600">{{s.title}}</h3>
+<sc-if value="{{s.isList}}" hint-placeholder-val="{{ true }}">
+<ul style="margin: 0; padding-left: 18px; color: var(--fg); display: flex; flex-direction: column; gap: 3px">
+<sc-for list="{{s.items}}" as="li" hint-placeholder-count="2"><li>{{li}}</li></sc-for>
+</ul>
+</sc-if>
+<sc-if value="{{s.isTable}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid var(--line); border-radius: 8px; overflow-x: auto">
+<sc-for list="{{s.rows}}" as="r" hint-placeholder-count="3">
+<div style="{{r.style}}">
+<sc-for list="{{r.cells}}" as="c" hint-placeholder-count="3">
+<div style="padding: 7px 10px; min-width: 0">
+<sc-if value="{{c.link}}" hint-placeholder-val="{{ false }}"><span class="lk" onClick="{{c.go}}" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent-fg); cursor: pointer">{{c.text}}</span></sc-if>
+<sc-if value="{{c.plain}}" hint-placeholder-val="{{ true }}"><span>{{c.text}}</span></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{s.isDiagram}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid var(--line); border-radius: 8px; padding: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px">
+<sc-for list="{{s.steps}}" as="b" hint-placeholder-count="4">
+<sc-if value="{{b.arrow}}" hint-placeholder-val="{{ false }}"><span style="color: var(--faint)">⟶</span></sc-if>
+<span style="padding: 8px 14px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent-soft); color: var(--accent-fg); font-size: 12px">{{b.label}}</span>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</aside>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      theme: null, collapsed: false, switcher: false, project: 'epr', route: 'documents',
+      filter: 'All', canvasSlug: 'schedule-to-resolve', pan: { x: 120, y: 280 }, zoom: 0.55, drag: null,
+      ticket: null, history: [], at: -1, closed: { 'HLD-0004': true },
+    };
+    this.onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (this.state.at >= 0) this.setState({ at: -1, history: [] });
+      else if (this.state.ticket) this.setState({ ticket: null });
+    };
+  }
+  componentDidMount() { document.addEventListener('keydown', this.onKey); }
+  componentWillUnmount() { document.removeEventListener('keydown', this.onKey); }
+
+  docs() {
+    const D = {};
+    const add = (id, kind, type, name, status, from, extra) => { D[id] = Object.assign({ id, kind, type, name, status, from, oq: 0, adrs: [], by: null }, extra || {}); };
+    add('HLD-0001', 'hld', 'module', 'Product foundation', 'approved', []);
+    add('PRD-0001', 'prd', 'product', 'Product vision', 'approved', ['HLD-0001'], { adrs: ['ADR-0001', 'ADR-0002'] });
+    add('ADR-0001', 'adr', 'lightweight', 'Clean architecture layering', 'approved', ['HLD-0001']);
+    add('ADR-0002', 'adr', 'lightweight', 'Code-enforced multi-tenancy', 'approved', ['HLD-0001']);
+    add('ADR-0003', 'adr', 'lightweight', 'Snowflake ids', 'approved', ['HLD-0001']);
+    add('ADR-0004', 'adr', 'full', 'Module-first backend, audience buckets', 'approved', ['HLD-0001']);
+    add('ADR-0005', 'adr', 'full', 'Module-first frontend', 'approved', ['HLD-0001']);
+    add('HLD-0002', 'hld', 'module', 'Engineering platform', 'approved', []);
+    add('PRD-0002', 'prd', 'general', 'Testing infrastructure', 'approved', ['HLD-0002']);
+    add('ADR-0006', 'adr', 'full', 'taskiq worker process', 'approved', ['HLD-0002']);
+    add('ADR-0007', 'adr', 'full', 'Worker redelivery cap and dead letters', 'approved', ['HLD-0002'], { by: 'ADR-0006' });
+    add('ADR-0008', 'adr', 'full', 'Container image pipeline', 'approved', ['HLD-0002']);
+    add('HLD-0003', 'hld', 'module', 'Authentication and security', 'approved', []);
+    add('PRD-0004', 'prd', 'module', 'Security hardening', 'approved', ['HLD-0003']);
+    add('PRD-0005', 'prd', 'feature', 'Single-tenant suppression', 'deprecated', ['HLD-0003'], { by: 'PRD-0006' });
+    add('PRD-0006', 'prd', 'feature', 'Staff email sign-in', 'approved', ['HLD-0003'], { adrs: ['ADR-0013', 'ADR-0015'] });
+    add('FDD-0003', 'fdd', 'feature', 'Staff sign-in flow', 'review', ['PRD-0006'], { adrs: ['ADR-0015'] });
+    add('PRD-0007', 'prd', 'feature', 'Remember email on sign-in', 'review', ['HLD-0003'], { oq: 1 });
+    add('ADR-0013', 'adr', 'lightweight', 'Opaque Redis session store', 'approved', ['HLD-0003']);
+    add('ADR-0014', 'adr', 'lightweight', 'Unified cookie auth', 'approved', ['HLD-0003']);
+    add('ADR-0015', 'adr', 'lightweight', 'Two-phase staff login', 'approved', ['HLD-0003']);
+    add('ADR-0016', 'adr', 'lightweight', 'Staff sign-in identity is the primary email', 'draft', ['HLD-0003'], { oq: 2 });
+    add('HLD-0004', 'hld', 'module', 'Localization', 'approved', []);
+    add('HLD-0005', 'hld', 'module', 'Team, roles and permissions', 'approved', []);
+    add('HLD-0006', 'hld', 'module', 'Design system', 'approved', []);
+    add('HLD-0007', 'hld', 'module', 'Patient portal', 'approved', []);
+    add('HLD-0008', 'hld', 'module', 'Tenancy and platform console', 'approved', []);
+    return D;
+  }
+
+  dot(status, size) {
+    const c = { draft: '#a1a1aa', review: '#f59e0b', approved: '#10b981', deprecated: '#ef4444', Pending: '#a1a1aa', 'In progress': '#3b82f6', 'To review': '#f59e0b', Done: '#10b981', Approved: '#10b981', Draft: '#a1a1aa' }[status] || '#a1a1aa';
+    const s = size || 7;
+    return `flex: 0 0 auto; width: ${s}px; height: ${s}px; border-radius: 50%; background: ${c}`;
+  }
+
+  tickets() {
+    return [
+      { key: 'TASK-0001', name: 'Staff email sign-in form', hld: 'HLD-0003', prd: 'PRD-0006', status: 'Done', done: 3, total: 3, dep: '', work: 1945 },
+      { key: 'TASK-0002', name: 'Session store on Redis', hld: 'HLD-0003', prd: 'PRD-0006', status: 'To review', done: 4, total: 4, dep: 'TASK-0001', work: 1949 },
+      { key: 'TASK-0003', name: 'Remember email on sign-in', hld: 'HLD-0003', prd: 'PRD-0007', status: 'In progress', done: 1, total: 3, dep: 'TASK-0001', work: 1953 },
+      { key: 'TASK-0006', name: 'Translation file per module', hld: 'HLD-0004', prd: 'PRD-0001', status: 'In progress', done: 2, total: 5, dep: '', work: 1961 },
+      { key: 'TASK-0004', name: 'Two-phase staff login', hld: 'HLD-0003', prd: 'PRD-0006', status: 'Pending', done: 0, total: 4, dep: 'TASK-0002', work: 1957 },
+      { key: 'TASK-0005', name: 'Locale switcher in the header', hld: 'HLD-0004', prd: 'PRD-0001', status: 'Pending', done: 0, total: 2, dep: '', work: 1959 },
+    ];
+  }
+
+  artifactsData() {
+    const A = (slug, status, note, day, files) => ({ slug, status, note, day, files });
+    return [
+      A('schedule-to-resolve', 'Approved', 'It’s approved.', '9 Dec 2026', 11),
+      A('clinic-interpretation-tables', 'Approved', 'the artifact looks fine', '3 Dec 2026', 6),
+      A('reports-and-audit-log', 'Approved', 'Approve as drawn', '30 Nov 2026', 25),
+      A('home-layouts-overview', 'Approved', 'ready for plan phase 1', '27 Nov 2026', 20),
+      A('header-account-menu', 'Approved', 'ready for plan', '26 Nov 2026', 7),
+      A('staff-home-layouts', 'Approved', 'approved, save it', '25 Nov 2026', 14),
+      A('chat-appointments-people', 'Approved', 'bring the artifact to this branch', '6 Nov 2026', 3),
+      A('unified-patient-chat', 'Approved', 'No note', '4 Nov 2026', 7),
+      A('appointment-proposals', 'Approved', 'No note', '3 Nov 2026', 10),
+      A('questionnaire-template-and-portal-pages', 'Draft', 'Waiting for the owner', '29 Oct 2026', 4),
+      A('questionnaire-assign', 'Approved', 'No note', '28 Oct 2026', 3),
+    ];
+  }
+
+  go(route) { this.setState({ route, switcher: false }); }
+  openDoc(id) { this.setState({ history: [id], at: 0, ticket: null }); }
+  follow(id) {
+    const { history, at } = this.state;
+    if (history[at] === id) return;
+    this.setState({ history: [...history.slice(0, at + 1), id], at: at + 1, ticket: null });
+  }
+
+  sectionsOf(d, D) {
+    const link = (t) => (D[t] ? { text: t, link: true, plain: false, go: () => this.follow(t) } : { text: t, link: false, plain: true });
+    const table = (head, rows) => {
+      const cols = `display: grid; grid-template-columns: repeat(${head.length}, minmax(120px, 1fr))`;
+      return [{ style: `${cols}; background: var(--code); font-weight: 600; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line)`, cells: head.map((h) => ({ text: h, link: false, plain: true })) }]
+        .concat(rows.map((r) => ({ style: `${cols}; border-bottom: 1px solid var(--line); font-size: 12px`, cells: r.map(link) })));
+    };
+    const S = (title, kind, body) => Object.assign({ title, isList: kind === 'list', isTable: kind === 'table', isDiagram: kind === 'diagram', items: [], rows: [], steps: [] }, body);
+    const children = Object.values(D).filter((x) => x.from.includes(d.id));
+    if (d.kind === 'hld') {
+      return [
+        S('1. Overview', 'table', { rows: table(['Item', 'Description'], [['What', d.name + ' for every clinic on the platform'], ['For whom', 'Clinic staff and the patients they follow'], ['Why', 'The capability the product cannot ship without']]) }),
+        S('5. High-Level Architecture', 'diagram', { steps: ['Web app', 'API', 'Module services', 'Postgres + Redis'].map((label, i) => ({ label, arrow: i > 0 })) }),
+        S('11. Derived Artifacts', 'table', { rows: table(['Artifact', 'Type', 'Name', 'ID'], children.map((c) => [c.kind, c.type, c.name, c.id])) }),
+      ];
+    }
+    if (d.kind === 'adr') {
+      return [
+        S('1. Context', 'list', { items: ['The code already decided this before any document said so.', 'Two modules depend on the choice being stable.'] }),
+        S('2. Decision', 'list', { items: ['We will keep ' + d.name.toLowerCase() + ' as the rule for every module.'] }),
+        S('3. Consequences', 'table', { rows: table(['Consequence', 'Type'], [['One way to do it across the codebase', 'positive'], ['A migration for the modules that differ', 'negative']]) }),
+      ];
+    }
+    return [
+      S('1. Overview', 'table', { rows: table(['Item', 'Description'], [['What', d.name], ['For whom', 'Clinic staff'], ['Why now', 'Phase 1 needs it']]) }),
+      S('7. Requirements', 'table', { rows: table(['ID', 'Requirement', 'Priority'], [['FR-01', 'Staff sign in with their primary email', 'Must'], ['FR-02', 'A failed attempt never says whether the email exists', 'Must'], ['NFR-01', 'Sign-in answers in under 300 ms at p95', 'Should']]) }),
+      S('13. Diagrams', 'diagram', { steps: ['Staff', 'Sign-in form', 'Session store', 'Home'].map((label, i) => ({ label, arrow: i > 0 })) }),
+    ];
+  }
+
+  renderVals() {
+    const st = this.state;
+    const dark = st.theme ? st.theme === 'dark' : Boolean(this.props.dark);
+    const D = this.docs();
+    const expanded = !st.collapsed;
+    const inProject = st.route !== 'projects';
+    const navStyle = (on) => `display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 7px; cursor: pointer; ${on ? 'background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line)' : 'color: var(--muted)'}`;
+    const T = this.tickets();
+
+    const projects = [
+      { name: 'epr', path: '/home/luis0ares/dynac/epr', artifacts: this.artifactsData().length, tickets: T.length, docs: 171 },
+      { name: 'new-xpto', path: '/home/luis0ares/dynac/new-xpto', artifacts: 1, tickets: 0, docs: 0 },
+    ].map((p) => Object.assign(p, { current: p.name === st.project && inProject, pick: () => this.setState({ project: p.name, route: 'documents', switcher: false }) }));
+
+    const all = this.artifactsData();
+    const filters = ['All', 'Approved', 'Draft'].map((label) => ({
+      label, count: label === 'All' ? all.length : all.filter((a) => a.status === label).length,
+      pick: () => this.setState({ filter: label }),
+      style: `padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; ${st.filter === label ? 'background: var(--hover); font-weight: 600' : ''}`,
+    }));
+    const artifacts = all.filter((a) => st.filter === 'All' || a.status === st.filter).map((a) => Object.assign({}, a, {
+      dot: this.dot(a.status, 6), meta: `${a.day} · canvas · ${a.files} files`,
+      open: () => this.setState({ route: 'canvas', canvasSlug: a.slug, pan: { x: 120, y: 280 }, zoom: 0.55 }),
+    }));
+    const canvasA = all.find((a) => a.slug === st.canvasSlug) || all[0];
+
+    const columns = ['Pending', 'In progress', 'To review', 'Done'].map((name) => {
+      const ts = T.filter((t) => t.status === name).map((t) => Object.assign({}, t, {
+        subs: `${t.done}/${t.total}`, pct: `${Math.round((t.done / t.total) * 100)}%`, hasDep: Boolean(t.dep),
+        open: () => this.setState({ ticket: t.key }),
+      }));
+      return { name, count: ts.length, tickets: ts, empty: ts.length === 0, dot: this.dot(name) };
+    });
+    const tk = T.find((t) => t.key === st.ticket);
+    const ticket = tk ? Object.assign({}, tk, {
+      dot: this.dot(tk.status), subs: `${tk.done} of ${tk.total} done`, depText: tk.dep || '—',
+      branch: `slice/${tk.key.toLowerCase()}`,
+      what: `Build "${tk.name}" as the PRD and its ADRs describe, behind the module's existing routes.`,
+      openHld: () => this.openDoc(tk.hld), openPrd: () => this.openDoc(tk.prd),
+      subList: Array.from({ length: tk.total }, (_, i) => ({
+        id: `ST-0${i + 1}`, text: ['Schema and migration', 'Endpoint and validation', 'Screen and states', 'Tests at the scoped gate', 'Translations'][i % 5],
+        work: tk.work + i + 1, mark: i < tk.done ? '✓' : '',
+        box: `width: 14px; height: 14px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; ${i < tk.done ? 'background: var(--accent); color: #fff' : 'border: 1px solid var(--faint)'}`,
+      })),
+      criteria: ['Every sub task is done or promoted', 'The scoped gate passes on the changed paths', 'No message reveals whether an email exists'],
+    }) : { key: '', subList: [], criteria: [] };
+
+    const tree = Object.values(D).filter((d) => d.kind === 'hld').map((h) => {
+      const rows = [];
+      const walk = (id, depth) => Object.values(D).filter((x) => x.from[0] === id).forEach((c) => {
+        rows.push({ id: c.id, name: c.name, type: c.type, status: c.status, dot: this.dot(c.status), hasOq: c.oq > 0, oq: c.oq, indent: `${depth * 18}px`, open: () => this.openDoc(c.id) });
+        walk(c.id, depth + 1);
+      });
+      walk(h.id, 0);
+      const isOpen = !st.closed[h.id] && rows.length > 0;
+      const tc = T.filter((t) => t.hld === h.id).length;
+      return {
+        id: h.id, name: h.name, type: h.type, status: h.status, dot: this.dot(h.status), children: rows, isOpen,
+        chevron: rows.length === 0 ? '' : isOpen ? '▾' : '▸',
+        count: rows.length ? `${rows.length} documents` : 'nothing derived yet',
+        tickets: `${tc} ticket${tc === 1 ? '' : 's'}`,
+        toggle: () => this.setState({ closed: Object.assign({}, st.closed, { [h.id]: isOpen }) }),
+        open: () => this.openDoc(h.id),
+      };
+    });
+
+    const id = st.at >= 0 ? st.history[st.at] : null;
+    let doc = { id: '', fields: [], sections: [] };
+    if (id && D[id]) {
+      const d = D[id];
+      const v = (t) => (D[t] ? { text: t, link: true, plain: false, go: () => this.follow(t) } : { text: t, link: false, plain: true, color: 'var(--fg)' });
+      const empty = (t) => ({ text: t, link: false, plain: true, color: 'var(--faint)' });
+      const fm = [['id', [{ text: id, link: false, plain: true, color: 'var(--fg)' }]], ['type', [v(d.type)]], ['status', [v(d.status)]], ['author', [v('Luis Soares')]], ['created', [v('2026-12-29 02:10 (UTC-03:00)')]], ['open_questions', [v(String(d.oq))]]];
+      if (d.kind !== 'hld') {
+        fm.push(['derived_from', d.from.map(v)]);
+        if (d.kind !== 'adr') fm.push(['related_adrs', d.adrs.length ? d.adrs.map(v) : [empty('[]')]]);
+        fm.push(['superseded_by', d.by ? [v(d.by)] : [empty('—')]]);
+      }
+      doc = { id, name: d.name, status: d.status, dot: this.dot(d.status), kindType: `${d.kind.toUpperCase()} · ${d.type}`, fields: fm.map(([key, values]) => ({ key, values })), sections: this.sectionsOf(d, D) };
+    }
+    const trail = st.history.map((h, i) => ({
+      id: h, sep: i > 0, go: () => this.setState({ at: i }),
+      style: `font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 2px 6px; border-radius: 5px; cursor: pointer; ${i === st.at ? 'background: var(--fg); color: var(--bg)' : 'color: var(--muted)'}`,
+    }));
+
+    const frames = [
+      { title: 'Patient picks a slot', x: '0px', live: true },
+      { title: 'Staff resolves a conflict', x: '640px', live: false },
+      { title: 'Confirmation', x: '1280px', live: false },
+    ];
+    const pageNames = { projects: 'All projects', artifacts: 'Artifacts', canvas: 'Artifacts', tickets: 'Tickets', documents: 'Documents' };
+
+    return {
+      themeClass: dark ? 'dark' : '', isDark: dark, isLight: !dark, themeTitle: dark ? 'Light theme' : 'Dark theme',
+      toggleTheme: () => this.setState({ theme: dark ? 'light' : 'dark' }),
+      expanded, sideW: expanded ? '232px' : '56px', sideTitle: expanded ? 'Collapse' : 'Expand',
+      toggleSide: () => this.setState({ collapsed: expanded, switcher: false }),
+      switcherOpen: st.switcher && expanded, toggleSwitcher: () => this.setState({ switcher: !st.switcher }),
+      projectLabel: inProject ? st.project : 'Choose a project', projects, inProject,
+      goProjects: () => this.go('projects'), goArtifacts: () => this.go('artifacts'), goTickets: () => this.go('tickets'), goDocuments: () => this.go('documents'),
+      navArt: navStyle(st.route === 'artifacts' || st.route === 'canvas'), navTic: navStyle(st.route === 'tickets'), navDoc: navStyle(st.route === 'documents'),
+      ticketCount: T.length, artifactCount: all.length,
+      crumbProject: inProject ? st.project : 'kodi', crumbPage: pageNames[st.route],
+      isProjects: st.route === 'projects', isArtifacts: st.route === 'artifacts', isCanvas: st.route === 'canvas', isTickets: st.route === 'tickets', isDocuments: st.route === 'documents',
+      filters, artifacts,
+      canvas: { slug: canvasA.slug, status: canvasA.status, dot: this.dot(canvasA.status, 6), meta: `${canvasA.day} · ${canvasA.files} files` },
+      frames, zoomLabel: `${Math.round(st.zoom * 100)}%`,
+      worldTransform: `translate(${st.pan.x}px, ${st.pan.y}px) scale(${st.zoom})`,
+      panCursor: st.drag ? 'grabbing' : 'grab',
+      panStart: (e) => { e.preventDefault(); this.setState({ drag: { x: e.clientX, y: e.clientY, px: st.pan.x, py: st.pan.y } }); },
+      panMove: (e) => { const g = this.state.drag; if (g) this.setState({ pan: { x: g.px + e.clientX - g.x, y: g.py + e.clientY - g.y } }); },
+      panEnd: () => { if (this.state.drag) this.setState({ drag: null }); },
+      zoomIn: () => this.setState({ zoom: Math.min(2, st.zoom * 1.2) }), zoomOut: () => this.setState({ zoom: Math.max(0.2, st.zoom / 1.2) }),
+      fit: () => this.setState({ zoom: 0.55, pan: { x: 120, y: 280 } }),
+      columns, ticketOpen: Boolean(tk), ticket, closeTicket: () => this.setState({ ticket: null }),
+      tree,
+      sheetOpen: Boolean(id), doc, trail, position: id ? `${st.at + 1} / ${st.history.length}` : '',
+      cannotBack: st.at <= 0, cannotForward: st.at >= st.history.length - 1,
+      back: () => st.at > 0 && this.setState({ at: st.at - 1 }), forward: () => st.at < st.history.length - 1 && this.setState({ at: st.at + 1 }),
+      closeSheet: () => this.setState({ history: [], at: -1 }),
+    };
+  }
+}
+</script>
+</body>
+</html>
