@@ -6,6 +6,7 @@ import { registerHookCommand } from './commands/hook.js';
 import { registerInitCommand } from './commands/init.js';
 import { registerPrCommand } from './commands/pr.js';
 import { registerServerCommand } from './commands/server.js';
+import { registerSpecCommand } from './commands/spec.js';
 import { registerGuardCommand, registerTicketsCommand } from './commands/tickets.js';
 import { registerUpdateCommand } from './commands/update.js';
 import { registerUpgradeCommand } from './commands/upgrade.js';
@@ -20,6 +21,7 @@ program
   .description(description)
   .version(version, '-v, --version', 'output the current version');
 
+registerSpecCommand(program);
 registerTicketsCommand(program);
 registerGuardCommand(program);
 registerPrCommand(program);
