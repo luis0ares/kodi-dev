@@ -62,7 +62,7 @@ const C4_RULE: Record<SpecKind, string> = {
 };
 
 /** The filled rows of the Open Questions table: the ones whose Question cell is written. */
-export function openQuestionCount(parsed: ParsedArtifact): number {
+export function openQuestionCount(parsed: Pick<ParsedArtifact, 'sections'>): number {
   const rows = parsed.sections.openQuestions;
   if (!Array.isArray(rows)) return 0;
   return rows.filter(
@@ -118,7 +118,10 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   }
 
   const keys = Object.keys(fm);
-  if (keys.join(',') !== def.frontMatterFields.join(',')) {
+  const expected = def.frontMatterFields.filter(
+    (f) => f in fm || !def.optionalFrontMatterFields?.includes(f),
+  );
+  if (keys.join(',') !== expected.join(',')) {
     add(
       'FM-02',
       'error',
@@ -170,7 +173,8 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
     }
   }
 
-  if (strict) {
+  // A ticket follows its type alone: a list its draft leaves empty stays empty.
+  if (strict && !ticket) {
     for (const [field, heading] of Object.entries(def.headings)) {
       if (field !== 'openQuestions' && isEmpty(parsed.sections[field])) {
         add(
@@ -198,10 +202,16 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   if (a.kind === 'prd') lintPrd(parsed, add);
   if (a.kind === 'fdd') lintFdd(index, a, parsed, add);
   if (a.kind === 'adr') lintAdr(index, a, parsed, add);
+  if (a.kind === 'ticket') lintTicket(index, a, parsed, add);
   return out;
 }
 
 type Add = (rule: string, severity: Severity, message: string) => void;
+
+/** What a document fails of its type, one line each, in the words of the document. */
+export function schemaIssues(def: TemplateDef, error: z.ZodError): string[] {
+  return error.issues.flatMap(flatten).map((issue) => `${where(def, issue.path)}${issue.message}`);
+}
 
 /**
  * A union error says only "invalid input". Take the branch that fits what was
@@ -415,6 +425,41 @@ function lintAdr(index: SpecIndex, a: SpecArtifact, parsed: ParsedArtifact, add:
     if (!['draft', 'review'].includes(statusOf(other))) continue;
     if (listOf(other, 'related_adrs').includes(a.id)) {
       add('ADR-07', 'warning', `${other.id} (${statusOf(other)}) still lists this deprecated ADR`);
+    }
+  }
+}
+
+function lintTicket(index: SpecIndex, a: SpecArtifact, parsed: ParsedArtifact, add: Add): void {
+  const edges = new Map(
+    index.all.filter((x) => x.kind === 'ticket').map((x) => [x.id, listOf(x, 'depends_on')]),
+  );
+  const reaches = (from: string, seen = new Set<string>()): boolean =>
+    (edges.get(from) ?? []).some((next) => {
+      if (next === a.id) return true;
+      if (seen.has(next)) return false;
+      seen.add(next);
+      return reaches(next, seen);
+    });
+  if (reaches(a.id)) add('TKT-02', 'error', 'depends_on leads back to this ticket');
+
+  const rows = parsed.sections.subTasks;
+  if (!Array.isArray(rows)) return;
+  const ids = (rows as Array<{ id?: string }>).map((r) => r.id ?? '');
+  const sequence = ids.map((_, i) => `ST-${String(i + 1).padStart(2, '0')}`);
+  if (ids.join(',') !== sequence.join(',')) {
+    add(
+      'TKT-04',
+      'error',
+      `Sub Tasks: IDs are [${ids.join(', ')}]; expected ${sequence.join(', ')}`,
+    );
+  }
+  for (const row of rows as Array<{ id?: string; status?: unknown; workItem?: unknown }>) {
+    for (const state of [row.status, row.workItem]) {
+      if (typeof state !== 'object' || state === null || !('promotedTo' in state)) continue;
+      const target = index.get(String(state.promotedTo));
+      if (target?.kind !== 'ticket') {
+        add('TKT-06', 'error', `Sub Tasks › ${row.id}: ${String(state.promotedTo)} does not exist`);
+      }
     }
   }
 }

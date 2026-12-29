@@ -18,7 +18,6 @@ import {
   DEFAULT_ARTIFACT_PATHS,
   LEGACY_ARTIFACT_PATHS,
   legacyArtifactPaths,
-  localPaths,
 } from '../src/config.js';
 import { guardAdr } from '../src/hooks.js';
 import type { Prompter } from '../src/prompt.js';
@@ -92,12 +91,9 @@ describe('artifact folders', () => {
   it('reads the folders of a project not yet upgraded from 1.x', () => {
     expect(legacyArtifactPaths()).toEqual(LEGACY_ARTIFACT_PATHS);
     expect(legacyArtifactPaths({ paths: { adr: './arch/' } }).adr).toBe('arch');
-    mkdirSync(join(dir, '.claude'));
-    writeFileSync(
-      join(dir, '.claude', 'kodi-dev.yaml'),
-      'provider: local\npaths:\n  tickets: work/tickets\n',
+    expect(legacyArtifactPaths({ paths: { tickets: 'work/tickets' } }).tickets).toBe(
+      'work/tickets',
     );
-    expect(localPaths(dir).root).toBe(join(dir, 'work', 'tickets'));
   });
 });
 

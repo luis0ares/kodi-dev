@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { legacyArtifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
@@ -176,34 +176,9 @@ export function parsePushes(command: string): PushIntent[] {
   return pushes;
 }
 
-/** An autopilot run's branch: a worktree on it holds a running report naming it. */
-function isRunningAutopilotBranch(root: string, branch: string, read: (args: string[]) => string) {
-  let porcelain = '';
-  try {
-    porcelain = read(['git', '-C', root, 'worktree', 'list', '--porcelain']);
-  } catch {
-    return false;
-  }
-  for (const block of porcelain.split('\n\n')) {
-    const path = /^worktree (.+)$/m.exec(block)?.[1];
-    if (!path || /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] !== branch) continue;
-    const dir = join(path, configuredPaths(path).autopilot);
-    if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir).filter((n) => n.endsWith('.md'))) {
-      const text = readFileSync(join(dir, f), 'utf-8');
-      if (
-        /^status:\s*running\s*$/m.test(text) &&
-        new RegExp(`^branch:\\s*${branch}\\s*$`, 'm').test(text)
-      )
-        return true;
-    }
-  }
-  return false;
-}
-
 /**
  * PreToolUse Bash: a forced push rewrites history someone may stand on. Only a
- * slice branch or the branch of a running autopilot run may take one.
+ * slice branch may take one.
  */
 export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
   const command = input.tool_input?.command;
@@ -219,16 +194,13 @@ export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
         branches = [];
       }
     }
-    const root = repoRoot(cwd, read) ?? cwd;
-    const bad = branches.find(
-      (b) => !b.startsWith('slice/kodi-') && !isRunningAutopilotBranch(root, b, read),
-    );
+    const bad = branches.find((b) => !b.startsWith('slice/'));
     if (bad !== undefined || !branches.length) {
       return {
         code: 2,
         stderr:
-          `refused: a forced push to "${bad ?? 'an unknown branch'}". Only slice/kodi-* ` +
-          `branches and a running autopilot run's branch may be force-pushed.`,
+          `refused: a forced push to "${bad ?? 'an unknown branch'}". Only slice/* ` +
+          `branches may be force-pushed.`,
       };
     }
   }

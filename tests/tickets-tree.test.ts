@@ -5,23 +5,22 @@ import {
   TREE_HEADING,
   type TreeNode,
 } from '../src/commands/tickets.js';
-import type { TicketStatus } from '../src/templates/legacy-ticket.js';
+import type { TicketStatus } from '../src/templates/ticket.js';
 import type { TicketRef } from '../src/providers/types.js';
 
 function ref(
   key: string,
   status: TicketStatus,
   dependencies: string[] = [],
-  title = `Ticket ${key}`,
+  name = `Ticket ${key}`,
 ): TicketRef {
   return {
     key,
-    title,
+    name,
     status,
     slug: key.toLowerCase(),
-    dependencies,
-    track: 'standard',
-    touch: [],
+    dependsOn: dependencies,
+    subTasks: [],
   };
 }
 

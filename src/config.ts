@@ -1,8 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { slugForStatus } from './providers/status-index.js';
-import type { TicketStatus } from './templates/legacy-ticket.js';
 
 export const PROVIDERS = ['local', 'azure'] as const;
 export type ProviderName = (typeof PROVIDERS)[number];
@@ -137,7 +135,7 @@ export interface BoardConfig {
    */
   worktreesDir?: string;
   /**
-   * The branch `kodi tickets start` bases a NEW `slice/kodi-<id>` branch (or
+   * The branch `kodi tickets start` bases a NEW `slice/<key>` branch (or
    * worktree) on. Unset means "the current active branch" — the default git
    * behavior of branching from whatever is checked out. Set this to always cut
    * slices from a fixed integration branch (e.g. `develop`) regardless of what
@@ -209,29 +207,4 @@ export function writeBoardConfig(root: string, config: BoardConfig): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, stringifyYaml(config), 'utf-8');
   return path;
-}
-
-/**
- * Local provider storage paths, under the tickets folder: `statusYaml` is the index
- * that says which column each ticket is in, and `folderFor` names the one folder
- * each status files its tickets under.
- */
-export function localPaths(cwd = process.cwd()) {
-  const projectRoot = findProjectRoot(cwd);
-  let configured: BoardConfig = { ...DEFAULTS };
-  try {
-    configured = loadBoardConfig(projectRoot);
-  } catch {
-    /* an unsupported provider still has a ticket folder to name */
-  }
-  const root = join(projectRoot, legacyArtifactPaths(configured).tickets);
-  return {
-    root,
-    /** Absolute path to the `status.yaml` index. */
-    statusYaml: join(root, 'status.yaml'),
-    /** Absolute on-disk folder a ticket in `status` is filed under. */
-    folderFor(status: TicketStatus): string {
-      return join(root, slugForStatus(status));
-    },
-  };
 }

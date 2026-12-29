@@ -11,7 +11,8 @@ export interface ArtifactDocument {
 
 /**
  * Write the front matter block, fields in the order given. A list is written one
- * item per line, an empty one as `[]`, and an unset value as a bare key.
+ * item per line, an empty one as `[]`, an unset value as a bare key, and a nested
+ * block as one indented line per entry.
  */
 export function renderFrontMatter(frontMatter: Record<string, unknown>, order: string[]): string {
   const lines = ['---'];
@@ -22,7 +23,10 @@ export function renderFrontMatter(frontMatter: Record<string, unknown>, order: s
       if (value.length === 0) lines.push(`${key}: []`);
       else lines.push(`${key}:`, ...value.map((v) => `  - ${scalar(v)}`));
     } else if (value === null) lines.push(`${key}:`);
-    else lines.push(`${key}: ${scalar(value)}`);
+    else if (typeof value === 'object') {
+      const entries = Object.entries(value).filter(([, v]) => v !== undefined && v !== null);
+      lines.push(`${key}:`, ...entries.map(([k, v]) => `  ${k}: ${scalar(v)}`));
+    } else lines.push(`${key}: ${scalar(value)}`);
   }
   lines.push('---');
   return lines.join('\n') + '\n';

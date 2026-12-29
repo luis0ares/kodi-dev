@@ -47,6 +47,8 @@ export interface TemplateDef {
   layout: Layout;
   /** The front matter fields, in the order the file writes them. */
   frontMatterFields: string[];
+  /** The front matter fields a file may leave out. */
+  optionalFrontMatterFields?: string[];
   /** The schema a document in `mode` must satisfy. */
   schema(mode: Mode): z.ZodTypeAny;
 }
@@ -141,7 +143,10 @@ export function templateDef(
       frontMatterFields: [
         ...LINKED_FIELDS.filter((f) => provider === 'local' || f !== 'status'),
         'depends_on',
+        'azure',
       ],
+      // On a local board the block is there only once a pull request is recorded.
+      optionalFrontMatterFields: provider === 'local' ? ['azure'] : [],
       schema: () => ticket(provider),
     };
   }

@@ -27,7 +27,7 @@ export function resolveProvider(cwd = process.cwd(), opts: ResolveOptions = {}):
         cwd,
       });
     case 'local':
-      return new LocalTicketProvider(cfg.prefix, cwd);
+      return new LocalTicketProvider(cwd);
   }
 }
 

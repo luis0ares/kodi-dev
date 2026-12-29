@@ -11,9 +11,8 @@ import type { ReadyResult, TicketRef } from './types.js';
  * just to prove blockers were finished, which is precisely the cost that made
  * remote listings fail.
  *
- * The one behaviour it gives up: a typoed dependency key now reads as satisfied
- * instead of blocking its ticket forever. `tickets create` / `tickets amend` warn
- * about unknown keys at write time, which is where a typo is actually fixable.
+ * A dependency on a ticket that does not exist cannot reach this point:
+ * `tickets create`, `amend` and `deps --add` refuse an unknown key.
  */
 export function readyFromActive(refs: TicketRef[]): ReadyResult {
   // Tolerate a caller that passed an --all listing: Done can never block.
@@ -23,7 +22,7 @@ export function readyFromActive(refs: TicketRef[]): ReadyResult {
   const blocked: ReadyResult['blocked'] = [];
   for (const t of active) {
     if (t.status !== 'Pending') continue;
-    const unmet = t.dependencies.filter((d) => visible.has(d));
+    const unmet = t.dependsOn.filter((d) => visible.has(d));
     if (unmet.length === 0) ready.push(t);
     else blocked.push({ ticket: t, blockedBy: unmet });
   }

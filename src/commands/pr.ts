@@ -6,7 +6,7 @@ import { execMutate, execRead } from '../exec.js';
 import { DEFAULT_REMOTE, remoteBranchExists } from '../git.js';
 import { resolveProvider } from '../providers/index.js';
 import type { TicketProvider } from '../providers/types.js';
-import { canonicalizeTicketKey } from '../templates/legacy-ticket.js';
+import { parseId } from '../spec/store.js';
 import { azFileArg } from '../tmpfile.js';
 import {
   assertWithinBodyLimit,
@@ -194,11 +194,16 @@ export function azureWorkItemAddArgs(id: string, pr: Pr, linked: string[]): stri
   return ['az', 'repos', 'pr', 'work-item', 'add', '--id', id, '--work-items', ...missing];
 }
 
-const SLICE_PREFIX = 'slice/kodi-';
+const SLICE_PREFIX = 'slice/';
+
+/** A ticket key as typed or as a branch carries it (`task-12`), in its written form. */
+function ticketKey(ref: string): string {
+  return parseId(ref)?.id ?? ref.trim();
+}
 
 /**
  * The tickets a PR hands off. A PR and its hand-off always go together, so a PR
- * names its tickets: `--ticket`, or the id a `slice/kodi-<id>` source branch carries.
+ * names its tickets: `--ticket`, or the key a `slice/<key>` source branch carries.
  * `--without-ticket` is the explicit way out for a PR that hands off nothing.
  */
 export function ticketsForPr(source: string, tickets: string[], noTicket: boolean): string[] {
@@ -207,9 +212,8 @@ export function ticketsForPr(source: string, tickets: string[], noTicket: boolea
       throw new Error('kodi pr create: --ticket and --without-ticket contradict.');
     return [];
   }
-  if (tickets.length) return tickets.map(canonicalizeTicketKey);
-  if (source.startsWith(SLICE_PREFIX))
-    return [canonicalizeTicketKey(source.slice(SLICE_PREFIX.length))];
+  if (tickets.length) return tickets.map(ticketKey);
+  if (source.startsWith(SLICE_PREFIX)) return [ticketKey(source.slice(SLICE_PREFIX.length))];
   throw new Error(
     `kodi pr create: "${source}" names no ticket. Pass --ticket <key> (repeatable) for each ` +
       `ticket this PR hands off, or --without-ticket for a PR that hands off none.`,
@@ -232,19 +236,19 @@ export function prRefFrom(stdout: string): string | undefined {
  * bookkeeping as `kodi tickets hand-off`, and just as idempotent.
  */
 export async function handOffTickets(
-  provider: Pick<TicketProvider, 'amend' | 'setStatus'>,
+  provider: Pick<TicketProvider, 'linkPr' | 'setStatus'>,
   pr: string,
   handOff: string[],
   linkOnly: string[],
 ): Promise<string[]> {
   const lines: string[] = [];
   for (const key of handOff) {
-    await provider.amend(key, { prUrl: pr });
+    await provider.linkPr(key, pr);
     const t = await provider.setStatus(key, 'To review');
     lines.push(`${t.key} → ${t.status} (PR ${pr})`);
   }
   for (const key of linkOnly) {
-    await provider.amend(key, { prUrl: pr });
+    await provider.linkPr(key, pr);
     lines.push(`${key} ↔ ${pr}`);
   }
   return lines;
@@ -363,7 +367,7 @@ export function registerPrCommand(program: Command) {
     .option(
       '--ticket <key>',
       'ticket this PR hands off: records the PR, moves it to To review (repeatable; ' +
-        'default: the id in a slice/kodi-<id> source branch)',
+        'default: the key in a slice/<key> source branch)',
       collect,
       [],
     )
@@ -379,7 +383,7 @@ export function registerPrCommand(program: Command) {
       const draft = draftFromOptions(o);
       assertAzure(o.provider);
       const handOff = ticketsForPr(o.source, o.ticket, o.withoutTicket);
-      const linkOnly = (o.link as string[]).map(canonicalizeTicketKey);
+      const linkOnly = (o.link as string[]).map(ticketKey);
       const cfg = loadBoardConfig();
       const repo = o.repository ?? cfg.repository;
       // Fall back to the default target branch chosen at `kodi init` (prTarget).
@@ -441,8 +445,8 @@ export function registerPrCommand(program: Command) {
     .action(async (id: string, o: Record<string, unknown>) => {
       const draft = draftFromOptions(o);
       assertAzure(o.provider as string | undefined);
-      const handOff = (o.ticket as string[]).map(canonicalizeTicketKey);
-      const linkOnly = (o.link as string[]).map(canonicalizeTicketKey);
+      const handOff = (o.ticket as string[]).map(ticketKey);
+      const linkOnly = (o.link as string[]).map(ticketKey);
       // Same body contract as create — the full template is re-validated and re-rendered.
       assertWithinBodyLimit(renderPrMarkdown(draft));
       // On Windows this becomes an `@file` ref (the `.cmd` shim truncates a

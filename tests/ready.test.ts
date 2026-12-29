@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readyFromActive } from '../src/providers/ready.js';
 import type { TicketRef } from '../src/providers/types.js';
-import type { TicketStatus } from '../src/templates/legacy-ticket.js';
+import type { TicketStatus } from '../src/templates/ticket.js';
 
 function ref(key: string, status: TicketStatus, dependencies: string[] = []): TicketRef {
   return {
     key,
-    title: `T ${key}`,
+    name: `T ${key}`,
     status,
     slug: `t-${key.toLowerCase()}`,
-    dependencies,
-    track: 'standard',
-    touch: [],
+    dependsOn: dependencies,
+    subTasks: [],
   };
 }
 

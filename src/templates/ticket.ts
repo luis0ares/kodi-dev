@@ -24,11 +24,15 @@ import {
   sub,
   subTaskStatus,
   tableOf,
+  workItemCell,
   type Layout,
 } from './layout.js';
 
 const C4_KINDS = ['classDiagram'] as const;
-const SUB_TASK_STATUSES = ['todo', 'in progress', 'done'] as const;
+export const TICKET_STATUSES = ['Pending', 'In progress', 'To review', 'Done'] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const SUB_TASK_STATUSES = ['todo', 'in progress', 'done'] as const;
+export type SubTaskStatus = (typeof SUB_TASK_STATUSES)[number];
 
 /** Where the board lives. It decides who holds the status of a ticket and of its sub tasks. */
 export type Provider = 'local' | 'azure';
@@ -42,10 +46,26 @@ export const ticket = (provider: Provider) => {
   const local = provider === 'local';
   /** With Azure DevOps, Boards holds every status and the local file carries none. */
   const absent = z.never().optional();
-  const Status = local ? z.enum(['Pending', 'In progress', 'To review', 'Done']) : absent;
-  const SubTaskStatus = local
-    ? z.union([z.enum(SUB_TASK_STATUSES), z.object({ promotedTo: artifactRef('TASK') }).strict()])
-    : absent;
+  const Status = local ? z.enum(TICKET_STATUSES) : absent;
+  const Promoted = z.object({ promotedTo: artifactRef('TASK') }).strict();
+  const SubTaskStatus = local ? z.union([z.enum(SUB_TASK_STATUSES), Promoted]) : absent;
+  /** With Azure DevOps a sub task names its child work item, until it is promoted to a ticket. */
+  const SubTaskWorkItem = local ? absent : z.union([z.number().int().positive(), Promoted]);
+  /**
+   * What only Azure DevOps knows about the ticket. With an Azure board it names the
+   * issue on Boards; on a local board the block exists only to record a pull request.
+   */
+  const Azure = local
+    ? z
+        .object({ pr: z.string().trim().min(1) })
+        .strict()
+        .optional()
+    : z
+        .object({
+          work_item: z.number().int().positive(),
+          pr: z.string().trim().min(1).optional(),
+        })
+        .strict();
 
   const FrontMatter = z
     .object({
@@ -61,6 +81,7 @@ export const ticket = (provider: Provider) => {
       derived_from: z.array(artifactRef('PRD', 'FDD')).min(1),
       related_adrs: z.array(artifactRef('ADR')),
       depends_on: z.array(artifactRef('TASK')),
+      azure: Azure,
     })
     .strict();
 
@@ -79,6 +100,7 @@ export const ticket = (provider: Provider) => {
             id: localId('ST'),
             subTask: Text,
             status: SubTaskStatus,
+            workItem: SubTaskWorkItem,
             notes: z.string().optional(),
           }),
         ),
@@ -126,16 +148,19 @@ export const ticket = (provider: Provider) => {
           path: ['sections', 'subTasks'],
           message: 'sub task IDs must be unique',
         });
-      for (const [i, t] of subTasks.entries())
+      for (const [i, t] of subTasks.entries()) {
+        const state = local ? t.status : t.workItem;
         if (
-          typeof t.status === 'object' &&
-          !doc.frontMatter.depends_on.includes(t.status.promotedTo)
+          typeof state === 'object' &&
+          state !== null &&
+          !doc.frontMatter.depends_on.includes(state.promotedTo)
         )
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ['sections', 'subTasks', i, 'status'],
+            path: ['sections', 'subTasks', i, local ? 'status' : 'workItem'],
             message: 'a promoted sub task must be listed in depends_on',
           });
+      }
     });
 };
 
@@ -156,7 +181,8 @@ export const TICKET_HEADINGS = {
 
 /**
  * How each section is laid out in the Markdown file. With Azure DevOps the Sub Tasks
- * table has no Status column: Boards holds each sub task's status.
+ * table has no Status column: Boards holds each sub task's status, and the table names
+ * the child work item that carries it.
  */
 export const ticketLayout = (provider: Provider): Layout => ({
   description: record(['Item', 'Description'], ['What', 'what'], ['Why', 'why']),
@@ -168,7 +194,9 @@ export const ticketLayout = (provider: Provider): Layout => ({
   subTasks: tableOf(
     id('ID', 'id', 'ST'),
     col('Sub task', 'subTask'),
-    ...(provider === 'local' ? [col('Status', 'status', subTaskStatus)] : []),
+    provider === 'local'
+      ? col('Status', 'status', subTaskStatus)
+      : col('Work item', 'workItem', workItemCell),
     col('Notes', 'notes', optionalText),
   ),
   technicalNotes: bulletList(),

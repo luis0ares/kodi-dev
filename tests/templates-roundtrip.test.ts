@@ -179,7 +179,8 @@ describe('a ticket', () => {
       azure.frontMatterFields,
     );
     expect(text).not.toMatch(/^status:/m);
-    expect(text).toContain('| ID | Sub task | Notes |');
+    expect(text).toContain('| ID | Sub task | Work item | Notes |');
+    expect(text).toContain('\nazure:\n  work_item: 1\n  pr: Sample text\n---\n');
 
     const local = templateDef('ticket', 'task', 'local');
     const localText = renderArtifact(

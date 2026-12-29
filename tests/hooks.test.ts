@@ -96,8 +96,8 @@ describe('guard-push', () => {
   const bash = (command: string) => ({ cwd: dir, tool_input: { command } });
 
   it('parses the branch and the force of each push', () => {
-    expect(parsePushes('git push --force-with-lease -u origin slice/kodi-12')).toEqual([
-      { dir: undefined, force: true, branches: ['slice/kodi-12'] },
+    expect(parsePushes('git push --force-with-lease -u origin slice/task-0012')).toEqual([
+      { dir: undefined, force: true, branches: ['slice/task-0012'] },
     ]);
     expect(parsePushes('git -C wt push origin +main')).toEqual([
       { dir: 'wt', force: true, branches: ['main'] },
@@ -110,26 +110,18 @@ describe('guard-push', () => {
     expect(guardPush(bash('git push origin +develop')).code).toBe(2);
   });
 
-  it('refuses a forced push of the current branch when it is not a kodi branch', () => {
+  it('refuses a forced push of the current branch when it is not a slice branch', () => {
     expect(guardPush(bash('git push -f')).code).toBe(2);
   });
 
   it('allows a forced push to a slice branch, and any plain push', () => {
-    expect(guardPush(bash('git push --force-with-lease origin slice/kodi-7')).code).toBe(0);
+    expect(guardPush(bash('git push --force-with-lease origin slice/task-0007')).code).toBe(0);
     expect(guardPush(bash('git push origin main')).code).toBe(0);
   });
 
-  it("allows a running autopilot run's branch, and only while it runs", () => {
+  it('allows no other branch a forced push, whatever runs on it', () => {
     git('branch', 'proposal-links');
-    const wt = join(dir, '.claude', 'worktrees', 'proposal-links');
-    git('worktree', 'add', '-q', wt, 'proposal-links');
-    mkdirSync(join(wt, 'docs', 'autopilot'), { recursive: true });
-    const report = join(wt, 'docs', 'autopilot', '0001-1-2-proposal-links.md');
-    writeFileSync(report, '---\nstatus: running\nbranch: proposal-links\n---\n');
-    const cmd = bash(`git -C ${wt} push --force-with-lease origin proposal-links`);
-    expect(guardPush(cmd).code).toBe(0);
-    writeFileSync(report, '---\nstatus: finished\nbranch: proposal-links\n---\n');
-    expect(guardPush(cmd).code).toBe(2);
+    expect(guardPush(bash('git push --force-with-lease origin proposal-links')).code).toBe(2);
   });
 });
 

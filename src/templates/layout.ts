@@ -50,6 +50,16 @@ export const subTaskStatus: Codec = {
       : String(value ?? ''),
 };
 
+/** The child work item of a sub task: its number, or `promoted to TASK-NNNN`. */
+export const workItemCell: Codec = {
+  parse: (cell) => {
+    const promoted = /^promoted to (\S+)$/i.exec(cell);
+    if (promoted) return { promotedTo: promoted[1].toUpperCase() };
+    return cell ? (/^\d+$/.test(cell) ? Number(cell) : cell) : undefined;
+  },
+  render: (value) => subTaskStatus.render(value),
+};
+
 export type Column =
   /** A position column (`#`, `Step`): written as 1, 2, 3 and never stored. */
   | { kind: 'index'; header: string }

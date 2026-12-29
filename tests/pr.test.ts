@@ -347,23 +347,23 @@ describe('--testing e2e', () => {
 describe('assertSourcePublished', () => {
   it('passes when the branch is on the remote', () => {
     expect(() =>
-      assertSourcePublished('slice/kodi-2', '/repo', () => 'sha\trefs/heads/slice/kodi-2\n'),
+      assertSourcePublished('slice/task-0002', '/repo', () => 'sha\trefs/heads/slice/task-0002\n'),
     ).not.toThrow();
   });
 
   it('names the push command instead of letting az report an unknown ref', () => {
     const empty = () => '';
-    expect(() => assertSourcePublished('slice/kodi-2', '/repo', empty)).toThrow(
+    expect(() => assertSourcePublished('slice/task-0002', '/repo', empty)).toThrow(
       /does not exist on origin/,
     );
-    expect(() => assertSourcePublished('slice/kodi-2', '/repo', empty)).toThrow(
-      /git push -u origin slice\/kodi-2/,
+    expect(() => assertSourcePublished('slice/task-0002', '/repo', empty)).toThrow(
+      /git push -u origin slice\/task-0002/,
     );
   });
 
   it('never blocks when the remote cannot be interrogated', () => {
     expect(() =>
-      assertSourcePublished('slice/kodi-2', '/repo', () => {
+      assertSourcePublished('slice/task-0002', '/repo', () => {
         throw new Error('offline');
       }),
     ).not.toThrow();
@@ -391,14 +391,14 @@ describe('pr list', () => {
         {
           pullRequestId: 42,
           title: 'fix: thing',
-          sourceRefName: 'refs/heads/slice/kodi-4',
+          sourceRefName: 'refs/heads/slice/task-0004',
           targetRefName: 'refs/heads/develop',
           status: 'active',
           creationDate: '2026-09-16T09:04:39Z',
         },
       ]),
     );
-    expect(rows[0].source).toBe('slice/kodi-4');
+    expect(rows[0].source).toBe('slice/task-0004');
     expect(rows[0].target).toBe('develop');
     expect(rows[0].id).toBe('42');
   });
@@ -415,14 +415,20 @@ describe('pr list', () => {
 
   it('renders the target branch on every row', () => {
     const out = renderPrList([
-      { id: '8', title: 'feat: slice 3', source: 'slice/kodi-3', target: 'develop', state: 'OPEN' },
-      { id: '10', title: 'fix: y', source: 'slice/kodi-4', target: 'main', state: 'OPEN' },
+      {
+        id: '8',
+        title: 'feat: slice 3',
+        source: 'slice/task-0003',
+        target: 'develop',
+        state: 'OPEN',
+      },
+      { id: '10', title: 'fix: y', source: 'slice/task-0004', target: 'main', state: 'OPEN' },
     ]);
-    expect(out).toContain('slice/kodi-3 → develop');
-    expect(out).toContain('slice/kodi-4 → main');
+    expect(out).toContain('slice/task-0003 → develop');
+    expect(out).toContain('slice/task-0004 → main');
     // aligned columns: both rows start their branch cell at the same offset
     const [a, b] = out.split('\n');
-    expect(a.indexOf('slice/kodi-3')).toBe(b.indexOf('slice/kodi-4'));
+    expect(a.indexOf('slice/task-0003')).toBe(b.indexOf('slice/task-0004'));
   });
 
   it('says so rather than printing nothing on an empty board', () => {
@@ -441,12 +447,14 @@ describe('assertAzure', () => {
 
 describe('pr create hands off its tickets', () => {
   it('takes the ticket from a slice branch', () => {
-    expect(ticketsForPr('slice/kodi-1778', [], false)).toEqual(['1778']);
-    expect(ticketsForPr('slice/kodi-kodi-7', [], false)).toEqual(['KODI-007']);
+    expect(ticketsForPr('slice/task-0012', [], false)).toEqual(['TASK-0012']);
   });
 
-  it('prefers --ticket, canonicalized', () => {
-    expect(ticketsForPr('proposal-links', ['kodi-1', '1779'], false)).toEqual(['KODI-001', '1779']);
+  it('prefers --ticket, in its written form', () => {
+    expect(ticketsForPr('proposal-links', ['task-1', 'TASK-0007'], false)).toEqual([
+      'TASK-0001',
+      'TASK-0007',
+    ]);
   });
 
   it('refuses a PR that names no ticket', () => {
@@ -466,8 +474,8 @@ describe('pr create hands off its tickets', () => {
   it('records the PR on every ticket, and moves only the handed-off ones', async () => {
     const calls: string[] = [];
     const provider = {
-      amend: async (key: string, patch: { prUrl?: string }) => {
-        calls.push(`amend ${key} ${patch.prUrl}`);
+      linkPr: async (key: string, pr: string) => {
+        calls.push(`link ${key} ${pr}`);
         return {} as never;
       },
       setStatus: async (key: string, status: string) => {
@@ -476,7 +484,7 @@ describe('pr create hands off its tickets', () => {
       },
     };
     const lines = await handOffTickets(provider, '42', ['1'], ['2']);
-    expect(calls).toEqual(['amend 1 42', 'status 1 To review', 'amend 2 42']);
+    expect(calls).toEqual(['link 1 42', 'status 1 To review', 'link 2 42']);
     expect(lines).toEqual(['1 → To review (PR 42)', '2 ↔ 42']);
   });
 });

@@ -17,6 +17,9 @@ related_adrs:                               # list of ADR IDs that affect this a
 depends_on:                                 # list of ticket IDs that must be done first; [] when none
   - TASK-0000
   - TASK-0001
+azure:                                      # what only Azure DevOps knows; written by the CLI. With the local provider the block exists only once a pull request is recorded
+  work_item: 1196                           # the issue on Boards that mirrors this ticket. Azure DevOps boards only
+  pr: 42                                    # the pull request that hands the ticket off; absent until there is one
 ---
 
 <!--
@@ -85,7 +88,7 @@ HOW TO FILL THIS TEMPLATE (Skeleton-of-Thought)
 
 ## 4. Sub Tasks
 
-<!-- The steps of work inside this ticket, in execution order. Status: todo | in progress | done | promoted to TASK-NNNN (local provider only: with Azure DevOps the Status column is omitted and each sub task's status is its child work item on Boards). Add sub tasks here instead of opening new tickets. Promote a sub task to its own ticket only when it is big enough to stand on its own (it needs its own acceptance criteria and sub tasks); the ticket that needs the other one finished first lists it in depends_on. -->
+<!-- The steps of work inside this ticket, in execution order. Status: todo | in progress | done | promoted to TASK-NNNN (local provider only: with Azure DevOps the Status column gives way to a Work item column that names the child work item on Boards, which holds the sub task's status). Add sub tasks here instead of opening new tickets. Promote a sub task to its own ticket only when it is big enough to stand on its own (it needs its own acceptance criteria and sub tasks); the ticket that needs the other one finished first lists it in depends_on. -->
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
