@@ -7,243 +7,204 @@ sub-agents produce durable artifacts the next command reads. Every sub-agent is 
 by the session, one level deep; none has the tool to spawn another.
 
 Every agent knows its **role**, not your stack. The stack lives in a thin `CLAUDE.md`
-(written during discovery) and in installable **skill-packs** (`kodi add`), so the same
-engineer agent builds a FastAPI service or a Next.js app without being rewritten. No agent
-pins a model: every sub-agent inherits the session's model.
+(written during discovery), so the same engineer agent builds a FastAPI service or a
+Next.js app without being rewritten. No agent pins a model: every sub-agent inherits the
+session's model.
 
-Every artifact folder — PRDs, plans, ADRs, tickets, autopilot reports, security
-reports, diagrams — is defined once, in `paths` in `.claude/kodi-dev.yaml`, asked folder
-by folder by `kodi init`. Skills and agents write `<prd>/`, `<plan>/`… for those folders;
-the SessionStart context lists them, and agents read the file. `CLAUDE.md` names none.
-The diagrams below show the defaults.
+The two artifact folders — `design` and `hld` — are defined once, in `paths` in
+`.claude/kodi-dev.yaml`, asked by `kodi init`. Skills and agents write `<hld>/` for that
+folder; the SessionStart context lists both, and `CLAUDE.md` names none. Each HLD owns
+one folder under `<hld>/`, holding the HLD and its `prds/`, `fdds/`, `adrs/` and
+`tickets/`. The diagrams below show the defaults.
 
-Three laws hold across every command, as judgement:
+Eight laws hold across every command:
 
-- **Ask, never assume.** Every genuine decision (mode, scope, an ADR change, a ticket
-  table, a deviation from a criterion) goes to the human.
-- **ADR is law.** Approved decisions are followed; changing or accepting one is the
-  human's call.
-- **The owner's words are the anchor.** A user story or a discovery answer is copied
-  verbatim into the brief and the artifact. Nothing is paraphrased between the prompt
-  and the ticket.
+1. **Ask, never assume.** Every genuine decision (a conflict between the request and
+   what the project has, scope, a deviation from a criterion, an artifact's type) goes
+   to the human.
+2. **Only the human approves:** an HLD, a PRD, an FDD, an ADR, a ticket table, a ticket
+   as Done. The session gives them the command; it never runs it.
+3. **Everything starts from an HLD**, however small the work. No PRD, ADR or FDD before
+   its HLD is approved; no ticket before the HLD and everything derived from it is
+   approved with no open question.
+4. **ADR is law.** Approved ADRs are followed; a change to one is a new ADR that
+   supersedes it.
+5. **The owner's words are the anchor:** copied verbatim into the HLD, never paraphrased.
+6. **The CLI creates every artifact.** An agent fills what it created; it never writes an
+   artifact file, picks its number or edits its front matter.
+7. **Code never references an artifact:** no HLD, PRD, FDD, ADR or ticket, no ID, no
+   document path. Comments say what the function or class does, briefly.
+8. **The full gate is never run.** Each ticket's acceptance criteria name the checks that
+   stand in for it.
 
-| Command                            | Grilling                     | Writer                | Output                                                                                                 |
-| ---------------------------------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/kodi-discover`                   | main-loop, topic by topic    | `discover-writer`     | thin `CLAUDE.md`, one rule per convention, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs |
-| `/kodi-design <user story>`        | main-loop, five questions    | the session           | an approved visual artifact in `docs/artifacts/<slug>/`, indexed in its README                         |
-| `/kodi-plan <user story>`          | main-loop, five questions    | `plan-writer`         | `docs/prd/NNNN-<slug>.md` + `docs/plan/NNNN-<slug>.md`, ADR only when forced                           |
-| `/kodi-clarify <prd>`              | main-loop, five questions    | `plan-writer`         | answers in `## Clarifications`, ambiguous sentences replaced                                           |
-| `/kodi-tasks <prd>`                | main-loop approves the table | `tasks-writer`        | `docs/plan/NNNN-<slug>.tasks.md`, one ticket per user story on the board                               |
-| `/kodi-build <ticket>`             | every question, a go-ahead   | the session           | the slice; `reviewer` when the track asks; PR in To Review                                             |
-| `/kodi-followup <user story>`      | every question, a go-ahead   | the session           | one small change as one new ticket; `reviewer` when the track asks; a PR or a hand-off                 |
-| `/kodi-autopilot`                  | the opening questions        | `engineer` per ticket | a range in parallel waves; `reviewer` per diff; one PR, a report in `docs/autopilot/`                  |
-| `/kodi-security`, `/kodi-refactor` | —                            | main-loop             | audit reports / a tidied target                                                                        |
+| Command                        | Grilling                               | Sub-agents                                 | Output                                                                         |
+| ------------------------------ | -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `/kodi-discover`               | main-loop, topic by topic              | `discover-investigator`, `discover-writer` | thin `CLAUDE.md`, rules, HLDs first; then the PRDs, ADRs and FDDs that derive  |
+| `/kodi-plan <story \| HLD-ID>` | main-loop, twenty questions at most    | `plan-investigator`, `plan-writer`         | one HLD; after its approval, its PRDs, ADRs and FDDs                           |
+| `/kodi-clarify <HLD-ID>`       | main-loop, twenty questions at most    | `plan-writer`                              | answers written into their sections, rows gone from Open Questions             |
+| `/kodi-tasks <HLD-ID>`         | main-loop approves the table           | `tasks-writer`                             | as few tickets as the work allows, each with sub tasks, on the board           |
+| `/kodi-build <ticket>`         | every question, a go-ahead             | `engineer`, `reviewer`                     | the ticket built sub task by sub task, reviewed, a PR in To review             |
+| `/kodi-design <user story>`    | main-loop, twenty questions (optional) | —                                          | an approved visual artifact in `docs/artifacts/<slug>/`, indexed in its README |
 
 ---
 
 ## `/kodi-discover`
 
-**Goal:** establish the durable context every later command reads. The main-loop is the
-only one that talks to the human.
+**Goal:** establish the durable context every later command reads, in the kodi 2 layout.
+The main-loop is the only one that talks to the human.
 
-- **`discover-investigator`** (brownfield only) — runs _before_ the grilling. Maps every
-  project and its stack, the modules, the decisions the code already took (tenancy, auth,
-  async, layout, persistence, deploy), the existing docs and how far they still match the
-  code, the gates and conventions, and what is half-built. Returns a map whose **Gaps**
-  seed the grilling. Read-only.
-- **The grilling** covers problem, users, how they work today, constraints, destination
-  and — greenfield — the stack choices; brownfield — how the team works and which
-  existing docs are still true. One question at a time, recommended answer first.
-- **The human approves the artifact list** before anything is written.
-- **`discover-writer`** writes the approved list from the verbatim answers and the map:
-  the thin `CLAUDE.md` (or a diff when one exists), one `.claude/rules/` file per
-  convention, `docs/prd/0000-product-vision.md`, the founding ADRs and, on brownfield,
-  one as-built PRD per module and one ADR per decision found. It never rewrites an
-  `Accepted` document and never writes `briefing.md`.
+- **Three modes.** Greenfield (nothing yet), brownfield (code exists), and brownfield
+  with **migration** when `docs/kodi-v1/` exists — what `kodi upgrade` left of a 1.x
+  project.
+- **`discover-investigator`** (brownfield) runs _before_ the grilling. It maps every
+  project and its stack, the modules, the decisions the code already took, the docs, the
+  gates and conventions and, when `docs/kodi-v1/` exists, **every old artifact with a
+  proposed destination and type** in the new layout; tickets that were still open are
+  listed as open work. Read-only.
+- **Two passes, because everything derives from an HLD.** First the HLDs: the CLI
+  creates each (`kodi spec new hld`), `discover-writer` fills them, the human approves.
+  Then, with the HLDs approved, the PRDs, ADRs and FDDs: created by the CLI, filled by
+  the writer, which returns the **migration table** (old path → new artifact).
+- **Greenfield** writes a foundation HLD, the PRD of type `product` and one ADR per
+  stack choice. **Brownfield** adds one HLD per module with its as-built PRDs, FDDs and
+  ADRs.
+- `CLAUDE.md` and `.claude/rules/` are not kodi artifacts: the writer writes them
+  directly. Nothing under `docs/kodi-v1/` is ever edited.
 
-## `/kodi-design <user story>`
+## `/kodi-plan <user story | HLD-ID>`
 
-**Goal:** the visual artifact for one feature, approved before it is planned.
+**Goal:** one HLD, then what derives from it.
 
-- Runs in the session, because the artifact is iterated with the human and the drawing
-  tools belong to the session. No sub-agent.
-- **Evaluates before it asks:** the tools the session has for a visual artifact (a
-  canvas or artifact tool, a Figma connector, a design MCP server; a static HTML page
-  always works), the skills installed that serve design, and the visual system the
-  stack and the tree already use. It asks only what it could not settle.
-- Grills at most five questions: the screens and who uses them, the flow and every
-  state, the visual libraries, breakpoints and accessibility, the tool when several fit.
-- Draws one artboard or section per screen and state, an anatomy of the data each part
-  shows, and notes for the rules a drawing cannot show. Iterates until the human
-  approves.
-- Saves the snapshot under `<design>/<slug>/` and a row in `<design>/README.md` — link,
-  version, status, what each artboard holds.
-- The artifact is the source of truth from then on: `plan-writer` describes what it
-  shows, `tasks-writer` cites the artboards in each ticket's `Design:` line, and the
-  build builds them.
+- The user story typed after the command is copied **verbatim**. A list of small changes
+  or follow-ups is one story: they are planned together, in one HLD.
+- **`plan-investigator`** runs first, always: what the project already has that the
+  story touches, the approved artifacts that bind it, and the **conflicts** — findings
+  that contradict what the owner asked. It investigates; it never interviews or writes.
+- **Every conflict is settled with the human** before anything else. An approved ADR
+  that forbids the story is a conflict of this kind.
+- The main-loop asks **at most twenty questions**, one at a time, each with the quoted
+  sentence that admits two readings, concrete options and a recommendation.
+- The CLI creates the HLD (`kodi spec new hld`) and prints its ID — the ID
+  `/kodi-clarify` and `/kodi-tasks` take. **`plan-writer`** (mode HLD) fills it;
+  `kodi spec lint <ID> --fix` syncs the open-question count.
+- **It stops there until the human approves the HLD.** Open questions block approval.
+- `/kodi-plan <HLD-ID>` then continues: the CLI creates each PRD and ADR the HLD's
+  Derived Artifacts table lists, `plan-writer` (mode DERIVE) fills them, and an FDD is
+  created when a PRD topic needs more detail than a PRD holds — after that PRD is
+  approved. A clean artifact with no open question moves to `review`; approval is the
+  human's, artifact by artifact.
 
-## `/kodi-plan <user story>`
+## `/kodi-clarify <HLD-ID>`
 
-**Goal:** one feature, one PRD, one plan — spec-kit's `specify` + `plan` in one pass.
+**Goal:** close what the planning left open, as many times as needed. It does not run
+without the HLD ID.
 
-- A story with anything visible is planned from an approved `/kodi-design` artifact.
-  With none, the first question recommends running `/kodi-design` first.
+- `kodi spec ready <HLD-ID> --json` gives the chain: the HLD and every artifact that
+  derives from it, with status and open questions. Only `draft` and `review` artifacts
+  are clarified; an approved one is never edited here.
+- **`plan-writer`** in CLARIFY mode scans the chain, open questions first, and returns
+  at most twenty questions.
+- The main-loop asks them one at a time and sends the answers back; the writer writes
+  each into the section it belongs to and deletes the row from Open Questions. No
+  obsolete text survives.
 
-- The user story typed after the command is copied **verbatim**; it becomes
-  `## In the owner's words` at the top of the PRD.
-- The main-loop asks **at most five questions** before anything is written, each with
-  the quoted sentence that admits two readings, concrete options and a recommendation.
-- **`plan-writer`** writes:
-  - `docs/prd/NNNN-<slug>.md` — short prose: users and stories (P1, P2 …), requirements
-    `R-nnn`, permissions and tenancy in full sentences, edge cases, non-goals,
-    assumptions, and at most three inline `[NEEDS CLARIFICATION: …]` markers. Under 200
-    lines; longer means two features.
-  - `docs/plan/NNNN-<slug>.md` — **caveman**: no articles, no filler, exact paths and
-    names. Data, backend, frontend, contract, tests, the rules that bind, risks, open
-    items. Under 150 lines.
-  - an ADR only when the feature binds code outside itself and no ADR already decides
-    it. An accepted ADR that forbids the story stops the command.
-- The human approves the PRD and the plan and accepts the ADR. An open marker blocks
-  approval.
+## `/kodi-tasks <HLD-ID>`
 
-## `/kodi-clarify <prd>`
+**Goal:** from an approved planning to the board.
 
-**Goal:** close what the plan left open, as many times as needed.
-
-- **`plan-writer`** in CLARIFY mode scans the PRD and the plan across scope, data, UX
-  flow and states, non-functional, integrations, edge cases, terminology and completion
-  criteria; open markers first. It returns at most five questions.
-- The main-loop asks them one at a time; each answer goes to `## Clarifications` and
-  replaces the ambiguous sentence in the PRD or the plan. No obsolete text survives.
-
-## `/kodi-tasks <prd>`
-
-**Goal:** from an approved spec to the board — spec-kit's `tasks` + tasks-to-issues.
-
-- Refuses a Draft PRD, an open marker, a `Proposed` ADR, or a PRD that already has live
-  tickets.
-- **`tasks-writer`** derives by rule: a foundation ticket when the plan changes data, one
-  vertical-slice ticket per user story, backend before frontend unless one cannot be
-  tested without the other. Every `R-nnn` lands in a ticket; acceptance criteria are the
-  requirement text verbatim; the ticket summary carries the owner's words, the plan
-  path, the design, the files, the pattern, the contract, the `T0nn [P] [US1]` steps
-  and a `Regression:` line — the existing suites the change can break, its modules' and
-  their callers', which the ticket runs itself.
-- **The full gate is the exception.** The writer recommends it, with the reason, only
-  for a structural change (a migration that alters existing data, auth or tenancy, a
-  widely imported module, a dependency upgrade, build or CI) or a change to code whose
-  callers it could not list. Only then does the set end with a closing full-gate ticket.
-  The feature-wide criteria — drafted ADRs `Accepted`, no test infrastructure left, a
-  by-hand walk — sit on the last ticket either way. It writes `docs/plan/NNNN-<slug>.tasks.md`.
+- **Refuses what is not ready:** `kodi spec ready <HLD-ID>` must pass — the HLD and
+  everything derived from it `approved`, no open question, nothing `deprecated`.
+- **`tasks-writer`** derives by rule. **Sub tasks first, tickets last:** a step of the
+  work is a sub task, and a separate ticket exists only when a sub task is not enough.
+  Every `FR-NN`, `NFR-NN` and `US-NN` lands in a ticket, cited as `PRD-0003#FR-02`;
+  acceptance criteria are the requirement text verbatim, plus **the checks that replace
+  the full gate**, scoped to what the ticket changes: the regression tests, the linter,
+  the leak checks and any other gate the project defines. It writes one JSON draft per
+  ticket and never runs `kodi`.
 - The main-loop shows the ticket table, the requirement-to-ticket matrix (**Uncovered**,
-  **Orphan**), **Owner's words not served** and the full-gate verdict. The human approves
-  the table, and can add or drop the closing ticket; only then
-  does the main-loop run `kodi tickets create … --iteration "$ITERATION" --yes` in
-  dependency order.
+  **Orphan**) and **Owner's words not served**. The human approves the table; only then
+  does the main-loop run `kodi tickets create -f <draft>.json --hld <HLD-ID>` in
+  dependency order. With Azure DevOps each sub task becomes a child work item.
+- There is no full-gate verdict and no closing ticket for it.
 
 ## `/kodi-build <ticket>`
 
-**Goal:** one ticket, one vertical slice, one PR in To Review — built in the session.
+**Goal:** one ticket, one branch, one PR in To review.
 
-- The session asks every question — the ticket, a complement, branch or worktree — even
-  when the invocation answers them, reads `kodi guard <key>` (what the ticket's
-  **track** asks for), and ends on a **go-ahead**: `Start` or `Change it`, with the
-  whole build summarised. Nothing moves before `Start`.
-- Then it runs `kodi tickets start <key> --yes` (branch or worktree).
-- **The session builds the slice itself**, following `.claude/agents/engineer.md`: it
-  reads the ticket and the plan sections it names once, builds both sides of the
-  contract and their tests, and checks with `kodi gate --scoped`. One context wrote both
-  sides, so there is no step to make them fit.
-- **The design is already settled.** A slice that renders UI builds what the artifact
-  its ticket's `Design:` line names shows. A conflict between the artifact and the plan,
-  the ticket or the tree stops that point for the human.
-- **`reviewer`** runs when the track asks: read-only (`Read, Grep, Glob`), it receives
-  the diff and the numbered criteria and nothing else, and returns MET or NOT MET per
-  criterion. Its value is that it never saw the reasoning. Two rounds at most.
-- **Deviations are the human's.** A `DEVIATION:` line — the author's or the reviewer's —
-  goes to the human before the PR; only an accepted one goes into the PR body. On the
-  `risky` track the human also sees the result before the PR.
-- `kodi pr create` opens the PR and hands the ticket off to To review in the same step.
+- The session is the **orchestrator**: it asks every question — the ticket, a complement,
+  branch or worktree — reads `kodi spec context <key>` (the ticket whole, plus only what
+  it cites of other artifacts), and ends on a **go-ahead**: `Start` or `Change it`.
+  Nothing moves before `Start`. Then `kodi tickets start <key> --yes`.
+- **`engineer`** develops the ticket, sub task by sub task, with the tests. A sub task
+  that depends on no other and touches different files gets a **second `engineer`** in
+  the same message; two engineers never edit the same file. The orchestrator alone
+  writes sub task status (`kodi tickets subtask set`).
+- **`reviewer` always runs**, on the diff and the numbered criteria and nothing else:
+  it runs the regression tests and the other checks the criteria name first, then
+  returns MET or NOT MET per criterion, **security** findings, the **refactoring the
+  ticket's code needs**, and other defects. A `blocking` verdict goes back to
+  `engineer`; two rounds at most. A security finding blocks like any unmet criterion.
+- **The one thing the reviewer edits:** comments that reference a kodi artifact, in the
+  files the diff touches. It removes the reference and keeps what the comment says
+  about the code.
+- **Deviations are the human's.** A `DEVIATION:` line — the engineer's or the
+  reviewer's — goes to the human before the close.
+- The ticket moves to To review only when every sub task is `done` or promoted and every
+  criterion is MET. `kodi pr create` opens the PR and hands the ticket off; on the local
+  board, `kodi tickets hand-off`.
+- It recommends no other command. Leftovers are gathered in one HLD in `draft`.
 
-| track      | what runs                          |
-| ---------- | ---------------------------------- |
-| `trivial`  | the session + the scoped gate      |
-| `standard` | + `reviewer` of the diff           |
-| `risky`    | + a human checkpoint before the PR |
+## `/kodi-design <user story>` (optional)
 
-`tasks-writer` proposes the track; the human approves it in the ticket table. A track
-selects procedures and never relaxes an invariant: those are the CLI's and the hooks'.
+**Goal:** the visual artifact for one feature, approved before it is planned. Nothing
+requires it and no other command recommends it.
 
-## `/kodi-followup <user story>`
-
-**Goal:** one small change, built in the session, tracked on the board like any other
-work, without `/kodi-plan` or `/kodi-tasks`.
-
-- The story is the spec. The session drafts one ticket from it (title, the story
-  verbatim as the summary, two to five testable criteria) and asks every question: the
-  change, whether it is small enough for a follow-up (else `/kodi-plan`), a new ticket
-  or an existing one, the track, branch or worktree, and how it closes — a PR, a push
-  and hand-off, or left In progress. A last question is the go-ahead, `Start` or
-  `Change it`, with the summary.
-- At `Start` it creates the ticket with `kodi tickets create`, starts it, and builds,
-  reviews and brings deviations to the human exactly as `/kodi-build` does, with the
-  criteria and the story as the whole spec.
-
-## `/kodi-autopilot [from <start> to <finish>]`
-
-**Goal:** a range of tickets, unattended, one PR.
-
-- The human answers the opening questions and gives the go-ahead; nothing is asked
-  after it.
-- `kodi tickets waves` splits the range into **waves**: tickets with no dependency path
-  between them and disjoint `touch` sets, at most `--parallel` (default 2) per wave. A
-  ticket with no touch set — a closing full-gate ticket, when there is one — runs alone.
-- Per wave, the session cuts one worktree per ticket beside the run's
-  (`kodi tickets start <key> --autopilot <slug> --wave`), spawns one **`engineer`** per
-  ticket in a single message, then one **`reviewer`** per diff, then merges each ticket
-  into the run branch with `git merge --no-ff`, in dependency order with ties by id.
-- A merge conflict is never resolved by guessing: aborted, recorded with its paths, and
-  the ticket rebuilt in a later wave on top of the integrated branch.
-- `kodi gate` lets one test process run at a time across every worktree, so parallel
-  builds queue their checks.
-- The report in `docs/autopilot/` records each ticket's wave, branch, build and merge
-  state; a resumed run re-enters at the first unfinished wave and merges nothing twice.
+- Runs in the session, because the artifact is iterated with the human and the drawing
+  tools belong to the session. No sub-agent.
+- Grills at most twenty questions, draws one artboard or section per screen and state,
+  and saves the snapshot under `<design>/<slug>/` with a row in `<design>/README.md`.
+- When an approved artifact exists for a story, it is the source of truth for
+  everything visible: `plan-writer` describes what it shows and the build builds it.
 
 ## What is enforced, not instructed
 
-| Law                                       | Where                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------ |
-| Done is the human's sign-off              | `kodi tickets set-status … Done` refuses without `--human` and `KODI_HUMAN=1`  |
-| A PR and its hand-off go together         | `kodi pr create` hands its tickets off                                         |
-| The full gate belongs to a closing ticket | `kodi gate --full` needs `--confirm`; the `guard-gate` hook refuses it in Bash |
-| Every turn ends on green checks           | the `stop-gate` hook runs the scoped checks for the diff                       |
-| Forced pushes only on kodi branches       | the `guard-push` hook                                                          |
-| An Accepted ADR is not edited             | the `guard-adr` hook                                                           |
-| Formatting                                | the `format` hook                                                              |
-| No nesting                                | no sub-agent has the `Agent` tool                                              |
+| Law                                               | Where                                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Only a human approves or deprecates a document    | `kodi spec set-status` and `supersede` refuse without `--human` and `KODI_HUMAN=1` |
+| Done is the human's sign-off                      | `kodi tickets set-status … Done` refuses the same way                              |
+| No PRD, ADR or FDD before its HLD is approved     | the creation gate of `kodi spec new`                                               |
+| No approval over an open question or a lint error | `kodi spec set-status`                                                             |
+| No ticket before the whole chain is approved      | `kodi tickets create` runs the check of `kodi spec ready`                          |
+| A ticket starts only with its dependencies Done   | `kodi tickets start`                                                               |
+| To review needs every sub task done or promoted   | `kodi tickets hand-off`, `set-status`, and `kodi pr create` before it opens the PR |
+| The CLI owns the front matter                     | `kodi spec lint` rejects any other shape; `--fix` rewrites only what the CLI owns  |
+| A PR and its hand-off go together                 | `kodi pr create` hands its tickets off                                             |
+| Every turn ends on green checks                   | the `stop-gate` hook runs the scoped checks for the diff                           |
+| Forced pushes only on slice branches              | the `guard-push` hook                                                              |
+| An approved ADR is not edited                     | the `guard-adr` hook                                                               |
+| Formatting                                        | the `format` hook                                                                  |
+| No nesting                                        | no sub-agent has the `Agent` tool                                                  |
 
-## On demand — `/kodi-security`, `/kodi-refactor`
-
-Neither is a build step. `/kodi-security` audits a scope the human names and writes one
-`docs/security/` report per confirmed breach. `/kodi-refactor <target>` cleans up a
-target the human names, behavior-preservingly, in small steps under a green suite.
+Two laws stay judgement: that code never references an artifact (the `reviewer` removes
+what it finds), and that the full gate is never run (`kodi gate --full` stays for a
+human, by hand).
 
 ## How the commands connect
 
 ```
-/kodi-discover ─► CLAUDE.md · rules · PRD 0000 · ADRs
+/kodi-discover ─► CLAUDE.md · rules · HLDs ─► PRDs · ADRs · FDDs      ◄── human approves each
       │
-/kodi-design <story> ─► docs/artifacts/<slug>/ · README row          ◄── human approves
+/kodi-plan <story> ─► discovery · conflicts settled · HLD-NNNN (draft)
       │
-/kodi-plan <story> ─► docs/prd/NNNN · docs/plan/NNNN · (ADR)      ◄─┐ human approves
-      │                                                             │
-/kodi-clarify NNNN ─► markers closed, sentences replaced ───────────┘
+/kodi-clarify HLD-NNNN ─► open questions closed ──────────────────────┐
+      │                                                               │
+   human approves the HLD                                             │
+      │                                                               │
+/kodi-plan HLD-NNNN ─► PRDs · ADRs · FDDs (draft → review)  ◄─────────┘ human approves each
       │
-/kodi-tasks NNNN ─► docs/plan/NNNN.tasks.md · tickets on the board   ◄── human approves the table
+/kodi-tasks HLD-NNNN ─► tickets with sub tasks in <hld>/…/tickets/    ◄── human approves the table
       │
-/kodi-build <key> ─► slice · scoped checks · PR in To Review         ◄── human merges to Done
-      or
-/kodi-autopilot ─► waves of slices · one PR · docs/autopilot/NNNN    ◄── human merges to Done
+/kodi-build TASK-NNNN ─► engineer · reviewer · PR in To review        ◄── human merges to Done
 ```
 
 Every arrow is a file on disk or a ticket on the board. A command can be re-run after a

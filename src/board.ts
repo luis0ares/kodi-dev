@@ -100,8 +100,11 @@ export function waitForListen(
   });
 }
 
-/** The board's env: the few variables node needs, loopback binding, kodi's home. */
-export function boardEnv(port: number, kodiHome: string): NodeJS.ProcessEnv {
+/**
+ * The board's env: the few variables node needs, loopback binding, kodi's home, and
+ * the address of the kodi server it asks for what each page shows.
+ */
+export function boardEnv(port: number, kodiHome: string, serverUrl?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -109,8 +112,9 @@ export function boardEnv(port: number, kodiHome: string): NodeJS.ProcessEnv {
     HOSTNAME: '127.0.0.1',
     HOST: '127.0.0.1',
     PORT: String(port),
-    // Where the board finds the project list, to read each project's tickets.
+    // Where the board finds the project list, to watch each project's HLD folder.
     KODI_HOME: kodiHome,
+    ...(serverUrl ? { KODI_SERVER_URL: serverUrl } : {}),
     NODE_ENV: 'production',
     NEXT_TELEMETRY_DISABLED: '1',
   };
@@ -121,15 +125,26 @@ export function boardEnv(port: number, kodiHome: string): NodeJS.ProcessEnv {
   return env;
 }
 
-/** True for the paths the board serves: `/<project>/tickets…` and its `/_next/…`. */
+/** The pages of the board, per project: the tickets and the documents. */
+export const BOARD_PAGES = ['tickets', 'documents'] as const;
+
+/** True for the paths the board serves: `/<project>/tickets…`, `/<project>/documents…`, `/_next/…`. */
 export function isBoardPath(path: string): boolean {
-  return path.startsWith('/_next/') || /^\/[^/]+\/tickets(\/|$)/.test(path);
+  return path.startsWith('/_next/') || boardProject(path) !== undefined;
+}
+
+/** The project a board path names, or undefined when it is not a page of the board. */
+export function boardProject(path: string): string | undefined {
+  return new RegExp(`^/([^/]+)/(?:${BOARD_PAGES.join('|')})(?:/|$)`).exec(path)?.[1];
 }
 
 /** The board process of one kodi server: started on first use, stopped with it. */
 export class Board {
   private child: ChildProcess | null = null;
   private ready: Promise<number> | null = null;
+
+  /** The kodi server that owns this board; set once that server knows its port. */
+  serverUrl: string | undefined;
 
   constructor(private readonly kodiHome: string) {}
 
@@ -149,7 +164,7 @@ export class Board {
     const port = await pickFreePort();
     let exited = false;
     const child = spawn(process.execPath, [server], {
-      env: boardEnv(port, this.kodiHome),
+      env: boardEnv(port, this.kodiHome, this.serverUrl),
       // Next's startup banner is noise in the server log; its errors still show.
       stdio: ['ignore', 'ignore', 'inherit'],
     });

@@ -1,19 +1,20 @@
-// Which tickets folder a kodi project's board reads (`/<project>/tickets`).
+// Which kodi project a board page shows, and where its artifacts live.
 //
 // The kodi server registers projects in `~/.kodi/projects.json` (or `$KODI_HOME`):
-// project slug → project root. A project's tickets live in the folder its
-// `.claude/kodi-dev.yaml` names as `paths.tickets`, default `docs/tickets`.
+// project slug → project root. A project keeps one folder per HLD under the folder
+// its `.claude/kodi-dev.yaml` names as `paths.hld`, default `docs/hld`; tickets and
+// documents all live in there.
 //
 // SECURITY: the project name comes from the URL and is only ever a KEY into that
 // list (own property, slug-shaped). No path is ever built from it, so a request can
-// reach only the tickets folder of a project kodi registered.
+// reach only the folder of a project kodi registered.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 
-const DEFAULT_TICKETS = 'docs/tickets';
+const DEFAULT_HLD = 'docs/hld';
 const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
 function kodiHome(): string {
@@ -36,16 +37,16 @@ export function projectRoot(project: string): string | null {
   }
 }
 
-/** The absolute tickets folder of a registered project, or null. */
-export function ticketsDirFor(project: string): string | null {
+/** The absolute HLD folder of a registered project, or null. */
+export function hldDirFor(project: string): string | null {
   const root = projectRoot(project);
   if (root === null) return null;
-  let rel = DEFAULT_TICKETS;
+  let rel = DEFAULT_HLD;
   try {
     const cfg = parse(readFileSync(join(root, '.claude', 'kodi-dev.yaml'), 'utf-8')) as {
-      paths?: { tickets?: unknown };
+      paths?: { hld?: unknown };
     } | null;
-    const configured = cfg?.paths?.tickets;
+    const configured = cfg?.paths?.hld;
     if (typeof configured === 'string' && configured.trim()) {
       rel = configured.trim().replace(/\/+$/, '').replace(/^\.\//, '');
     }
@@ -53,4 +54,14 @@ export function ticketsDirFor(project: string): string | null {
     /* no config: the default folder */
   }
   return resolve(root, rel);
+}
+
+/**
+ * The kodi server this board belongs to, from `KODI_SERVER_URL`. Only a loopback
+ * address is accepted: the board asks nothing of any other host.
+ */
+export function serverUrl(): string | null {
+  const raw = process.env.KODI_SERVER_URL;
+  if (typeof raw !== 'string') return null;
+  return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(raw.trim()) ? raw.trim() : null;
 }

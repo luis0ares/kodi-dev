@@ -37,36 +37,31 @@ make install               # build + install the kodi binary globally from sourc
 
 `kodi init` is the one command you must run before anything else. It:
 
-- records the **kodi version** and asks where each **artifact folder** goes;
-- wires **six hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
-- installs the **commands** (`/kodi-discover`, `/kodi-design`, `/kodi-plan`, `/kodi-clarify`,
-  `/kodi-tasks`, `/kodi-build`, `/kodi-autopilot`) plus the on-demand ones
-  (`/kodi-security`, `/kodi-refactor`), the **sub-agents**, and a `docs/` scaffold;
+- records the **kodi version** and asks where the two **artifact folders** go;
+- wires **five hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
+- installs the **commands** (`/kodi-discover`, `/kodi-plan`, `/kodi-clarify`, `/kodi-tasks`,
+  `/kodi-build`, and the optional `/kodi-design`), the `kodi-cli` skill, the **sub-agents**,
+  and the two folders;
 - configures your **board provider**, and writes `.claude/kodi-dev.yaml` — every field
   it can write, and every field it can't, is listed in full in [Configuration
   reference](#configuration-reference-kodi-devyaml) below.
 
-It is **safe to re-run** — and re-running is how you upgrade a project or change its
-board provider. Every run **reinstalls the kodi baseline**: the packaged agents, skills
-and rules are copied over the installed ones (so a project picks up the agents and
-skills of your current kodi version, and local edits to them are replaced), and kodi's
+It is **safe to re-run** — and re-running is how you change a project's board provider.
+Every run **reinstalls the kodi baseline**: the packaged agents, skills and rules are
+copied over the installed ones (so a project picks up the agents and skills of your
+current kodi version, and local edits to them are replaced), and kodi's
 `.claude/settings.json` block — the hooks and the permission rules — is re-asserted,
 restoring anything that was deleted or edited away.
 
 Everything kodi does **not** ship is left alone: your own agents and skills, your own
-hooks, permission rules and env vars all survive a re-run untouched. Agents and skills a
-previous kodi shipped and the current one **retired** ARE deleted on re-run, so an
-upgraded project ends up with exactly the current roster. In 1.5.0 that is the whole
-hub-and-spoke planning roster (`architect`, `ux-lead`, `detail`, `phases`, `qa-planning`
-and their leaves), the briefing agents (`brief`, `brownfield-wu`, `greenfield-wu`) and
-the skills `discover`, `oplan`, `oreplan`, `tickets`, `retickets`, `ticket-start`,
-`security`, `refactor`. In 1.7.0 it was the nested build roster (`build-orchestrator`,
-`backend-engineer`, `frontend-engineer`, `backend-qa`, `frontend-qa`), the rule
-`ticket-completion.md`, and the `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "5"` env entry
-an earlier init wrote (a value you set yourself is kept). In 1.9.0 the commands were
-renamed from `kodi.<name>` to `kodi-<name>` (`/kodi.build` is now `/kodi-build`), so the
-old `.claude/skills/kodi.*` folders are removed. In 1.10.0 `ui-designer` was retired:
-design moved before planning, as the `/kodi-design` artifact.
+hooks, permission rules and env vars all survive a re-run untouched. Agents, skills and
+hooks a previous kodi shipped and the current one **retired** ARE removed on re-run, so
+a project ends up with exactly the current roster. In 2.0.0 that is the skills
+`kodi-followup`, `kodi-autopilot`, `kodi-security` and `kodi-refactor`, and the
+`guard-gate` hook; see [CHANGELOG.md](CHANGELOG.md) for what replaced each.
+
+A project set up by kodi 1.x is brought over with `kodi upgrade`, not `kodi init`: see
+[Upgrade a project](#upgrade-a-project).
 
 ### Hooks
 
@@ -78,9 +73,8 @@ the file being edited, and do nothing when there is nothing to enforce.
 | ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `SessionStart`            | `session-start` | injects the kodi persona, commands and laws                                                                               |
 | `Stop`                    | `stop-gate`     | runs the scoped checks for every path the slice changed; red continues the turn with the failing output. No diff, no run. |
-| `PreToolUse` Bash         | `guard-gate`    | refuses the project's full gate unless `KODI_FULL_GATE=1` (set by `kodi gate --full --confirm`)                           |
-| `PreToolUse` Bash         | `guard-push`    | refuses a forced push except to `slice/kodi-*` or a running autopilot run's branch; fails closed                          |
-| `PreToolUse` Edit\|Write  | `guard-adr`     | refuses an edit to an ADR whose status reads `Accepted`; fails closed                                                     |
+| `PreToolUse` Bash         | `guard-push`    | refuses a forced push except to a `slice/*` branch; fails closed                                                          |
+| `PreToolUse` Edit\|Write  | `guard-adr`     | refuses an edit to an ADR whose front matter says `status: approved`; fails closed                                        |
 | `PostToolUse` Edit\|Write | `format`        | runs the formatter the block declares for the edited file                                                                 |
 
 These hooks live in `.claude/settings.json`, so they are the repository's: everyone who
@@ -89,12 +83,13 @@ settings-file hooks. Review them like any other code you run.
 
 ### Choose a board provider
 
-kodi tracks work on a board and drives ticket status through it. Pick one at init:
+A ticket is always a file in the folder of its HLD. The provider decides where its
+**status** lives. Pick one at init:
 
-| Provider    | Where tickets live                               | Status is driven by                        |
-| ----------- | ------------------------------------------------ | ------------------------------------------ |
-| **`local`** | one file per ticket under **`docs/tickets/`**    | a local status index — no external service |
-| **`azure`** | Azure DevOps **work items** on a **basic board** | the board columns                          |
+| Provider    | The ticket file                                   | Status of the ticket and of its sub tasks                         |
+| ----------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| **`local`** | holds the content **and** the status              | in the file — no external service                                 |
+| **`azure`** | holds the content, **no status**, names its issue | on Azure DevOps Boards: an Issue mirrors it, each sub task a Task |
 
 Auth is inherited from your already-logged-in `az` CLI — kodi never stores credentials.
 
@@ -103,14 +98,23 @@ switch it.
 
 #### Local
 
-Nothing to authenticate. Tickets are plain files under `docs/tickets/`, so the whole
-backlog is visible in your repo and versioned with your code. Browse it visually with the
-**read-only board app** (see [The local board](#the-local-board)).
+Nothing to authenticate. The whole backlog is visible in your repo and versioned with
+your code. Browse it with the **read-only board** (see [The board](#the-board)).
 
 #### Azure DevOps
 
-The `azure` provider stores tickets as work items on a **basic board**. `kodi init` lists
-the real board columns and maps them to kodi's states; auth is inherited from `az login`.
+`kodi init` lists the real board columns of a **basic board** and maps them to kodi's
+states; auth is inherited from `az login`. Each ticket file is mirrored by an **Issue**,
+and each of its sub tasks by a child **Task**. The file wins on content: a change goes
+through `kodi`, which rewrites the issue's title and description from the file, so an
+edit made on Boards is overwritten. Boards alone holds every status. What only Azure
+DevOps knows sits under `azure:` in the ticket's front matter:
+
+```yaml
+azure:
+  work_item: 1196 # the issue on Boards that mirrors this ticket
+  pr: '42' # the pull request, once there is one
+```
 
 ---
 
@@ -143,49 +147,49 @@ editing the YAML.
 already uses or the default below (`--path <kind>=<folder>` answers one without a
 prompt). These are the only place the folders are defined: `CLAUDE.md` and the agents
 name none. The CLI, the hooks and the SessionStart context read them from here, and the
-skills and agents write `<prd>/`, `<plan>/`… for the folder configured here.
+skills and agents write `<hld>/` for the folder configured here.
 
-| Kind        | Holds                                                           | Default          |
-| ----------- | --------------------------------------------------------------- | ---------------- |
-| `prd`       | PRDs, the product vision (PRD 0000) included                    | `docs/prd`       |
-| `plan`      | technical plans and their tasks files                           | `docs/plan`      |
-| `adr`       | architecture decision records (guarded by the `guard-adr` hook) | `docs/adr`       |
-| `tickets`   | tickets on the local board (asked only for `local`)             | `docs/tickets`   |
-| `autopilot` | autopilot run reports                                           | `docs/autopilot` |
-| `security`  | security audit reports                                          | `docs/security`  |
-| `diagrams`  | diagrams                                                        | `docs/diagrams`  |
+| Kind     | Holds                                                                    | Default          |
+| -------- | ------------------------------------------------------------------------ | ---------------- |
+| `design` | approved design artifacts: canvases, frames, HTML prototypes             | `docs/artifacts` |
+| `hld`    | one folder per HLD, holding the HLD and its PRDs, FDDs, ADRs and tickets | `docs/hld`       |
 
-A kind missing from the file takes its default, so a config written by an older kodi
-keeps working. Changing a folder does not move what is already in the old one.
+```text
+docs/hld/
+└── 0001-<hld-slug>/
+    ├── hld-0001-<hld-slug>.md
+    ├── prds/prd-0003-<slug>.md
+    ├── fdds/fdd-0002-<slug>.md
+    ├── adrs/adr-0007-<slug>.md
+    └── tickets/task-0012-<slug>.md
+```
 
-**Ticket keys.** `kodi init` no longer asks for a key prefix: a new local board numbers
-its tickets `1`, `2`, `3`, like an Azure board. A config that already has a `prefix`
-(say `KODI`) keeps it, and keeps minting `KODI-007`; re-running `init` or `upgrade`
-preserves it.
+IDs are `HLD-NNNN`, `PRD-NNNN`, `FDD-NNNN`, `ADR-NNNN` and `TASK-NNNN`. Numbering is
+global per kind — there is one `ADR-0007` in the project, whatever HLD folder holds it —
+and the CLI computes every number. A kind missing from the file takes its default.
+Changing a folder does not move what is already in the old one.
+
+`docs/kodi-v1/` is where `kodi upgrade` put the folders of a kodi 1.x project. It is
+history: nothing there is read, numbered or written.
 
 ### Additional configuration (not set by `kodi init`)
 
 These exist for cases the wizard deliberately doesn't ask about — there's no sensible
 default to prompt for, so they're opt-in, hand-edited fields:
 
-| Field          | Meaning                                                                                                                                                                   | Default when unset                               |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `worktreesDir` | Where `kodi tickets start --worktree` creates worktrees, relative to the project root                                                                                     | `.claude/worktrees`                              |
-| `sourceBranch` | The branch `kodi tickets start` bases a **new** `slice/kodi-<id>` branch (or worktree) on. Ignored when the slice branch already exists — reusing one keeps its own base. | the current active branch (default git behavior) |
+| Field          | Meaning                                                                                                                                                               | Default when unset                               |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `worktreesDir` | Where `kodi tickets start --worktree` creates worktrees, relative to the project root                                                                                 | `.claude/worktrees`                              |
+| `sourceBranch` | The branch `kodi tickets start` bases a **new** `slice/<key>` branch (or worktree) on. Ignored when the slice branch already exists — reusing one keeps its own base. | the current active branch (default git behavior) |
 
 Example — a project on the `azure` board provider, with both additional fields set:
 
 ```yaml
 provider: azure
-kodiVersion: 1.8.0
+kodiVersion: 2.0.0
 paths:
-  prd: docs/prd
-  plan: docs/plan
-  adr: docs/architecture/decisions
-  tickets: docs/tickets
-  autopilot: docs/autopilot
-  security: docs/security
-  diagrams: docs/diagrams
+  design: docs/artifacts
+  hld: docs/hld
 organization: https://dev.azure.com/acme
 project: MyProject
 team: MyProject Team
@@ -210,33 +214,52 @@ sourceBranch: develop # optional — every new slice branches from develop
 
 ## How it works
 
-kodi runs five explicit commands — **no auto-advancing pipeline** — each run by the
-human, grilled on the main thread, and written by one sub-agent. Every hand-off is a
-durable artifact, so a command can be re-run or resumed after a `/clear` or `/compact`.
-The owner's words are copied verbatim into every artifact; nothing is paraphrased on the
-way from the prompt to the ticket.
+kodi runs explicit commands — **no auto-advancing pipeline** — each run by the human,
+grilled on the main thread, and written by a sub-agent. Every hand-off is a durable
+artifact, so a command can be re-run or resumed after a `/clear` or `/compact`.
 
-| Command                            | Writer                | Output                                                                                                                                                                                           |
-| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/kodi-discover`                   | `discover-writer`     | thin `CLAUDE.md`, rules, PRD 0000, founding ADRs; brownfield: as-built PRDs and ADRs                                                                                                             |
-| `/kodi-design <user story>`        | the session           | the visual artifact for anything a user sees — canvas, Figma, static HTML — approved before the plan, saved under `docs/artifacts/`                                                              |
-| `/kodi-plan <user story>`          | `plan-writer`         | `docs/prd/NNNN` (WHAT/WHY) + `docs/plan/NNNN` (caveman technical plan)                                                                                                                           |
-| `/kodi-clarify <prd>`              | `plan-writer`         | answers written back, ambiguous sentences replaced                                                                                                                                               |
-| `/kodi-tasks <prd>`                | `tasks-writer`        | `docs/plan/NNNN.tasks.md` + one ticket per user story on the board, each with a track and its own regression; a full-gate ticket only for a structural change                                    |
-| `/kodi-build <ticket>`             | the session           | the session builds the slice from the approved artifact; a read-only `reviewer` when the track asks → PR to To Review                                                                            |
-| `/kodi-followup <user story>`      | the session           | one small change without a plan: the story becomes one ticket, every question asked, a Start or Change it go-ahead, then built, reviewed when its track asks, and closed with a PR or a hand-off |
-| `/kodi-autopilot`                  | `engineer` per ticket | a range of tickets, unattended, in parallel waves merged `--no-ff` into one slug branch; one PR, a report in `docs/autopilot/`                                                                   |
-| `/kodi-security`, `/kodi-refactor` | main-loop             | audit reports / a tidied target                                                                                                                                                                  |
+**Everything starts from an HLD**, however small the work. The HLD replaces the plan: it
+describes a feature or a module at a high level, and nothing derives from it until a
+human approves it — which it cannot be with an open question. PRDs, FDDs and ADRs come
+next, each of a **type** that decides its sections; tickets come last, only when the HLD
+and everything derived from it is approved with no open question.
 
-`/kodi-plan` is spec-kit's `specify` + `plan` in one pass: the story verbatim, at most
-five questions with a recommended answer each, then a short PRD with inline
-`[NEEDS CLARIFICATION]` markers and a plan that names files, contracts and data.
-`/kodi-tasks` is spec-kit's `tasks` + tasks-to-issues: one vertical-slice ticket per
-user story, its `T0nn` steps with exact paths, a requirement-to-ticket matrix the human
-approves, then `kodi tickets create` in the current iteration.
+| Step | Who                    | What happens                                                                                               | Moves on when                              |
+| ---- | ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 1    | `/kodi-plan`           | `plan-investigator` maps what the project already has for the story                                        | every conflict with the request is settled |
+| 2    | `/kodi-plan`           | at most twenty questions; the CLI creates the HLD; `plan-writer` fills it                                  | the HLD is filled                          |
+| 3    | `/kodi-clarify <HLD>`  | closes the open questions, twenty at most per run                                                          | open questions = 0                         |
+| 4    | the human              | approves the HLD                                                                                           | HLD `approved`                             |
+| 5    | `/kodi-plan <HLD>`     | the CLI creates the PRDs and ADRs (and FDDs where a PRD topic needs more detail); `plan-writer` fills them | every one `approved`                       |
+| 6    | `/kodi-tasks <HLD>`    | `tasks-writer` derives as few tickets as the work allows, each with sub tasks                              | the human approves the table               |
+| 7    | `/kodi-build <ticket>` | the session orchestrates: `engineer` builds the sub tasks, `reviewer` always checks                        | every sub task and criterion is met        |
 
-Agents know their **role**, not your stack — the stack lives in the thin `CLAUDE.md`
-and in installable **skill-packs** (`kodi add`). No agent pins a model: every sub-agent
+| Document | Answers                                       | Types                                                                           | Statuses                                      |
+| -------- | --------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------- |
+| HLD      | what is it, at a high level, and what derives | `feature`, `module`                                                             | `draft`, `approved`                           |
+| PRD      | what is built, for whom, why                  | `feature`, `module`, `epic`, `product`, `enhancement`, `integration`, `general` | `draft`, `review`, `approved`, `deprecated`   |
+| FDD      | how it behaves; always derives from a PRD     | `feature`, `module`, `integration`, `general`                                   | `draft`, `review`, `approved`, `deprecated`   |
+| ADR      | why one technical decision was made           | `full`, `lightweight`                                                           | `draft`, `review`, `approved`, `deprecated`   |
+| Ticket   | the smallest verifiable piece of work         | `task`                                                                          | `Pending`, `In progress`, `To review`, `Done` |
+
+The CLI creates every artifact — file, number, front matter, the skeleton of its type —
+and an agent only fills the body. An agent moves a document from `draft` to `review`;
+**only a human** sets `approved` or `deprecated`, or moves a ticket to `Done`.
+
+The other commands: `/kodi-discover` sets a project up (a thin `CLAUDE.md`, rules, a
+foundation HLD, the product PRD and one ADR per stack choice) and, on a project upgraded
+from kodi 1.x, migrates the artifacts under `docs/kodi-v1/` to the new layout;
+`/kodi-design` is optional, for a visual artifact approved before the plan.
+
+**The full gate is never run in the flow** — it can take hours. Each ticket's acceptance
+criteria name the checks that stand in for it, scoped to what the ticket changes: the
+regression tests, the linter, the leak checks and any other gate the project defines.
+The `reviewer` runs them, and also checks the diff for security breaches and for the
+refactoring the ticket's code needs. **Code never references an artifact**: no ID, no
+document path, in comments, names or messages.
+
+Agents know their **role**, not your stack — the stack lives in the thin `CLAUDE.md`.
+Extra skills are installed apart from kodi. No agent pins a model: every sub-agent
 inherits the session's model. No sub-agent spawns another: the session spawns every
 agent, one level deep.
 
@@ -278,49 +301,119 @@ kodi upgrade --no-self-update  # the project only, to the kodi already installed
 changed, re-runs itself with the new one, since only the new one carries the new agents
 and skills. It then reinstalls everything kodi ships into the project — agents, skills,
 hooks, permissions, retired assets removed — keeps `kodi-dev.yaml` as it is, and records
-the new `kodiVersion`. A project with no `kodiVersion` (set up before 1.8.0, or never)
-goes through `kodi init` again, its current answers offered as defaults. A project set up
-by a newer kodi than the installed one is refused. Like `init`, it is denied to agents.
+the new `kodiVersion`. A project with no `kodiVersion` goes through `kodi init` again,
+its current answers offered as defaults. A project set up by a newer kodi than the
+installed one is refused. Like `init`, it is denied to agents.
+
+**From kodi 1.x to 2.x the upgrade also moves the project to the new layout.** There is
+no compatibility with the 1.x layout:
+
+- every 1.x artifact folder (`prd`, `plan`, `adr`, `tickets`, `autopilot`, `security`,
+  `diagrams`, wherever `paths` put them) moves to `docs/kodi-v1/<kind>/`, merged into it
+  when it already exists; a file whose name is taken there keeps both;
+- it runs **even with tickets still open**: they move with the rest, and the report says
+  how many;
+- `paths` keeps only `design` and `hld`, and numbering **restarts at `0001`** for every
+  kind — nothing under `docs/kodi-v1/` counts;
+- nothing inside a moved file is rewritten (old links stay broken; it is history), and
+  nothing on Azure DevOps Boards is touched;
+- `kodi add` is gone: `.claude/kodi/packs.yaml` and the `kodi-pack` blocks of `CLAUDE.md`
+  are removed, and the skills kodi does not ship are listed for you to judge.
+
+It ends by **strongly recommending `/kodi-discover`**, which migrates the old artifacts
+into HLD folders.
 
 When the installed kodi differs from a project's `kodiVersion`, the SessionStart context
 says so, so the session can point you at `kodi upgrade`.
 
+### Documents
+
+```bash
+kodi spec new hld --type feature --name "Notification preferences"
+kodi spec new prd --type feature --name "Channel opt-in" --from HLD-0001
+kodi spec new fdd --type feature --name "Opt-in flow" --from PRD-0001
+kodi spec new adr --type lightweight --name "Use the job queue" --from PRD-0001 --link-back
+kodi spec next-id adr              # the ID the next ADR would get; creates nothing
+kodi spec list [kind] [--status draft]   # ID, type, status, open questions, name
+kodi spec get PRD-0001             # path and front matter
+kodi spec lint [ID]                # check against the type and the rules of its status
+kodi spec lint PRD-0001 --fix      # also rewrite open_questions and an HLD's Derived Artifacts
+kodi spec set-status PRD-0001 review
+KODI_HUMAN=1 kodi spec set-status PRD-0001 approved --human   # approval is the human's
+kodi spec link PRD-0001 --adr ADR-0001 [--remove]
+KODI_HUMAN=1 kodi spec supersede ADR-0001 --by ADR-0004 --human
+kodi spec index HLD-0001           # rewrite its Derived Artifacts table from the links
+kodi spec ready HLD-0001           # can tickets be created? the whole chain, approved, no open question
+kodi spec context TASK-0012        # the ticket, and only what it cites of other artifacts
+```
+
+`new` checks the **creation gate** of the kind: a PRD or an ADR needs the HLD at its
+root `approved`; an FDD needs each PRD it derives from `approved`. The file is scaffolded
+from the template of its type — with every template comment stripped — in `draft`, with
+the front matter filled: ID, slug, name, type, status, author (from `git config`), date,
+`open_questions`, and the links.
+
+`set-status` allows only the moves a kind has: `draft → review → approved → deprecated`
+(and `review → draft`); an HLD goes `draft → approved` and back. Leaving `draft` needs a
+clean `lint` and no open question; `approved` also needs every ADR in `related_adrs`
+approved (and, for an FDD, every PRD it derives from). `approved`, `deprecated` and
+reopening an HLD take `--human` **and** `KODI_HUMAN=1`, so no single habit of an agent
+reaches them. Reopening an approved HLD leaves what derives from it as it is, and blocks
+new derived documents and tickets until it is approved again.
+
+`ready` walks `derived_from` from the HLD and exits non-zero unless everything is
+`approved` with no open question; a `deprecated` artifact in the chain fails it.
+
 ### Tickets
 
 ```bash
-kodi tickets create -t "Title" -s "Summary" --ac "criterion" --dep 1 \
-  --track standard --touch src/api/users/   # track: trivial | standard | risky
+kodi tickets create -f draft.json --hld HLD-0001 --yes   # the only way to create one
 kodi tickets list                    # open tickets (Done is not fetched)
 kodi tickets list --all              # …including the Done column
 kodi tickets list-ready              # dependency-aware readiness (+ the blocked set)
-kodi tickets get 1            # any ticket, Done or not (alias: `tickets show`)
-kodi tickets deps 1 --add 2   # read or declare dependencies
-KODI_HUMAN=1 kodi tickets set-status 1 Done --human   # Done is the human's
-kodi tickets amend 1 --file patch.yaml
-kodi tickets start 1 --yes             # → In progress, assigns you, cuts slice/kodi-1
-kodi tickets start 1 --push --yes      # …and publish it (`git push -u origin`) so a PR can open
-kodi tickets start 1 --worktree --yes  # …or an isolated worktree instead
-kodi tickets start 2 --no-branch --yes # bundling onto a branch another `start` already cut
-kodi tickets start 3 --autopilot proposal-links --base origin/develop --yes  # the run's worktree
-kodi tickets start 4 --autopilot proposal-links --wave --yes  # one ticket's own worktree in a wave
-kodi tickets waves --from 3 --to 9 --parallel 2       # an autopilot range as waves (read-only)
-kodi guard 1                           # what the ticket's track asks of its build (read-only)
-kodi tickets hand-off 1 --yes          # → To Review; the local board's close (azure: kodi pr create)
+kodi tickets tree                    # not-done tickets down to their base
+kodi tickets get TASK-0012           # any ticket, Done or not (alias: `tickets show`)
+kodi tickets deps TASK-0012 --add TASK-0009 --yes   # read or declare dependencies
+kodi tickets amend TASK-0012 -f draft.json --yes    # replace its content from a draft
+kodi tickets start TASK-0012 --yes             # → In progress, assigns you, cuts slice/task-0012
+kodi tickets start TASK-0012 --push --yes      # …and publish it (`git push -u origin`) so a PR can open
+kodi tickets start TASK-0012 --worktree --yes  # …or an isolated worktree instead
+kodi tickets subtask add TASK-0012 "Validate the phone number" --yes
+kodi tickets subtask set TASK-0012 ST-02 "in progress" --yes   # todo | in progress | done
+kodi tickets subtask promote TASK-0012 ST-03 --yes   # a new ticket; TASK-0012 now depends on it
+kodi tickets hand-off TASK-0012 --yes          # → To review; the local board's close (azure: kodi pr create)
+KODI_HUMAN=1 kodi tickets set-status TASK-0012 Done --human   # Done is the human's
 kodi tickets iterations                       # list every iteration/sprint (azure only)
 kodi tickets list --iteration "Sprint 12"     # one specific iteration instead of the current one
 kodi tickets list --all-iterations            # disable iteration filtering — every ticket, every sprint
-kodi tickets create ... --iteration "Sprint 12" --yes   # assign to an iteration on create
-kodi tickets amend 1 --iteration "Sprint 12" --yes   # …or after the fact
+kodi tickets create -f draft.json --hld HLD-0001 --iteration "Sprint 12" --yes
+kodi tickets amend TASK-0012 --iteration "Sprint 12" --yes
 ```
 
-`start` always cuts (or reuses) a `slice/kodi-<id>` git branch, based on the current
-active branch — or, if `sourceBranch` is set in `kodi-dev.yaml`, on that fixed ref every
-time, regardless of what's currently checked out (see [Configuration
+A ticket is created only from a **JSON draft** in the ticket's shape — name, the PRDs and
+FDDs it derives from, the ADRs that bind it, its dependencies, a one-line skeleton and
+the sections — under an HLD for which `kodi spec ready` passes. It is always validated
+whole: a ticket has no draft status. Its content lives in the body, as the template has
+it: Description, Scope, Acceptance Criteria, Sub Tasks, Technical Notes, Diagrams, Open
+Questions.
+
+**Sub tasks before tickets.** Work is split into sub tasks inside one ticket (`ST-NN`,
+in execution order). A sub task is promoted to a ticket of its own only when it is too
+big to be one; the original ticket then **depends on** the new one.
+
+| From          | To            | Needs                                  |
+| ------------- | ------------- | -------------------------------------- |
+| `Pending`     | `In progress` | every ticket in `depends_on` is `Done` |
+| `In progress` | `To review`   | every sub task `done` or promoted      |
+| `To review`   | `Done`        | a human: `--human` and `KODI_HUMAN=1`  |
+
+`start` always cuts (or reuses) a `slice/<key>` git branch — the ticket key in lower case,
+`slice/task-0012` — based on the current active branch or, if `sourceBranch` is set in
+`kodi-dev.yaml`, on that fixed ref every time (see [Configuration
 reference](#configuration-reference-kodi-devyaml)). With `--worktree` it creates that
 branch as a separate worktree instead of switching the current checkout — under
-`.claude/worktrees/` by default, overridable per-project via `worktreesDir`.
-`--no-branch` skips branch/worktree creation entirely, for bundling several tickets onto
-one branch (`--worktree` and `--no-branch` together are rejected).
+`.claude/worktrees/slice-<key>` by default, overridable per-project via `worktreesDir`.
+One ticket, one branch.
 
 The branch `start` cuts is **local only** unless you pass `--push`, which publishes it with
 upstream tracking (`git push -u origin <branch>`, or `--remote <name>` for another remote).
@@ -335,46 +428,43 @@ If that root is not inside a git repository, `start` says exactly that and names
 directory, on the dry run as well as the real one, instead of failing with git's bare
 `exit 128`.
 
-Every ticket is validated against a strict template before it is written or sent to the
-provider.
-
 **Listings stop at the Done column.** Done is the one column that only grows, and nothing
 that reads a listing renders it — `tree` drops Done nodes, and a dependency that has left
-the listing is treated as satisfied rather than re-fetched to prove it. So `list`, `tree`
-and `list-ready` pull open work only: on Azure the Done filter is applied inside the WIQL,
-so finished descriptions never cross the wire. Done tickets are fetched on demand with `tickets list --all`, or individually
-with `tickets get <key>`, which never filters. The trade-off: a dependency key that
-matches nothing now reads as satisfied instead of blocking forever — `create` and `amend`
-warn about unknown keys at write time, confirming each one with a targeted lookup so a
-dependency on finished work stays silent.
+the listing is treated as satisfied. So `list`, `tree` and `list-ready` pull open work
+only: on Azure the Done filter is applied inside the WIQL, over the issues the ticket
+files name. Done tickets are fetched on demand with `tickets list --all`, or individually
+with `tickets get <key>`, which never filters.
 
 **Iterations/sprints — `azure` only** (`local` has no such concept and
 rejects `--iteration`/`iterations` with a clear error). `list` defaults to the **current**
 iteration plus anything not yet scheduled into any sprint; `--iteration <name>` views one
 specific (e.g. past) iteration instead, and `--all-iterations` disables the filter
 entirely. `kodi tickets iterations` lists every iteration with its dates and marks the
-current one. Assigning a ticket to an iteration is a separate, board-native step — via
-`--iteration` on `create`/`amend` — never part of the portable ticket record itself, the
-same way `status` is always trusted from the board rather than a stored copy.
+current one. Assigning a ticket to an iteration is a board-native step — via
+`--iteration` on `create`/`amend` — never part of the ticket file.
 
-**PR links on a ticket are kodi bookkeeping.** `tickets link-pr` and `hand-off --pr` write
-a `**PR:** <ref>` line into the ticket's body and nothing else. The work-item link itself
-comes from `--issue` on `kodi pr create`. `hand-off` is idempotent: re-running it on a ticket
-already in **To review** leaves the status alone and just (re-)writes the line.
+**A pull request is recorded on the ticket** as `azure.pr` in its front matter, by
+`tickets link-pr`, `hand-off --pr` and `kodi pr create`. The work-item link itself comes
+from `--issue` on `kodi pr create`.
 
-### The local board
+### The board
 
-With the `local` provider, tickets are separate files under `docs/tickets/`. Browse them
-in a **read-only board application** built for navigating tickets and their dependencies,
-on the kodi server at `/<project>/tickets` (see below):
+Tickets and documents are files under the HLD folders. Browse them in a **read-only
+board application**, on the kodi server (see below):
 
 ```bash
-kodi server             # every project, each with its Tickets and its Artifacts
+kodi server             # every project, each with its Tickets, its Documents and its Artifacts
 ```
 
-The board updates live as the CLI moves tickets. It is intentionally read-only — a fast
-way to _see_ the backlog and its dependency graph, not to edit it. Mutations always go
-through the CLI. (Until 1.17.0 it ran on its own with `kodi tickets serve`.)
+| Page                   | Shows                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/<project>/tickets`   | one column per status; each card opens the ticket whole, its sub tasks with where each stands            |
+| `/<project>/documents` | each HLD as a tree of what derives from it (HLD → PRD → FDD → ADR), with type, status and open questions |
+
+Both pages update live as the CLI writes. With Azure DevOps the statuses come from
+Boards; when it cannot be reached, the tickets are still shown, with the reason. The
+board is intentionally read-only — a fast way to _see_ the work, not to edit it.
+Mutations always go through the CLI.
 
 ### Artifacts and the kodi server
 
@@ -400,7 +490,8 @@ One **kodi server** serves every project on the machine, on `http://127.0.0.1:41
 | ---------------------------------- | ---------------------------------------------------------- |
 | `/`                                | every project kodi knows                                   |
 | `/<project>/artifacts`             | the project's gallery                                      |
-| `/<project>/tickets`               | the project's board (the `local` provider)                 |
+| `/<project>/tickets`               | the project's tickets, by status                           |
+| `/<project>/documents`             | the project's HLDs and what derives from each              |
 | `/<project>/artifacts/<artifact>/` | one artifact: a saved canvas as its canvas, else its entry |
 
 **Canvases open as canvases.** An artifact saved from Claude Design (`canvas/canvas.json`
@@ -432,7 +523,7 @@ The gallery shows each artifact as a card with a live miniature (its own HTML in
 sandboxed iframe, or its image), its status and date from the README row, and a **stale**
 badge when its files changed after that date. Search and status chips filter it. A folder
 with no README row shows as **Unlisted**. The server is read-only, listens on `127.0.0.1`
-only, and serves nothing outside a registered project's design folder.
+only, and serves nothing outside a registered project's design folder and HLD folder.
 
 ### Pull requests
 
@@ -443,10 +534,10 @@ rendered — only notes is optional — so the created PR never collapses to a b
 Bodies are portable and capped so no provider truncates them.
 
 ```bash
-kodi pr create --source slice/kodi-3 -t "Title" -s "Summary" --yes  # opens it, then hands off ticket 3
-kodi pr create --source run-branch --ticket 3 --ticket 4 --link 5 ... --yes   # 3, 4 → To review; 5 linked
+kodi pr create --source slice/task-0012 -t "Title" -s "Summary" --yes  # opens it, then hands off TASK-0012
+kodi pr create --source run-branch --ticket TASK-0012 --ticket TASK-0013 --link TASK-0014 ... --yes
 kodi pr create --source release --without-ticket ... --yes          # a PR that hands off nothing
-kodi pr edit <id> <template fields> --issue 1780 --ticket 1780 --yes  # re-render, link 1780, hand it off
+kodi pr edit <id> <template fields> --issue 1780 --ticket TASK-0015 --yes  # re-render, link 1780, hand it off
 kodi pr list                 # id, state, source → target, title
 kodi pr list --json          # machine-readable, same rows
 kodi pr abandon <id>
@@ -466,14 +557,15 @@ the same way `create`'s do.
 
 A PR and its hand-off always go together, so `pr create` does both: once the PR exists,
 each ticket it names records the PR and moves to To review. A PR that names no ticket —
-no `--ticket` and no `slice/kodi-<id>` source — is refused unless `--without-ticket`.
+no `--ticket` and no `slice/<key>` source — is refused unless `--without-ticket`. A ticket
+with a sub task still open stops the PR before it opens.
 
 ### The gate
 
 ```bash
 kodi gate                       # the scoped checks for everything the slice changed
 kodi gate --scoped src/a.ts     # …for these paths
-kodi gate --full --confirm      # the project's full gate — the closing ticket only
+kodi gate --full                # the project's full gate — for a human, by hand
 ```
 
 The checks come from a fenced ` ```kodi-gate ` block in `CLAUDE.md` (`/kodi-discover`
@@ -482,7 +574,6 @@ writes it; add one by hand to an existing project):
 ````markdown
 ```kodi-gate
 full: make ci
-heavy: [make gate-backend, make gate-frontend]
 scoped:
   - name: backend
     paths: ['backend/**/*.py']
@@ -497,14 +588,11 @@ format:
 
 `{files}` is the changed paths an entry matched, relative to its `cwd`; `{tests}` the
 changed test files among them. One test process runs at a time across every worktree
-of the repository, so parallel autopilot builds queue their checks instead of
-overloading the machine. Output is cut to the tail of each failure.
+of the repository, so parallel builds queue their checks instead of overloading the
+machine. Output is cut to the tail of each failure.
 
-### Skill-packs
-
-```bash
-kodi add ./packs/fastapi-backend    # install a skill-pack (skills + CLAUDE.md fragment)
-```
+`--full` can take hours, so **nothing in the flow runs it**: no skill, agent or ticket.
+It stays for a human to run by hand.
 
 ---
 
@@ -513,14 +601,17 @@ kodi add ./packs/fastapi-backend    # install a skill-pack (skills + CLAUDE.md f
 ```bash
 kodi init                    # once per project — wires the harness + board
 # in a Claude Code session:
-/kodi-discover                       # → thin CLAUDE.md, rules, PRD 0000, founding ADRs
-/kodi-design I want a rate limiter…  # → docs/artifacts/<slug>/, the screens, approved by you
-/kodi-plan I want a rate limiter…    # → docs/prd/0001 + docs/plan/0001 from it, approved by you
-/kodi-clarify 0001                   # → up to five questions, answers written back
-/kodi-tasks 0001                     # → docs/plan/0001.tasks.md + tickets on the board
-/kodi-build 1                 # → build one slice, scoped checks, PR to To Review
-/kodi-autopilot                      # → a range of tickets in parallel waves, one PR, a report
-/kodi-followup make the cards open in the same tab  # → one small change, one ticket, a PR
-/kodi-security diff                  # → audit a scope you name → docs/security/ reports
-/kodi-refactor src/api/users.ts      # → behavior-preserving cleanup of a target you name
+/kodi-discover                       # → thin CLAUDE.md, rules, the foundation HLD, the product PRD, founding ADRs
+/kodi-plan I want a rate limiter…    # → discovery, questions, HLD-0002 created and filled
+/kodi-clarify HLD-0002               # → up to twenty questions, answers written into their sections
+#   you:  KODI_HUMAN=1 kodi spec set-status HLD-0002 approved --human
+/kodi-plan HLD-0002                  # → the PRDs, ADRs and FDDs that derive from it
+#   you:  approve each one the same way
+/kodi-tasks HLD-0002                 # → tickets with sub tasks, approved as a table, created on the board
+/kodi-build TASK-0001                # → engineer builds, reviewer checks, PR to To review
+#   you:  KODI_HUMAN=1 kodi tickets set-status TASK-0001 Done --human
 ```
+
+A small change or a follow-up is planned like anything else: gather them in one HLD.
+
+Upgrading from kodi 1.x? See [CHANGELOG.md](CHANGELOG.md).

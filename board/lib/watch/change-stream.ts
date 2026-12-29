@@ -1,14 +1,14 @@
-// The SSE change stream behind the board's live-watch routes (KODI-013 /
-// ADR-0002 §2.5): `/events` (KODI_TICKETS_DIR) and `/<project>/tickets/events`.
+// The SSE change stream behind the board's live-watch route,
+// `/<project>/tickets/events`, which both board pages listen to.
 // Kept here because a Next route file may export only its handlers and config.
 
-import { subscribe, DEBOUNCE_MS } from '@/lib/watch/status-watch';
+import { subscribe, DEBOUNCE_MS } from '@/lib/watch/tree-watch';
 
 const encoder = new TextEncoder();
 
 /**
- * Defense-in-depth (SC-7). Localhost bind is the primary control (the CLI binds
- * the server to 127.0.0.1 — ADR-0002 §2.4); this is the second layer:
+ * Defense-in-depth. Localhost bind is the primary control (the CLI binds the server
+ * to 127.0.0.1); this is the second layer:
  *  - Host header, if present, must be loopback (127.0.0.1 / [::1] / localhost),
  *  - Origin header, if present, must be same-origin as Host.
  * Anything else → reject before opening the stream.
@@ -36,11 +36,8 @@ function originIsSameHost(origin: string | null, host: string | null): boolean {
   }
 }
 
-/**
- * The SSE stream of change ticks for `dir` (default: KODI_TICKETS_DIR). Shared with
- * the per-project route (`/<project>/tickets/events`).
- */
-export function changeStream(request: Request, dir?: string): Response {
+/** The SSE stream of change ticks for the tree at `dir`: a project's HLD folder. */
+export function changeStream(request: Request, dir: string): Response {
   const host = request.headers.get('host');
   const origin = request.headers.get('origin');
 
@@ -60,7 +57,7 @@ export function changeStream(request: Request, dir?: string): Response {
           controller.enqueue(encoder.encode(chunk));
         } catch {
           // Client vanished between the abort signal and this write — never let
-          // a write to a dead controller throw uncaught (SC-14). Tear down.
+          // a write to a dead controller throw uncaught. Tear down.
           teardown();
         }
       };
@@ -90,7 +87,7 @@ export function changeStream(request: Request, dir?: string): Response {
         tick += 1;
         safeEnqueue(`event: change\ndata: ${Date.now()}-${tick}\n\n`);
       };
-      unsubscribe = dir === undefined ? subscribe(onChange) : subscribe(onChange, dir);
+      unsubscribe = subscribe(onChange, dir);
 
       // Symmetric teardown: unsubscribe on client abort AND on stream cancel.
       if (request.signal.aborted) {
@@ -118,13 +115,13 @@ export function changeStream(request: Request, dir?: string): Response {
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       // NO permissive CORS: no Access-Control-Allow-Origin, no origin
-      // reflection, no Allow-Credentials (SC-6). Same-origin only.
+      // reflection, no Allow-Credentials. Same-origin only.
       'X-Accel-Buffering': 'no',
     },
   });
 }
 
-/** Any non-GET method → 405 (SC-8). */
+/** Any non-GET method → 405. */
 export function methodNotAllowed(): Response {
   return new Response('Method Not Allowed', {
     status: 405,

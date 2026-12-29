@@ -24,7 +24,8 @@ import {
   renderProjects,
 } from './artifacts.js';
 import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
-import { Board, isBoardPath } from './board.js';
+import { Board, boardProject, isBoardPath } from './board.js';
+import { boardModel, documentsModel } from './board-data.js';
 import { execRead } from './exec.js';
 import { isNewerVersion } from './update-check.js';
 
@@ -279,15 +280,6 @@ function segment(s: string): string | undefined {
 }
 
 /** The kodi server. Not listening yet: the caller binds it to 127.0.0.1. */
-/** True when the project keeps its tickets on the local board (the `local` provider). */
-function hasLocalBoard(root: string): boolean {
-  try {
-    return loadBoardConfig(root).provider === 'local';
-  } catch {
-    return false;
-  }
-}
-
 export function createKodiServer(version: string, board = new Board(kodiHome())): http.Server {
   const server = http.createServer((req, res) => {
     const addr = server.address();
@@ -299,11 +291,13 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
     }
     const url = new URL(req.url ?? '/', 'http://kodi');
     const path = url.pathname;
-    // The board: `/<project>/tickets…` and its assets, its server actions included.
+    // The board: `/<project>/tickets…`, `/<project>/documents…` and its assets, its
+    // server actions included.
     if (isBoardPath(path)) {
+      board.serverUrl = `http://127.0.0.1:${port}`;
       // A project kodi does not know is the server's 404: the board would stream its
       // not-found page with a 200, its loading screen having started the answer.
-      const project = /^\/([^/]+)\/tickets/.exec(path)?.[1];
+      const project = boardProject(path);
       const name = project === undefined ? undefined : segment(project);
       const known =
         project === undefined || (name !== undefined && Object.hasOwn(readRegistry(), name));
@@ -340,12 +334,32 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
           slug,
           root,
           artifacts: listArtifacts(designFolder(root).dir).length,
-          tickets: hasLocalBoard(root),
+          tickets: true,
         }))
         .sort((a, b) => a.slug.localeCompare(b.slug));
       res
         .writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' })
         .end(renderProjects(projects, address));
+      return;
+    }
+
+    // What the board draws: the tickets and the documents of one project, as JSON.
+    const data = /^\/__kodi\/projects\/([^/]+)\/(board|documents)\.json$/.exec(path);
+    if (data) {
+      const name = segment(data[1]);
+      const root = name === undefined ? undefined : registry[name];
+      if (root === undefined || !Object.hasOwn(registry, name!) || !existsSync(root)) {
+        notFound(res, `no project "${data[1]}" on this kodi server`);
+        return;
+      }
+      const json = (body: unknown, status = 200) =>
+        res
+          .writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          .end(JSON.stringify(body));
+      Promise.resolve()
+        .then((): unknown => (data[2] === 'board' ? boardModel(root) : documentsModel(root)))
+        .then((body) => json(body))
+        .catch((e) => json({ error: e instanceof Error ? e.message : String(e) }, 500));
       return;
     }
 
@@ -363,7 +377,7 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
     if (!rawSlug) {
       const html = renderGallery(listArtifacts(folder.dir), {
         project,
-        tickets: hasLocalBoard(root),
+        tickets: true,
         designRel: folder.rel,
         address,
       });

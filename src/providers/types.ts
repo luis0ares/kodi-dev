@@ -101,6 +101,10 @@ export interface TicketProvider {
   get(key: string): Promise<TicketView | null>;
   /** Board listing; Done is excluded unless {@link ListOptions.includeDone}. */
   list(opts?: ListOptions): Promise<TicketRef[]>;
+  /** Every ticket whole, with where it and each of its sub tasks stands: what a board shows. */
+  listViews(opts?: ListOptions): Promise<TicketView[]>;
+  /** Every ticket as its file alone describes it, for when a remote board cannot be reached. */
+  fileViews(): TicketView[];
   listReady(): Promise<ReadyResult>;
   /** Move a ticket, checking what the status it moves to requires. */
   setStatus(key: string, status: TicketStatus): Promise<TicketView>;

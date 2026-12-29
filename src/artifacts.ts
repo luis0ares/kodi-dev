@@ -205,6 +205,11 @@ export function ticketsPath(project: string): string {
   return `/${encodeURIComponent(project)}/tickets`;
 }
 
+/** A project's planning documents on the kodi server: `/<project>/documents`. */
+export function documentsPath(project: string): string {
+  return `/${encodeURIComponent(project)}/documents`;
+}
+
 /** The path that opens one artifact: `/<project>/artifacts/<slug>/`. */
 export function artifactPath(project: string, slug: string): string {
   return `${galleryPath(project)}/${encodeURIComponent(slug)}/`;
@@ -437,7 +442,7 @@ export interface ProjectSummary {
   slug: string;
   root: string;
   artifacts: number;
-  /** The project keeps its tickets on the local board. */
+  /** Link to the project's board: its tickets and its documents. */
   tickets?: boolean;
 }
 
@@ -451,7 +456,7 @@ export function renderProjects(projects: ProjectSummary[], address: string): str
           (p) => `<div class="card project">
 <div class="body"><div class="row"><div class="slug mono">${esc(p.slug)}</div></div>
 <div class="meta mono">${esc(p.root)}</div>
-<div class="links"><a href="${esc(galleryPath(p.slug))}">Artifacts <span>${p.artifacts}</span></a>${p.tickets ? `<a href="${esc(ticketsPath(p.slug))}">Tickets</a>` : ''}</div></div></div>`,
+<div class="links"><a href="${esc(galleryPath(p.slug))}">Artifacts <span>${p.artifacts}</span></a>${p.tickets ? `<a href="${esc(ticketsPath(p.slug))}">Tickets</a><a href="${esc(documentsPath(p.slug))}">Documents</a>` : ''}</div></div></div>`,
         )
         .join('\n')}</div>`
     : `<div class="empty"><div class="icon">${ICON.empty}</div><h2>No projects yet</h2>

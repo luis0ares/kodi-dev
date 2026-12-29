@@ -1,25 +1,16 @@
 'use client';
 
-// TicketModal — the ticket detail dialog (replaces the in-card collapse, §2.3).
-// The card face now shows ONLY identity + tags; every heavier §7 field is read
-// here, in a modal opened on card click. One dialog lives at the Board level and
-// is rendered ONLY while a ticket is selected, so a closed board has no dialog in
-// the DOM at all.
+// TicketModal — the one detail dialog of the board. Shows a ticket whole: what and
+// why, its scope, what it depends on, the documents it comes from, its acceptance
+// criteria, its sub tasks with where each stands, and its technical notes. A
+// dependency that is on the board is a link into that ticket; Back walks the trail.
 //
-// Native <dialog> + daisyUI `modal` markup: `showModal()` gives real modal
-// semantics (focus trap, ESC, inert background) in the browser; where that API is
-// absent (jsdom / very old engines) we fall back to the `open` attribute so the
-// content is still shown and testable. ESC / backdrop / ✕ all route back through
-// `onClose` so the Board's selection state stays the single source of truth.
-//
-// Content rules are unchanged from the old card body: §7 fields ONLY, absence
-// renders NOTHING (§3 — no "—"/"None"/placeholder), every string is a React text
-// node (auto-escaped — security req 1: no dangerouslySetInnerHTML, no markdown→HTML),
-// and the prUrl passes the scheme allow-list at the render seam (security req 2).
+// Read-only. A section whose value is absent is omitted. All strings render as text
+// nodes, and a pull request is a link only when it is an http(s) URL.
 
 import { useEffect, useRef } from 'react';
 import type { BoardTicket } from '@/lib/tickets/types';
-import { STATUS_BADGE, hasText, safeHttpUrl } from './ui';
+import { STATUS_BADGE, SUB_TASK_BADGE, hasText, safeHttpUrl } from './ui';
 
 interface TicketModalProps {
   ticket: BoardTicket;
@@ -104,13 +95,9 @@ export function TicketModal({
             <span className={`badge badge-sm ${STATUS_BADGE[ticket.status]}`}>{ticket.status}</span>
           </div>
           <h2 id={titleId} className="text-lg font-semibold break-words">
-            {ticket.title}
+            {ticket.name}
           </h2>
         </header>
-
-        {hasText(ticket.summary) && (
-          <p className="mt-3 break-words text-base-content/80">{ticket.summary}</p>
-        )}
 
         <TicketDetails
           ticket={ticket}
@@ -127,7 +114,22 @@ export function TicketModal({
   );
 }
 
-/** The §7 detail rows. Each section is omitted entirely when its value is absent. */
+/** A titled bullet list; nothing at all when the list is empty. */
+function Listed({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h3 className="mb-1 font-semibold">{title}</h3>
+      <ul className="list-inside list-disc break-words">
+        {items.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The detail rows. Each section is omitted entirely when its value is absent. */
 function TicketDetails({
   ticket,
   resolveDependency,
@@ -137,19 +139,36 @@ function TicketDetails({
   resolveDependency: (key: string) => BoardTicket | undefined;
   onOpenDependency: (ticket: BoardTicket) => void;
 }) {
-  const { dependencies, drivers, acceptanceCriteria, prUrl, notes } = ticket;
-  const href = safeHttpUrl(prUrl); // security req 2 — scheme allow-list
+  const href = safeHttpUrl(ticket.pr);
 
   return (
     <div className="mt-4 flex flex-col gap-3 text-sm">
-      {dependencies.length > 0 && (
+      {(hasText(ticket.what) || hasText(ticket.why)) && (
         <section>
-          <h3 className="mb-1 font-semibold">Dependencies</h3>
+          {hasText(ticket.what) && <p className="break-words">{ticket.what}</p>}
+          {hasText(ticket.why) && (
+            <p className="break-words text-base-content/80">{ticket.why}</p>
+          )}
+        </section>
+      )}
+
+      {(ticket.hld || ticket.workItem !== undefined || hasText(ticket.iteration)) && (
+        <p className="flex flex-wrap gap-1">
+          {ticket.hld && <span className="badge badge-sm badge-ghost">{ticket.hld}</span>}
+          {ticket.workItem !== undefined && (
+            <span className="badge badge-sm badge-ghost">work item {ticket.workItem}</span>
+          )}
+          {hasText(ticket.iteration) && (
+            <span className="badge badge-sm badge-ghost">{ticket.iteration}</span>
+          )}
+        </p>
+      )}
+
+      {ticket.dependsOn.length > 0 && (
+        <section>
+          <h3 className="mb-1 font-semibold">Depends on</h3>
           <ul className="list-inside list-disc break-words">
-            {dependencies.map((dep) => {
-              // A dependency KEY that resolves to a real card on this board becomes a
-              // link that navigates INTO it (recursive drill-down); an unresolved key
-              // (not on the board) stays plain text — never a dead link.
+            {ticket.dependsOn.map((dep) => {
               const target = resolveDependency(dep);
               return (
                 <li key={dep}>
@@ -171,43 +190,35 @@ function TicketDetails({
         </section>
       )}
 
-      {drivers.adr.length > 0 && (
+      <Listed title="Derived from" items={ticket.derivedFrom} />
+      <Listed title="Related ADRs" items={ticket.relatedAdrs} />
+      <Listed title="In scope" items={ticket.inScope} />
+      <Listed title="Out of scope" items={ticket.outOfScope} />
+      <Listed title="Acceptance criteria" items={ticket.acceptanceCriteria} />
+
+      {ticket.subTasks.length > 0 && (
         <section>
-          <h3 className="mb-1 font-semibold">ADR</h3>
-          <ul className="list-inside list-disc break-words">
-            {drivers.adr.map((adr) => (
-              <li key={adr}>{adr}</li>
+          <h3 className="mb-1 font-semibold">Sub tasks</h3>
+          <ul className="flex flex-col gap-1">
+            {ticket.subTasks.map((sub) => (
+              <li key={sub.id} className="flex flex-wrap items-baseline gap-2 break-words">
+                <span className="font-mono text-xs opacity-70">{sub.id}</span>
+                <span>{sub.subTask}</span>
+                <span className={`badge badge-sm ${SUB_TASK_BADGE[sub.status] ?? 'badge-ghost'}`}>
+                  {sub.status}
+                </span>
+                {hasText(sub.notes) && (
+                  <span className="w-full pl-12 text-xs text-base-content/70">{sub.notes}</span>
+                )}
+              </li>
             ))}
           </ul>
         </section>
       )}
 
-      {hasText(drivers.prd) && (
-        <section>
-          <h3 className="mb-1 font-semibold">PRD</h3>
-          <p className="break-words">{drivers.prd}</p>
-        </section>
-      )}
+      <Listed title="Technical notes" items={ticket.technicalNotes} />
 
-      {hasText(drivers.security) && (
-        <section>
-          <h3 className="mb-1 font-semibold">Security</h3>
-          <p className="break-words">{drivers.security}</p>
-        </section>
-      )}
-
-      {acceptanceCriteria.length > 0 && (
-        <section>
-          <h3 className="mb-1 font-semibold">Acceptance criteria</h3>
-          <ul className="list-inside list-disc break-words">
-            {acceptanceCriteria.map((ac, i) => (
-              <li key={i}>{ac}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {href !== null && (
+      {href !== null ? (
         <p>
           <a
             href={href}
@@ -218,13 +229,8 @@ function TicketDetails({
             {href}
           </a>
         </p>
-      )}
-
-      {hasText(notes) && (
-        <section>
-          <h3 className="mb-1 font-semibold">Notes</h3>
-          <p className="break-words whitespace-pre-wrap">{notes}</p>
-        </section>
+      ) : (
+        hasText(ticket.pr) && <p className="break-words">PR {ticket.pr}</p>
       )}
     </div>
   );

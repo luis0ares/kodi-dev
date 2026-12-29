@@ -562,8 +562,14 @@ export class AzureTicketProvider extends FileTicketProvider {
 
   /** The status of each sub task, read from the state of its child Task. */
   protected async subTaskStates(file: TicketFile): Promise<SubTaskState[]> {
-    const rows = subTaskRows(file.doc);
-    const ids = rows.flatMap((r) => (typeof r.workItem === 'number' ? [r.workItem] : []));
+    const ids = subTaskRows(file.doc).flatMap((r) =>
+      typeof r.workItem === 'number' ? [r.workItem] : [],
+    );
+    return this.subTaskStatesFrom(file, this.statesOf(ids));
+  }
+
+  /** The `System.State` of each work item in `ids`, read in one query. */
+  private statesOf(ids: number[]): Map<number, string> {
     const states = new Map<number, string>();
     if (ids.length) {
       const out = execRead([
@@ -580,13 +586,26 @@ export class AzureTicketProvider extends FileTicketProvider {
         states.set(Number(row.id ?? row.fields?.['System.Id']), row.fields?.['System.State'] ?? '');
       }
     }
-    return rows.map((r) =>
+    return states;
+  }
+
+  private subTaskStatesFrom(file: TicketFile, states: Map<number, string>): SubTaskState[] {
+    return subTaskRows(file.doc).map((r) =>
       typeof r.workItem === 'number'
         ? subTaskStatusFromState(states.get(r.workItem) ?? '')
         : typeof r.workItem === 'object'
           ? r.workItem
           : 'todo',
     );
+  }
+
+  /** The sub task statuses of many tickets, from the state of every child Task in one query. */
+  protected async allSubTaskStates(files: TicketFile[]): Promise<Map<string, SubTaskState[]>> {
+    const ids = files.flatMap((f) =>
+      subTaskRows(f.doc).flatMap((r) => (typeof r.workItem === 'number' ? [r.workItem] : [])),
+    );
+    const states = this.statesOf(ids);
+    return new Map(files.map((f) => [f.key, this.subTaskStatesFrom(f, states)]));
   }
 
   /** The ticket's Markdown body as the HTML Boards stores in a description. */

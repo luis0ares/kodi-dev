@@ -300,6 +300,49 @@ export abstract class FileTicketProvider implements TicketProvider {
     return refs;
   }
 
+  /** Where each sub task of each ticket stands. A provider with a remote board batches this. */
+  protected async allSubTaskStates(files: TicketFile[]): Promise<Map<string, SubTaskState[]>> {
+    const out = new Map<string, SubTaskState[]>();
+    for (const file of files) out.set(file.key, await this.subTaskStates(file));
+    return out;
+  }
+
+  private toView(file: TicketFile, ref: TicketRef): TicketView {
+    return {
+      ...ref,
+      path: file.path,
+      frontMatter: file.doc.frontMatter,
+      skeleton: file.doc.skeleton,
+      sections: file.doc.sections,
+    };
+  }
+
+  async listViews(opts: ListOptions = {}): Promise<TicketView[]> {
+    const files = this.files();
+    const states = await this.boardStates(files, opts);
+    const shown = files.filter((f) => {
+      const state = states.get(f.key);
+      return state !== undefined && (opts.includeDone || state.status !== 'Done');
+    });
+    const subStates = await this.allSubTaskStates(shown);
+    const hlds = this.hldIds();
+    return shown.map((f) =>
+      this.toView(f, this.toRef(f, states.get(f.key)!, subStates.get(f.key) ?? [], hlds)),
+    );
+  }
+
+  fileViews(): TicketView[] {
+    const hlds = this.hldIds();
+    return this.files().map((f) => {
+      const status = (f.doc.frontMatter.status as TicketStatus | undefined) ?? 'Pending';
+      const subStates = subTaskRows(f.doc).map((r): SubTaskState => {
+        const to = promotedTo(r.status) ?? promotedTo(r.workItem);
+        return to ? { promotedTo: to } : ((r.status as SubTaskStatus | undefined) ?? 'todo');
+      });
+      return this.toView(f, this.toRef(f, { status }, subStates, hlds));
+    });
+  }
+
   async listReady(): Promise<ReadyResult> {
     return readyFromActive(await this.list());
   }

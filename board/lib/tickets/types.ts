@@ -1,60 +1,44 @@
-// Board read-path TS types — the §7 projection surface and the board model.
-//
-// Anchors:
-//  - PRD 0001 §7 "Corrected data contract" — the ONLY ticket fields the board
-//    may read/expose (allow-list, SR-5).
-//  - data-model §1/§3 — the four canonical statuses (Alternative B) and their
-//    fixed order. These mirror the columns a remote (azure) board is
-//    configured with (to-do/pending, in progress, in review, done) — there is
-//    no "Blocked" status.
-//
-// This module is a leaf (no fs, no yaml) so both the reader and the (future)
-// UI can depend on it without pulling node-only code into the client bundle.
+// What the board draws: the tickets of a project by status, and the documents of
+// each planning. This module is a leaf (no fs, no network) so the server code that
+// loads a model and the client components that draw it share one set of types.
 
 /**
- * The four canonical ticket statuses, in FIXED render order (data-model §1/§3,
- * PRD §7 exact spelling). This is the board's own hardcoded copy of the CLI's
- * `TICKET_STATUSES` — the board is a self-contained project and MUST NOT import
- * across packages (ADR-0002 §2.6). Column order is derived from THIS enum, never
- * from `status.yaml`'s `columns` list (which may be absent — ADR-0002 §2.5).
+ * The four ticket statuses, in the fixed order of the columns. The board is a
+ * self-contained project and does not import from the CLI, so this is its own copy.
  */
 export const TICKET_STATUSES = ['Pending', 'In progress', 'To review', 'Done'] as const;
 
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
-/**
- * The §7 `drivers` object. `adr` always present (default `[]`); `prd`/`security`
- * optional strings, present only when set. Rebuilt by explicit sub-key pick —
- * never by spreading parsed frontmatter (SR-5).
- */
-export interface BoardDrivers {
-  adr: string[];
-  prd?: string;
-  security?: string;
+/** One step of a ticket's work. `status` is a word, or `promoted to TASK-NNNN`. */
+export interface SubTask {
+  id: string;
+  subTask: string;
+  status: string;
+  notes?: string;
 }
 
-/**
- * The §7 projection of a ticket as the board exposes it (SR-5 allow-list).
- *
- * `status` is the AUTHORITATIVE index column (data-model §4 index-wins): it comes
- * from `status.yaml`'s `tickets[KEY].column`, NOT from the file's frontmatter
- * `status`. A card in the "Blocked" column shows status "Blocked" even if its
- * frontmatter still says "Pending".
- *
- * The phantom NG-1 fields (priority/phase/created/implementedAt/branch/lastCommit)
- * and the non-surfaced `slug`/`nonGoals` (R-013) are DELIBERATELY absent — they
- * are never read and never exposed.
- */
+/** A ticket as the board shows it. Every field is picked explicitly when loaded. */
 export interface BoardTicket {
   key: string;
-  title: string;
+  name: string;
   status: TicketStatus;
-  dependencies: string[];
-  drivers: BoardDrivers;
-  summary: string;
+  /** The HLD the ticket was created under. */
+  hld?: string;
+  dependsOn: string[];
+  derivedFrom: string[];
+  relatedAdrs: string[];
+  what: string;
+  why: string;
+  inScope: string[];
+  outOfScope: string[];
   acceptanceCriteria: string[];
-  prUrl?: string;
-  notes?: string;
+  subTasks: SubTask[];
+  technicalNotes: string[];
+  pr?: string;
+  /** The issue on Azure DevOps Boards that mirrors the ticket. */
+  workItem?: number;
+  iteration?: string;
 }
 
 /** One board column: a status header + the cards placed in it (may be empty). */
@@ -63,7 +47,36 @@ export interface BoardColumn {
   tickets: BoardTicket[];
 }
 
-/** The whole board model: always the four columns, in the fixed enum order. */
+/** The whole board model: always the four columns, in the fixed order. */
 export interface BoardModel {
   columns: BoardColumn[];
+  /** Why the tickets or their statuses could not be read, when they could not. */
+  error?: string;
+}
+
+/** The statuses a planning document moves through. */
+export const DOCUMENT_STATUSES = ['draft', 'review', 'approved', 'deprecated'] as const;
+
+/** One document of a planning, with what derives from it beneath it. */
+export interface DocumentNode {
+  id: string;
+  /** `hld`, `prd`, `fdd` or `adr`. */
+  kind: string;
+  type: string;
+  name: string;
+  status: string;
+  openQuestions: number;
+  /** The artifacts it derives from besides the one it sits under. */
+  alsoFrom: string[];
+  children: DocumentNode[];
+}
+
+/** One planning: its HLD at the root, and how many tickets came from it. */
+export interface Planning extends DocumentNode {
+  tickets: number;
+}
+
+export interface DocumentsModel {
+  hlds: Planning[];
+  error?: string;
 }

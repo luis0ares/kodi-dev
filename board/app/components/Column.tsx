@@ -1,12 +1,12 @@
-// Column — one fixed status track (design-system §2.2). Fixed width (w-72) and
+// Column — one fixed status track. Fixed width (w-72) and
 // non-shrinking, sitting in a horizontally-scrollable row so tracks keep a stable
 // size instead of squeezing; a slate `bg-base-200` fill makes each track boundary
-// legible. Always renders with header + live count, even when empty (R-012). Header
+// legible. Always renders with header + live count, even when empty. Header
 // is a semantic <h2> with the VERBATIM enum label; the status color tints the count
 // badge + a thin top status edge (accent, not a full fill). Body is independently
 // vertically scrollable
 // with the header staying visible. Empty column shows the quiet in-column "No tickets"
-// placeholder (register 1) — the ONE intentional placeholder in the system (§3).
+// placeholder — the ONE intentional placeholder in the system.
 
 import type { BoardColumn, BoardTicket } from '@/lib/tickets/types';
 import { STATUS_BADGE, STATUS_TOP } from './ui';
@@ -15,7 +15,7 @@ import { Card } from './Card';
 interface ColumnProps {
   column: BoardColumn;
   headingId: string;
-  /** Ephemeral set of ticket.key values currently showing the arrival highlight (§5.2). */
+  /** Ephemeral set of ticket.key values currently showing the arrival highlight. */
   arrivingKeys: Set<string>;
   /** Open the detail modal for a ticket (Board owns the selection state). */
   onOpen: (ticket: BoardTicket) => void;

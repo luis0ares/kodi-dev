@@ -1,6 +1,6 @@
 // Unit tests for the shared presentational helpers (`app/components/ui.ts`):
-// the prUrl scheme allow-list (`safeHttpUrl`, security req 2), the empty/blank
-// absence gate (`hasText`, §3), and the status→daisyUI color maps (§4) incl.
+// the prUrl scheme allow-list (`safeHttpUrl`), the empty/blank
+// absence gate (`hasText`, ), and the status→daisyUI color maps incl.
 // the reserved-`primary` invariant. These are pure functions with no DOM, so
 // this file stays in the default `node` environment (no jsdom docblock).
 
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { STATUS_BADGE, STATUS_LEFT, STATUS_TOP, hasText, safeHttpUrl } from '@/app/components/ui';
 import { TICKET_STATUSES } from '@/lib/tickets/types';
 
-describe('safeHttpUrl — prUrl scheme allow-list (security req 2)', () => {
+describe('safeHttpUrl — prUrl scheme allow-list', () => {
   it('accepts http: and https: URLs', () => {
     expect(safeHttpUrl('http://example.com')).toBe('http://example.com/');
     expect(safeHttpUrl('https://github.com/org/repo/pull/7')).toBe(
@@ -53,7 +53,7 @@ describe('safeHttpUrl — prUrl scheme allow-list (security req 2)', () => {
   });
 });
 
-describe('hasText — empty/blank optional strings are absent (§3)', () => {
+describe('hasText — empty/blank optional strings are absent', () => {
   it('is true for a string with visible content', () => {
     expect(hasText('x')).toBe(true);
     expect(hasText('  padded  ')).toBe(true);
@@ -68,7 +68,7 @@ describe('hasText — empty/blank optional strings are absent (§3)', () => {
   });
 });
 
-describe('status → daisyUI color maps (§4)', () => {
+describe('status → daisyUI color maps', () => {
   it('maps each status to its documented count-badge color', () => {
     expect(STATUS_BADGE).toEqual({
       Pending: 'badge-neutral',
@@ -97,7 +97,7 @@ describe('status → daisyUI color maps (§4)', () => {
     expect(Object.keys(STATUS_BADGE).sort()).toEqual([...TICKET_STATUSES].sort());
   });
 
-  it('never assigns the reserved `primary` color to any status (§4)', () => {
+  it('never assigns the reserved `primary` color to any status', () => {
     const all = [
       ...Object.values(STATUS_BADGE),
       ...Object.values(STATUS_TOP),

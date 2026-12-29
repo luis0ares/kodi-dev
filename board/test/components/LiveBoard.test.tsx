@@ -1,23 +1,23 @@
 // @vitest-environment jsdom
 
-// LiveBoard — the CLIENT live-wiring wrapper (KODI-013 / ADR-0002 §2.5).
+// LiveBoard — the CLIENT live-wiring wrapper.
 //
 // This slice is the FUNCTIONAL transport: the browser opens a same-origin
-// EventSource to /events, and on each bare `change` trigger it refetches the
+// EventSource to the project's event stream, and on each bare `change` trigger it refetches the
 // model via the getBoard() server action and re-renders the pure <Board> — a
 // plain re-render, no page refresh, no Board remount. This suite proves exactly
 // that transport contract:
 //
 //   • initial render off the server-fetched initialModel prop (no refetch yet);
 //   • an SSE `change` → getBoard() refetch → live re-render under the new model
-//     (S-4 core outcome — a moved ticket lands in its new column w/o refresh);
-//   • the EventSource URL is the RELATIVE same-origin '/events' (SC-15), never a
+//     (a moved ticket lands in its new column w/o refresh);
+//   • the EventSource URL is the RELATIVE same-origin path, never a
 //     baked absolute host;
 //   • the client handle is closed on unmount (no leaked EventSource);
 //   • cards stay keyed by ticket.key across a live update — an expanded card's
-//     identity follows its key to a new column (KODI-010 not regressed).
+//     identity follows its key to a new column.
 //
-// OUT OF SCOPE (KODI-014): move transitions, arrival highlight, ARIA-live region,
+// OUT OF SCOPE: move transitions, arrival highlight, ARIA-live region,
 // prefers-reduced-motion. This suite deliberately tests none of that polish.
 //
 // The browser never touches fs here — getBoard is mocked (it is the server-side
@@ -95,7 +95,7 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = originalEventSource;
 });
 
-/** The four §7 columns render in fixed enum order — index into that order. */
+/** The four columns render in fixed enum order — index into that order. */
 const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
 
 /** The section (role="group") for a column, by its fixed render position. */
@@ -113,9 +113,9 @@ async function dispatchChange(): Promise<void> {
 describe('LiveBoard — initial render off the server-fetched initialModel', () => {
   it('renders <Board> with initialModel and does NOT refetch on mount', () => {
     getBoardMock.mockResolvedValue(boardWith());
-    const initial = boardWith(makeTicket({ key: 'KODI-042', title: 'Wire it up', status: 'Pending' }));
+    const initial = boardWith(makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' }));
 
-    render(<LiveBoard initialModel={initial} />);
+    render(<LiveBoard initialModel={initial} project="shop" />);
 
     // The ticket shows in its initial column, straight from the prop.
     expect(within(column('Pending')).getByText('KODI-042')).toBeInTheDocument();
@@ -124,15 +124,15 @@ describe('LiveBoard — initial render off the server-fetched initialModel', () 
   });
 });
 
-describe('LiveBoard — SSE `change` drives a live re-render (S-4)', () => {
+describe('LiveBoard — SSE `change` drives a live re-render', () => {
   it('refetches via getBoard and re-renders the fresh model without a refresh', async () => {
-    const moved = makeTicket({ key: 'KODI-042', title: 'Wire it up', status: 'Pending' });
+    const moved = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
     const initial = boardWith(moved);
     // The stream is a bare trigger; the fresh model comes only from getBoard().
     const next = boardWith({ ...moved, status: 'Done' });
     getBoardMock.mockResolvedValue(next);
 
-    render(<LiveBoard initialModel={initial} />);
+    render(<LiveBoard initialModel={initial} project="shop" />);
     // Before any change: the card lives in Pending, nothing in Done.
     expect(within(column('Pending')).getByText('KODI-042')).toBeInTheDocument();
     expect(within(column('Done')).queryByText('KODI-042')).toBeNull();
@@ -150,13 +150,13 @@ describe('LiveBoard — SSE `change` drives a live re-render (S-4)', () => {
   });
 });
 
-describe('LiveBoard — same-origin relative stream URL (SC-15)', () => {
+describe('LiveBoard — same-origin relative stream URL', () => {
   it('opens the EventSource with the relative "/events", not an absolute host', () => {
     getBoardMock.mockResolvedValue(boardWith());
-    render(<LiveBoard initialModel={boardWith()} />);
+    render(<LiveBoard initialModel={boardWith()} project="shop" />);
 
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.last.url).toBe('/events');
+    expect(FakeEventSource.last.url).toBe('/shop/tickets/events');
     // Guard against a baked absolute host regression.
     expect(FakeEventSource.last.url).not.toMatch(/^https?:\/\//);
   });
@@ -165,7 +165,7 @@ describe('LiveBoard — same-origin relative stream URL (SC-15)', () => {
 describe('LiveBoard — cleanup on unmount (no leaked client handle)', () => {
   it('closes the EventSource when unmounted', () => {
     getBoardMock.mockResolvedValue(boardWith());
-    const { unmount } = render(<LiveBoard initialModel={boardWith()} />);
+    const { unmount } = render(<LiveBoard initialModel={boardWith()} project="shop" />);
 
     const source = FakeEventSource.last;
     expect(source.closed).toBe(false);
@@ -176,14 +176,14 @@ describe('LiveBoard — cleanup on unmount (no leaked client handle)', () => {
   });
 });
 
-describe('LiveBoard — key-based rendering preserved across a live update (KODI-010)', () => {
+describe('LiveBoard — key-based rendering preserved across a live update', () => {
   it('keeps a card keyed by ticket.key: its open detail modal survives the move to a new column', async () => {
-    const ticket = makeTicket({ key: 'KODI-042', title: 'Wire it up', status: 'Pending' });
+    const ticket = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
     const initial = boardWith(ticket);
     const next = boardWith({ ...ticket, status: 'Done' });
     getBoardMock.mockResolvedValue(next);
 
-    render(<LiveBoard initialModel={initial} />);
+    render(<LiveBoard initialModel={initial} project="shop" />);
 
     // Open the detail modal while the card lives in Pending (Board owns the single
     // selection state; the dialog is mounted only while a ticket is selected).
