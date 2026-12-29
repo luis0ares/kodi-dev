@@ -105,7 +105,8 @@ your code. Browse it with the **read-only board** (see [The board](#the-board)).
 
 `kodi init` lists the real board columns of a **basic board** and maps them to kodi's
 states; auth is inherited from `az login`. Each ticket file is mirrored by an **Issue**,
-and each of its sub tasks by a child **Task**. The file wins on content: a change goes
+and each of its sub tasks by a child **Task**, scheduled in the same iteration as the
+issue. A ticket in `depends_on` becomes a **Predecessor** link between the two issues. The file wins on content: a change goes
 through `kodi`, which rewrites the issue's title and description from the file, so an
 edit made on Boards is overwritten. Boards alone holds every status. What only Azure
 DevOps knows sits under `azure:` in the ticket's front matter:

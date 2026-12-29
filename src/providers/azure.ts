@@ -319,23 +319,40 @@ export function subTaskTitle(row: Pick<SubTaskRow, 'id' | 'subTask'>): string {
   return `${row.id} — ${row.subTask}`;
 }
 
-/** `az boards work-item relation add`: make `child` a child of `parent`. */
-export function parentArgs(child: string, parent: string): string[] {
+/** The link type Boards gives a work item towards one that must finish before it. */
+const PREDECESSOR = 'System.LinkTypes.Dependency-Reverse';
+
+/**
+ * `az boards work-item relation add | remove`: link `id` to `target`. `parent` makes
+ * `id` a child of `target`; `predecessor` says `target` must finish before `id`.
+ */
+export function relationArgs(
+  action: 'add' | 'remove',
+  id: string,
+  type: 'parent' | 'predecessor',
+  target: string,
+): string[] {
   return [
     'az',
     'boards',
     'work-item',
     'relation',
-    'add',
+    action,
     '--id',
-    child,
+    id,
     '--relation-type',
-    'parent',
+    type,
     '--target-id',
-    parent,
+    target,
+    ...(action === 'remove' ? ['--yes'] : []),
     '--output',
     'json',
   ];
+}
+
+/** `az boards work-item relation add`: make `child` a child of `parent`. */
+export function parentArgs(child: string, parent: string): string[] {
+  return relationArgs('add', child, 'parent', parent);
 }
 
 /** The WIQL that reads the state of a set of work items in one query. */
@@ -428,6 +445,66 @@ export class AzureTicketProvider extends FileTicketProvider {
     const a: string[] = [...this.orgArgs()];
     if (this.opts.project) a.push('--project', this.opts.project);
     return a;
+  }
+
+  /** The work items Boards says must finish before `id`: its Predecessor links. */
+  private predecessorsOf(id: number): number[] {
+    const out = execRead([
+      'az',
+      'boards',
+      'work-item',
+      'show',
+      '--id',
+      String(id),
+      '--expand',
+      'relations',
+      '--output',
+      'json',
+      ...this.orgArgs(),
+    ]);
+    const relations: Array<{ rel?: string; url?: string }> = JSON.parse(out).relations ?? [];
+    return relations
+      .filter((r) => r.rel === PREDECESSOR)
+      .map((r) =>
+        Number(
+          String(r.url ?? '')
+            .split('/')
+            .pop(),
+        ),
+      )
+      .filter((n) => Number.isInteger(n));
+  }
+
+  /**
+   * Make the Predecessor links of a ticket's issue say what `depends_on` says: one
+   * link to the issue of each ticket it depends on, and no other. Boards is not read
+   * for a ticket that has, and had, no dependency.
+   */
+  private syncDependencies(file: TicketFile, before: TicketFile | undefined, created: boolean) {
+    const depsOf = (f?: TicketFile) =>
+      (f?.doc.frontMatter.depends_on as string[] | undefined) ?? [];
+    if (!depsOf(file).length && !depsOf(before).length) return;
+    const others = this.files();
+    const wanted = depsOf(file).flatMap((key) => {
+      const dep = others.find((f) => f.key === key);
+      const id = dep ? this.workItemOf(dep) : undefined;
+      return id ? [id] : [];
+    });
+    const issue = this.workItemOf(file);
+    const current = created || issue === undefined ? [] : this.predecessorsOf(issue);
+    const self = issue === undefined ? '<new issue>' : String(issue);
+    for (const id of wanted.filter((w) => !current.includes(w))) {
+      execMutate(
+        [...relationArgs('add', self, 'predecessor', String(id)), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
+    for (const id of current.filter((c) => !wanted.includes(c))) {
+      execMutate(
+        [...relationArgs('remove', self, 'predecessor', String(id)), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
   }
 
   /** Fetch a work item's raw id + fields (the fields carry the hidden Kanban
@@ -638,8 +715,10 @@ export class AzureTicketProvider extends FileTicketProvider {
 
   /**
    * Make Boards follow the file: create the issue the first time, a child Task for
-   * each new sub task, drop the child of a sub task that is gone or was promoted,
-   * and write the issue's title and description from the file as it now is.
+   * each new sub task (in the iteration the issue is scheduled in), drop the child of
+   * a sub task that is gone or was promoted, link the issue to the issues of the
+   * tickets it depends on, and write the issue's title and description from the file
+   * as it now is.
    */
   protected async publish(file: TicketFile, before?: TicketFile): Promise<void> {
     const fm = file.doc.frontMatter;
@@ -660,6 +739,13 @@ export class AzureTicketProvider extends FileTicketProvider {
     const rows = subTaskRows(file.doc);
     const old = before ? subTaskRows(before.doc) : [];
     let changed = created ? rows.length > 0 : true;
+    // A sub task added to a scheduled ticket joins the same iteration. A new ticket
+    // has none yet: scheduling it afterwards carries its sub tasks along.
+    const adding = rows.some((r) => r.workItem === undefined);
+    const iteration =
+      !created && adding && issue !== undefined
+        ? (this.showRaw(String(issue)).fields['System.IterationPath'] as string | undefined)
+        : undefined;
     for (const row of rows) {
       const was = old.find((r) => r.id === row.id);
       if (row.workItem === undefined) {
@@ -676,7 +762,18 @@ export class AzureTicketProvider extends FileTicketProvider {
           ],
           this.opts.dryRun,
         );
-        if (child !== undefined) row.workItem = child;
+        if (child !== undefined) {
+          row.workItem = child;
+          if (iteration) {
+            execMutate(
+              [
+                ...updateFieldsArgs(String(child), [`System.IterationPath=${iteration}`]),
+                ...this.orgArgs(),
+              ],
+              this.opts.dryRun,
+            );
+          }
+        }
         changed = true;
       } else if (typeof row.workItem === 'number' && was && was.subTask !== row.subTask) {
         execMutate(
@@ -694,6 +791,7 @@ export class AzureTicketProvider extends FileTicketProvider {
         this.deleteWorkItem(was.workItem);
       }
     }
+    this.syncDependencies(file, before, created);
     // The description shows the Sub Tasks table, so it is written once the numbers exist.
     if (changed && issue !== undefined) {
       execMutate(
@@ -779,13 +877,19 @@ export class AzureTicketProvider extends FileTicketProvider {
   async setIteration(key: string, iteration: string): Promise<TicketView> {
     const resolved = this.resolveIteration(iteration);
     const file = this.must(key);
-    execMutate(
-      [
-        ...updateFieldsArgs(this.mustWorkItem(file), [`System.IterationPath=${resolved.path}`]),
-        ...this.orgArgs(),
-      ],
-      this.opts.dryRun,
-    );
+    // The issue and each of its child Tasks: a sprint board shows them together.
+    const ids = [
+      this.mustWorkItem(file),
+      ...subTaskRows(file.doc).flatMap((r) =>
+        typeof r.workItem === 'number' ? [String(r.workItem)] : [],
+      ),
+    ];
+    for (const id of ids) {
+      execMutate(
+        [...updateFieldsArgs(id, [`System.IterationPath=${resolved.path}`]), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
     const view = await this.get(file.key);
     return { ...view!, iteration: leafIterationName(resolved.path) };
   }

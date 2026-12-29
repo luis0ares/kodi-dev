@@ -519,7 +519,9 @@ export abstract class FileTicketProvider implements TicketProvider {
     const current = (file.doc.frontMatter.depends_on as string[] | undefined) ?? [];
     const next = [...new Set([...current, ...added])];
     this.assertNoCycle(file.key, next, files);
+    const before: TicketFile = { ...file, doc: structuredClone(file.doc) };
     file.doc.frontMatter.depends_on = next;
+    await this.publish(file, before);
     this.save(file);
     return this.view(file);
   }

@@ -23,6 +23,7 @@ const boards = vi.hoisted(() => ({
   next: 1196,
   reads: [] as string[][],
   mutations: [] as Array<{ args: string[]; ran: boolean }>,
+  relations: [] as Array<{ id: number; type: string; target: number }>,
 }));
 
 vi.mock('../src/exec.js', () => {
@@ -44,7 +45,21 @@ vi.mock('../src/exec.js', () => {
       if (args.includes('signed-in-user')) return JSON.stringify({ mail: 'ada@example.com' });
       if (args.includes('show')) {
         const id = Number(flag(args, '--id'));
-        return JSON.stringify({ id, fields: boards.items.get(id) ?? {} });
+        const rel: Record<string, string> = {
+          parent: 'System.LinkTypes.Hierarchy-Reverse',
+          predecessor: 'System.LinkTypes.Dependency-Reverse',
+        };
+        const relations = boards.relations
+          .filter((r) => r.id === id)
+          .map((r) => ({
+            rel: rel[r.type],
+            url: `https://dev.azure.com/acme/_apis/wit/workItems/${r.target}`,
+          }));
+        return JSON.stringify({
+          id,
+          fields: boards.items.get(id) ?? {},
+          ...(args.includes('--expand') ? { relations } : {}),
+        });
       }
       if (args.includes('query')) {
         const wiql = flag(args, '--wiql');
@@ -64,7 +79,18 @@ vi.mock('../src/exec.js', () => {
       boards.mutations.push({ args, ran: !dryRun });
       if (dryRun) return { command: args.join(' '), ran: false, stdout: '', stderr: '', code: 0 };
       let stdout = '{}';
-      if (args.includes('create')) {
+      if (args.includes('relation')) {
+        const link = {
+          id: Number(flag(args, '--id')),
+          type: flag(args, '--relation-type'),
+          target: Number(flag(args, '--target-id')),
+        };
+        if (args.includes('remove')) {
+          boards.relations = boards.relations.filter(
+            (r) => !(r.id === link.id && r.type === link.type && r.target === link.target),
+          );
+        } else boards.relations.push(link);
+      } else if (args.includes('create')) {
         const id = boards.next++;
         boards.items.set(id, {
           'System.Title': flag(args, '--title'),
@@ -93,6 +119,7 @@ beforeEach(() => {
   boards.next = 1196;
   boards.reads.length = 0;
   boards.mutations.length = 0;
+  boards.relations = [];
   p = specProject('azure');
   hld = p.approvedHld();
   p.approve(p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] }));
@@ -325,6 +352,57 @@ describe('content with Azure DevOps: the file wins', () => {
     await azure().delete('TASK-0001');
     expect(boards.items.size).toBe(0);
     expect(existsSync(t.path)).toBe(false);
+  });
+});
+
+describe('dependencies and iterations on Boards', () => {
+  const predecessors = (id: number) =>
+    boards.relations.filter((r) => r.id === id && r.type === 'predecessor').map((r) => r.target);
+
+  it('links a new ticket to the issue of each ticket it depends on, as its Predecessor', async () => {
+    await create();
+    await create({ name: 'Second ticket', depends_on: ['TASK-0001'] });
+    expect(predecessors(1199)).toEqual([1196]);
+    expect(predecessors(1196)).toEqual([]);
+    // sub tasks stay children of their own issue
+    expect(boards.relations.filter((r) => r.type === 'parent' && r.target === 1199)).toHaveLength(
+      2,
+    );
+  });
+
+  it('adds the link when a dependency is declared later, once', async () => {
+    await create();
+    await create({ name: 'Second ticket' });
+    await azure().addDependencies('TASK-0002', ['TASK-0001']);
+    await azure().addDependencies('TASK-0002', ['TASK-0001']);
+    expect(predecessors(1199)).toEqual([1196]);
+  });
+
+  it('drops the link when the amended draft drops the dependency', async () => {
+    await create();
+    await create({ name: 'Second ticket', depends_on: ['TASK-0001'] });
+    await azure().amend('TASK-0002', ticketDraft({ name: 'Second ticket', depends_on: [] }));
+    expect(predecessors(1199)).toEqual([]);
+  });
+
+  it('links the original ticket to the one a sub task was promoted to', async () => {
+    await create();
+    const made = await azure().promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
+    expect(predecessors(1196)).toEqual([made.workItem]);
+  });
+
+  it('does not ask Boards for links of a ticket that has no dependency', async () => {
+    await create();
+    boards.reads.length = 0;
+    await azure().amend('TASK-0001', ticketDraft({ name: 'Renamed ticket' }));
+    expect(boards.reads.some((r) => r.includes('--expand'))).toBe(false);
+  });
+
+  it('puts a sub task added later in the iteration its issue is scheduled in', async () => {
+    await create();
+    boards.items.get(1196)!['System.IterationPath'] = 'Shop\\Sprint 3';
+    await azure().addSubTask('TASK-0001', 'Validate the phone number');
+    expect(boards.items.get(1199)!['System.IterationPath']).toBe('Shop\\Sprint 3');
   });
 });
 
