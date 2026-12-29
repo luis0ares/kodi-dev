@@ -22,8 +22,10 @@ layout: a 1.x project is moved to the new one by `kodi upgrade` (see [Upgrading 
   `feature`, `module`. The **FDD** (Functional Design Document) is new — `feature`,
   `module`, `integration`, `general` — and always derives from a PRD.
 - **Statuses drive the flow.** `draft`, `review`, `approved`, `deprecated` (an HLD:
-  `draft`, `approved`). An agent moves a document to `review`; only a human sets
-  `approved` or `deprecated`, with `--human` and `KODI_HUMAN=1`.
+  `draft`, `approved`). An agent moves a document to `review`, and may name the
+  replacement of an `approved` PRD, FDD or ADR (`superseded_by`); the old one becomes
+  `deprecated` when the replacement is approved. Only a human sets `approved`, with
+  `--human` and `KODI_HUMAN=1`.
 - **`open_questions` is in every front matter**, kept by `kodi spec lint --fix`.
 - **One folder per HLD.** `paths` holds only `design` and `hld`. Each HLD folder holds
   the HLD and its `prds/`, `fdds/`, `adrs/` and `tickets/`. IDs are global per kind and
@@ -51,6 +53,9 @@ layout: a 1.x project is moved to the new one by `kodi upgrade` (see [Upgrading 
   `/kodi-clarify` and `/kodi-design`. `/kodi-clarify` and `/kodi-tasks` take the HLD ID.
 - **`/kodi-discover`** works in two passes (HLDs, then what derives from them) and, on a
   project upgraded from 1.x, migrates the old artifacts.
+- **`/kodi-reconciliate`** is new: it moves existing documentation (`docs/kodi-v1/`, or
+  wherever the human says it lives) into several small HLDs and what derives from them,
+  in waves approved before anything is created. Documents only, never tickets.
 - **The board shows documents too.** `/<project>/documents` draws each HLD as a tree of
   what derives from it, with type, status and open questions; `/<project>/tickets` shows
   sub tasks. Both read the HLD folders, on either provider.

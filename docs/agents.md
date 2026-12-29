@@ -37,14 +37,15 @@ Eight laws hold across every command:
 8. **The full gate is never run.** Each ticket's acceptance criteria name the checks that
    stand in for it.
 
-| Command                        | Grilling                               | Sub-agents                                 | Output                                                                         |
-| ------------------------------ | -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `/kodi-discover`               | main-loop, topic by topic              | `discover-investigator`, `discover-writer` | thin `CLAUDE.md`, rules, HLDs first; then the PRDs, ADRs and FDDs that derive  |
-| `/kodi-plan <story \| HLD-ID>` | main-loop, twenty questions at most    | `plan-investigator`, `plan-writer`         | one HLD; after its approval, its PRDs, ADRs and FDDs                           |
-| `/kodi-clarify <HLD-ID>`       | main-loop, twenty questions at most    | `plan-writer`                              | answers written into their sections, rows gone from Open Questions             |
-| `/kodi-tasks <HLD-ID>`         | main-loop approves the table           | `tasks-writer`                             | as few tickets as the work allows, each with sub tasks, on the board           |
-| `/kodi-build <ticket>`         | every question, a go-ahead             | `engineer`, `reviewer`                     | the ticket built sub task by sub task, reviewed, a PR in To review             |
-| `/kodi-design <user story>`    | main-loop, twenty questions (optional) | —                                          | an approved visual artifact in `docs/artifacts/<slug>/`, indexed in its README |
+| Command                        | Grilling                                 | Sub-agents                                 | Output                                                                                  |
+| ------------------------------ | ---------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `/kodi-discover`               | main-loop, topic by topic                | `discover-investigator`, `discover-writer` | thin `CLAUDE.md`, rules, HLDs first; then the PRDs, ADRs and FDDs that derive           |
+| `/kodi-reconciliate`           | main-loop, topic by topic, then the plan | `discover-investigator`, `discover-writer` | old documents as several small HLDs and what derives from them, in waves; never tickets |
+| `/kodi-plan <story \| HLD-ID>` | main-loop, twenty questions at most      | `plan-investigator`, `plan-writer`         | one HLD; after its approval, its PRDs, ADRs and FDDs                                    |
+| `/kodi-clarify <HLD-ID>`       | main-loop, twenty questions at most      | `plan-writer`                              | answers written into their sections, rows gone from Open Questions                      |
+| `/kodi-tasks <HLD-ID>`         | main-loop approves the table             | `tasks-writer`                             | as few tickets as the work allows, each with sub tasks, on the board                    |
+| `/kodi-build <ticket>`         | every question, a go-ahead               | `engineer`, `reviewer`                     | the ticket built sub task by sub task, reviewed, a PR in To review                      |
+| `/kodi-design <user story>`    | main-loop, twenty questions (optional)   | —                                          | an approved visual artifact in `docs/artifacts/<slug>/`, indexed in its README          |
 
 ---
 
@@ -70,6 +71,32 @@ The main-loop is the only one that talks to the human.
   ADRs.
 - `CLAUDE.md` and `.claude/rules/` are not kodi artifacts: the writer writes them
   directly. Nothing under `docs/kodi-v1/` is ever edited.
+
+## `/kodi-reconciliate`
+
+**Goal:** change the format of documentation that already exists, into the kodi 2
+layout. Documents only: it never creates, migrates or touches a ticket, and it writes
+no `CLAUDE.md` and no rule.
+
+- **It finds the old documents:** `docs/kodi-v1/` when it holds any; otherwise it asks
+  the human where the project's documentation lives, and what each location holds.
+- **`discover-investigator`** maps them against the code and proposes, for each old
+  document, the HLD, the kind, the type and the parent it should become, or
+  `left as history`.
+- **The grilling is not optional:** the cut into HLDs, what is too big, what stays
+  behind, what the code contradicts, types, the order.
+- **Several small HLDs, in waves.** One HLD per module or feature area, three HLDs at
+  most per wave, each wave with the PRDs, ADRs and FDDs that derive from its HLDs.
+- **The human approves the plan** (`Approve and run` or `Change it`). On approval the
+  migration starts at once, wave by wave: the CLI creates each artifact,
+  `discover-writer` fills it, and each approval stays the human's.
+- **No trace of the old documents.** No new artifact names an old path, an old document
+  number or an old requirement id; a reference becomes the new ID it maps to. A grep
+  after every writer pass sends any hit back to the writer.
+- **Each wave ends with a checklist** of the old documents it finished migrating: the
+  ones the human checks are deleted, the rest are kept. Nothing is deleted without it.
+- The approved plan is kept in `.claude/kodi/reconcile-plan.md` while it runs, so a
+  re-run resumes where it stopped; the file is deleted at the close.
 
 ## `/kodi-plan <user story | HLD-ID>`
 
@@ -168,22 +195,23 @@ requires it and no other command recommends it.
 
 ## What is enforced, not instructed
 
-| Law                                               | Where                                                                              |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Only a human approves or deprecates a document    | `kodi spec set-status` and `supersede` refuse without `--human` and `KODI_HUMAN=1` |
-| Done is the human's sign-off                      | `kodi tickets set-status … Done` refuses the same way                              |
-| No PRD, ADR or FDD before its HLD is approved     | the creation gate of `kodi spec new`                                               |
-| No approval over an open question or a lint error | `kodi spec set-status`                                                             |
-| No ticket before the whole chain is approved      | `kodi tickets create` runs the check of `kodi spec ready`                          |
-| A ticket starts only with its dependencies Done   | `kodi tickets start`                                                               |
-| To review needs every sub task done or promoted   | `kodi tickets hand-off`, `set-status`, and `kodi pr create` before it opens the PR |
-| The CLI owns the front matter                     | `kodi spec lint` rejects any other shape; `--fix` rewrites only what the CLI owns  |
-| A PR and its hand-off go together                 | `kodi pr create` hands its tickets off                                             |
-| Every turn ends on green checks                   | the `stop-gate` hook runs the scoped checks for the diff                           |
-| Forced pushes only on slice branches              | the `guard-push` hook                                                              |
-| An approved ADR is not edited                     | the `guard-adr` hook                                                               |
-| Formatting                                        | the `format` hook                                                                  |
-| No nesting                                        | no sub-agent has the `Agent` tool                                                  |
+| Law                                                         | Where                                                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Only a human approves a document                            | `kodi spec set-status … approved` refuses without `--human` and `KODI_HUMAN=1`                      |
+| A document is deprecated only by its replacement's approval | `kodi spec supersede` names the replacement in `superseded_by`; approving it deprecates the old one |
+| Done is the human's sign-off                                | `kodi tickets set-status … Done` refuses the same way                                               |
+| No PRD, ADR or FDD before its HLD is approved               | the creation gate of `kodi spec new`                                                                |
+| No approval over an open question or a lint error           | `kodi spec set-status`                                                                              |
+| No ticket before the whole chain is approved                | `kodi tickets create` runs the check of `kodi spec ready`                                           |
+| A ticket starts only with its dependencies Done             | `kodi tickets start`                                                                                |
+| To review needs every sub task done or promoted             | `kodi tickets hand-off`, `set-status`, and `kodi pr create` before it opens the PR                  |
+| The CLI owns the front matter                               | `kodi spec lint` rejects any other shape; `--fix` rewrites only what the CLI owns                   |
+| A PR and its hand-off go together                           | `kodi pr create` hands its tickets off                                                              |
+| Every turn ends on green checks                             | the `stop-gate` hook runs the scoped checks for the diff                                            |
+| Forced pushes only on slice branches                        | the `guard-push` hook                                                                               |
+| An approved ADR is not edited                               | the `guard-adr` hook                                                                                |
+| Formatting                                                  | the `format` hook                                                                                   |
+| No nesting                                                  | no sub-agent has the `Agent` tool                                                                   |
 
 Two laws stay judgement: that code never references an artifact (the `reviewer` removes
 what it finds), and that the full gate is never run (`kodi gate --full` stays for a

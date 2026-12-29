@@ -323,6 +323,7 @@ describe('installHarness (files only)', () => {
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
     for (const sk of [
       'kodi-discover',
+      'kodi-reconciliate',
       'kodi-plan',
       'kodi-clarify',
       'kodi-tasks',

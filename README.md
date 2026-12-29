@@ -39,8 +39,8 @@ make install               # build + install the kodi binary globally from sourc
 
 - records the **kodi version** and asks where the two **artifact folders** go;
 - wires **five hooks**, each a `kodi hook <name>` subcommand (see [Hooks](#hooks));
-- installs the **commands** (`/kodi-discover`, `/kodi-plan`, `/kodi-clarify`, `/kodi-tasks`,
-  `/kodi-build`, and the optional `/kodi-design`), the `kodi-cli` skill, the **sub-agents**,
+- installs the **commands** (`/kodi-discover`, `/kodi-reconciliate`, `/kodi-plan`,
+  `/kodi-clarify`, `/kodi-tasks`, `/kodi-build`, and the optional `/kodi-design`), the `kodi-cli` skill, the **sub-agents**,
   and the two folders;
 - configures your **board provider**, and writes `.claude/kodi-dev.yaml` — every field
   it can write, and every field it can't, is listed in full in [Configuration
@@ -245,12 +245,18 @@ and everything derived from it is approved with no open question.
 
 The CLI creates every artifact — file, number, front matter, the skeleton of its type —
 and an agent only fills the body. An agent moves a document from `draft` to `review`;
-**only a human** sets `approved` or `deprecated`, or moves a ticket to `Done`.
+**only a human** sets `approved`, or moves a ticket to `Done`. An agent may name the
+replacement of an `approved` PRD, FDD or ADR; the old one records it in `superseded_by`
+and becomes `deprecated` when the replacement is approved.
 
 The other commands: `/kodi-discover` sets a project up (a thin `CLAUDE.md`, rules, a
 foundation HLD, the product PRD and one ADR per stack choice) and, on a project upgraded
 from kodi 1.x, migrates the artifacts under `docs/kodi-v1/` to the new layout;
-`/kodi-design` is optional, for a visual artifact approved before the plan.
+`/kodi-reconciliate` only changes the format of documentation that already exists — the
+`docs/kodi-v1/` folder, or wherever you say the project's documents are — into several
+small HLDs and what derives from them, planned in waves you approve before anything is
+created, and never touching tickets; `/kodi-design` is optional, for a visual artifact
+approved before the plan.
 
 **The full gate is never run in the flow** — it can take hours. Each ticket's acceptance
 criteria name the checks that stand in for it, scoped to what the ticket changes: the
@@ -342,7 +348,8 @@ kodi spec lint PRD-0001 --fix      # also rewrite open_questions and an HLD's De
 kodi spec set-status PRD-0001 review
 KODI_HUMAN=1 kodi spec set-status PRD-0001 approved --human   # approval is the human's
 kodi spec link PRD-0001 --adr ADR-0001 [--remove]
-KODI_HUMAN=1 kodi spec supersede ADR-0001 --by ADR-0004 --human
+kodi spec supersede PRD-0001 --by PRD-0004   # PRD, FDD or ADR: PRD-0001 → deprecated when PRD-0004 is approved
+kodi spec supersede PRD-0001 --cancel        # withdraw the replacement while it is not approved
 kodi spec index HLD-0001           # rewrite its Derived Artifacts table from the links
 kodi spec ready HLD-0001           # can tickets be created? the whole chain, approved, no open question
 kodi spec context TASK-0012        # the ticket, and only what it cites of other artifacts
@@ -357,9 +364,12 @@ the front matter filled: ID, slug, name, type, status, author (from `git config`
 `set-status` allows only the moves a kind has: `draft → review → approved → deprecated`
 (and `review → draft`); an HLD goes `draft → approved` and back. Leaving `draft` needs a
 clean `lint` and no open question; `approved` also needs every ADR in `related_adrs`
-approved (and, for an FDD, every PRD it derives from). `approved`, `deprecated` and
-reopening an HLD take `--human` **and** `KODI_HUMAN=1`, so no single habit of an agent
-reaches them. Reopening an approved HLD leaves what derives from it as it is, and blocks
+approved (and, for an FDD, every PRD it derives from). `approved` and reopening an HLD
+take `--human` **and** `KODI_HUMAN=1`, so no single habit of an agent reaches them.
+A document becomes `deprecated` only when the replacement named for it with
+`kodi spec supersede` (which needs neither, and takes an artifact of the same kind) is
+approved; until then the old one stays `approved` with the replacement in
+`superseded_by`. Reopening an approved HLD leaves what derives from it as it is, and blocks
 new derived documents and tickets until it is approved again.
 
 `ready` walks `derived_from` from the HLD and exits non-zero unless everything is
