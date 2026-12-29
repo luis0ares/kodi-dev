@@ -13,3 +13,4 @@ eslint-suppressions.json
 .claude/
 # Design artifact snapshots: kept byte for byte as the tool saved them.
 docs/artifacts/*/
+tests/fixtures/

@@ -98,11 +98,6 @@ export interface BoardConfig {
    * project not yet upgraded from kodi 1.x may still name its old folders here.
    */
   paths?: Partial<ArtifactPaths> & Partial<LegacyArtifactPaths>;
-  /**
-   * A local ticket key prefix (`KODI` → `KODI-001`), kept only for projects created
-   * before 1.8.0. A new project has none, and its local keys are bare numbers.
-   */
-  prefix?: string;
   /** Azure org URL (e.g. https://dev.azure.com/org). */
   organization?: string;
   /** Azure project name. */

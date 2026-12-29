@@ -579,7 +579,7 @@ describe('writeState', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('writes .claude/kodi-dev.yaml', () => {
-    const p = writeState(dir, { provider: 'local', prefix: 'KODI' });
+    const p = writeState(dir, { provider: 'local' });
     expect(p).toContain('.claude/kodi-dev.yaml');
     const yaml = readFileSync(p, 'utf-8');
     expect(yaml).toContain('provider: local');

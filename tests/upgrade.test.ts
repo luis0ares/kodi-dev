@@ -1,4 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +23,8 @@ import {
   PERMISSION_DENY,
   runInit,
 } from '../src/commands/init.js';
-import { upgradeProject } from '../src/commands/upgrade.js';
+import { isV1Project, renderMigration, upgradeProject } from '../src/commands/upgrade.js';
+import { hldRoot, nextId, scanArtifacts } from '../src/spec/store.js';
 import {
   artifactPaths,
   DEFAULT_ARTIFACT_PATHS,
@@ -109,15 +121,15 @@ describe('init', () => {
     expect(existsSync(join(dir, 'docs', 'prd'))).toBe(false);
   });
 
-  it('keeps what it does not ask about: an old prefix, worktreesDir, sourceBranch', async () => {
+  it('keeps what it does not ask about: worktreesDir, sourceBranch', async () => {
     mkdirSync(join(dir, '.claude'));
     writeFileSync(
       join(dir, '.claude', 'kodi-dev.yaml'),
-      'provider: local\nprefix: KODI\nworktreesDir: wt\nsourceBranch: develop\npaths:\n  hld: h\n',
+      'provider: local\nworktreesDir: wt\nsourceBranch: develop\npaths:\n  hld: h\n',
     );
     const { prompter, asked } = scripted();
     await runInit(dir, prompter, { provider: 'local', assetsDir: ASSETS });
-    expect(config()).toMatchObject({ prefix: 'KODI', worktreesDir: 'wt', sourceBranch: 'develop' });
+    expect(config()).toMatchObject({ worktreesDir: 'wt', sourceBranch: 'develop' });
     expect(asked.find(([m]) => m.includes('one folder per HLD'))?.[1]).toBe('h');
   });
 
@@ -133,20 +145,22 @@ describe('upgrade', () => {
   };
 
   it('reinstalls everything, keeps the config and records the new version', async () => {
-    seed('provider: local\nkodiVersion: 1.6.1\npaths:\n  prd: specs/prd\n');
+    seed('provider: local\nkodiVersion: 2.0.0\nworktreesDir: wt\npaths:\n  hld: specs\n');
     writeFileSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'), 'old\n');
     const { prompter, asked } = scripted();
     const out = await upgradeProject(dir, '9.9.9', prompter, { assetsDir: ASSETS });
-    expect(out).toMatchObject({ kind: 'upgraded', from: '1.6.1', to: '9.9.9' });
+    expect(out).toMatchObject({ kind: 'upgraded', from: '2.0.0', to: '9.9.9' });
+    expect(out.kind === 'upgraded' && out.migration).toBeUndefined();
     expect(asked).toEqual([]);
-    expect(config()).toMatchObject({ kodiVersion: '9.9.9', paths: { prd: 'specs/prd' } });
     // every folder kind is written out, the ones the project lacked at their default
-    expect(config().paths).toEqual({ ...DEFAULT_ARTIFACT_PATHS, prd: 'specs/prd' });
-    expect(out.kind === 'upgraded' && out.lines).toEqual(
-      expect.arrayContaining([
-        'paths.design: docs/artifacts (new folder, default)',
-        'paths.hld: docs/hld (new folder, default)',
-      ]),
+    expect(config()).toEqual({
+      provider: 'local',
+      kodiVersion: '9.9.9',
+      worktreesDir: 'wt',
+      paths: { design: 'docs/artifacts', hld: 'specs' },
+    });
+    expect(out.kind === 'upgraded' && out.lines).toContain(
+      'paths.design: docs/artifacts (new folder, default)',
     );
     expect(existsSync(join(dir, '.claude', 'agents', 'engineer.md'))).toBe(true);
     expect(existsSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'))).toBe(false);
@@ -154,12 +168,12 @@ describe('upgrade', () => {
   });
 
   it('runs init again when the project records no version', async () => {
-    seed('provider: local\nprefix: KODI\n');
+    seed('provider: local\nworktreesDir: wt\n');
     const { prompter, asked } = scripted();
     const out = await upgradeProject(dir, version, prompter, { assetsDir: ASSETS });
     expect(out.kind).toBe('reinit');
     expect(asked.length).toBeGreaterThan(0);
-    expect(config()).toMatchObject({ kodiVersion: version, prefix: 'KODI' });
+    expect(config()).toMatchObject({ kodiVersion: version, worktreesDir: 'wt' });
   });
 
   it('keeps an existing board on re-init and asks only the folders', async () => {
@@ -186,9 +200,149 @@ describe('upgrade', () => {
 
   it('refuses to put an older harness over a newer one', async () => {
     seed('provider: local\nkodiVersion: 9.0.0\n');
-    const out = await upgradeProject(dir, '1.7.0', scripted().prompter, { assetsDir: ASSETS });
+    const out = await upgradeProject(dir, '2.0.0', scripted().prompter, { assetsDir: ASSETS });
     expect(out).toMatchObject({ kind: 'refused' });
     expect(config().kodiVersion).toBe('9.0.0');
+  });
+});
+
+describe('upgrade from kodi 1.x', () => {
+  const FIXTURE = fileURLToPath(new URL('./fixtures/kodi-v1/', import.meta.url));
+  const files = (rel: string) =>
+    existsSync(join(dir, rel))
+      ? (readdirSync(join(dir, rel), { recursive: true }) as string[])
+          .filter((f) => statSync(join(dir, rel, f)).isFile())
+          .sort()
+      : [];
+  const upgrade = () => upgradeProject(dir, '2.0.0', scripted().prompter, { assetsDir: ASSETS });
+
+  beforeEach(() => cpSync(FIXTURE, dir, { recursive: true }));
+
+  it('moves every 1.x folder to docs/kodi-v1/<kind>, open tickets and all', async () => {
+    const before = Object.fromEntries(
+      ['prd', 'plan', 'adr', 'tickets', 'security', 'diagrams'].map((k) => [k, files(`docs/${k}`)]),
+    );
+    expect(before.tickets).toContain('status.yaml');
+    const adr = readFileSync(join(dir, 'docs/adr', before.adr[0]), 'utf-8');
+
+    const out = await upgrade();
+    expect(out).toMatchObject({ kind: 'upgraded', from: '1.17.0', to: '2.0.0' });
+
+    for (const [kind, had] of Object.entries(before)) {
+      expect(had.length).toBeGreaterThan(0);
+      expect(files(`docs/kodi-v1/${kind}`)).toEqual(had);
+      expect(existsSync(join(dir, 'docs', kind))).toBe(false);
+    }
+    // nothing inside a moved file is rewritten
+    expect(readFileSync(join(dir, 'docs/kodi-v1/adr', before.adr[0]), 'utf-8')).toBe(adr);
+    // the design folder is not a 1.x leftover: it stays where it is
+    expect(existsSync(join(dir, 'docs/artifacts/README.md'))).toBe(true);
+    expect(out.kind === 'upgraded' && out.migration).toEqual(
+      expect.arrayContaining([
+        'docs/prd/ -> docs/kodi-v1/prd/ (2 files)',
+        'docs/tickets/ -> docs/kodi-v1/tickets/ (9 files), 7 tickets still open',
+      ]),
+    );
+  });
+
+  it('leaves a config with only the two 2.x folders, and the layout of a 2.x project', async () => {
+    await upgrade();
+    expect(config()).toEqual({
+      provider: 'local',
+      kodiVersion: '2.0.0',
+      paths: { design: 'docs/artifacts', hld: 'docs/hld' },
+    });
+    expect(existsSync(join(dir, 'docs/hld'))).toBe(true);
+    expect(files('docs/hld')).toEqual([]);
+  });
+
+  it('restarts numbering: nothing under docs/kodi-v1 counts', async () => {
+    await upgrade();
+    const root = hldRoot(dir);
+    for (const kind of ['hld', 'prd', 'fdd', 'adr', 'ticket'] as const) {
+      expect(nextId(root, kind)).toMatch(/-0001$/);
+    }
+    expect(scanArtifacts(root)).toEqual([]);
+  });
+
+  it('removes what kodi add left, and names the skills it does not ship', async () => {
+    const out = await upgrade();
+    expect(existsSync(join(dir, '.claude/kodi/packs.yaml'))).toBe(false);
+    expect(existsSync(join(dir, '.claude/kodi'))).toBe(false);
+    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf-8')).toBe(
+      '# Project\n\nStack: FastAPI and React.\n\n## Rules\n\nKeep it small.\n',
+    );
+    expect(existsSync(join(dir, '.claude/skills/fastapi-crud/SKILL.md'))).toBe(true);
+    const lines = out.kind === 'upgraded' ? (out.migration ?? []) : [];
+    expect(lines).toContain(
+      '.claude/kodi/packs.yaml (removed: kodi no longer installs skill packs)',
+    );
+    expect(lines).toContain('CLAUDE.md (skill pack blocks removed)');
+    expect(lines.find((l) => l.startsWith('skills kodi does not ship'))).toContain('fastapi-crud');
+  });
+
+  it('merges into a docs/kodi-v1 that already exists, keeping both files of one name', async () => {
+    const name = files('docs/adr')[0];
+    mkdirSync(join(dir, 'docs/kodi-v1/adr'), { recursive: true });
+    writeFileSync(join(dir, 'docs/kodi-v1/adr', name), 'already archived\n');
+    writeFileSync(join(dir, 'docs/kodi-v1/adr', 'older.md'), 'older\n');
+    await upgrade();
+    const archived = files('docs/kodi-v1/adr');
+    expect(archived).toContain('older.md');
+    expect(readFileSync(join(dir, 'docs/kodi-v1/adr', name), 'utf-8')).toBe('already archived\n');
+    expect(archived).toContain(name.replace(/\.md$/, '-2.md'));
+    expect(archived).toHaveLength(5);
+  });
+
+  it('follows the folders the 1.x config named, and skips one that is not there', async () => {
+    renameSync(join(dir, 'docs/prd'), join(dir, 'specs'));
+    writeFileSync(
+      join(dir, '.claude/kodi-dev.yaml'),
+      'provider: local\nkodiVersion: 1.17.0\npaths:\n  prd: specs\n  autopilot: docs/autopilot\n',
+    );
+    const out = await upgrade();
+    expect(files('docs/kodi-v1/prd')).toHaveLength(2);
+    expect(existsSync(join(dir, 'specs'))).toBe(false);
+    const lines = out.kind === 'upgraded' ? (out.migration ?? []) : [];
+    expect(lines).toContain('specs/ -> docs/kodi-v1/prd/ (2 files)');
+    expect(lines.some((l) => l.includes('autopilot'))).toBe(false);
+  });
+
+  it('moves a 1.x project that never recorded its version, then runs init', async () => {
+    writeFileSync(join(dir, '.claude/kodi-dev.yaml'), 'provider: local\nprefix: KODI\n');
+    const out = await upgrade();
+    expect(out.kind).toBe('reinit');
+    expect(files('docs/kodi-v1/tickets')).toHaveLength(9);
+    expect(config()).toEqual({
+      provider: 'local',
+      kodiVersion: '2.0.0',
+      paths: { design: 'docs/artifacts', hld: 'docs/hld' },
+    });
+  });
+
+  it('does nothing of the kind on a second run', async () => {
+    await upgrade();
+    const again = await upgrade();
+    expect(again.kind === 'upgraded' && again.migration).toBeUndefined();
+    expect(files('docs/kodi-v1/tickets')).toHaveLength(9);
+  });
+
+  it('ends by strongly recommending /kodi-discover', async () => {
+    const out = await upgrade();
+    const text = renderMigration(out.kind === 'upgraded' ? (out.migration ?? []) : []);
+    expect(text).toContain('docs/tickets/ -> docs/kodi-v1/tickets/');
+    expect(text).toContain('numbering restarts at 0001');
+    expect(text).toContain('Run /kodi-discover next. It is strongly recommended');
+  });
+
+  it('tells a 1.x project from a 2.x one', () => {
+    expect(isV1Project(dir, { provider: 'local', kodiVersion: '1.17.0' })).toBe(true);
+    expect(isV1Project(dir, { provider: 'local', kodiVersion: '2.0.0' })).toBe(false);
+    expect(isV1Project(dir, { provider: 'local' })).toBe(true);
+    rmSync(join(dir, 'docs'), { recursive: true });
+    expect(isV1Project(dir, { provider: 'local' })).toBe(false);
+    expect(isV1Project(dir, { provider: 'local', paths: { adr: 'arch' } })).toBe(true);
+    expect(isV1Project(dir, undefined)).toBe(false);
   });
 });
 

@@ -712,8 +712,8 @@ export function readExistingConfig(root: string): BoardConfig | undefined {
 /**
  * The whole of `kodi init` after its flags are read: configure the board, ask the
  * folders, install the harness, write the config with the version that installed it.
- * Settings init does not ask about (`worktreesDir`, `sourceBranch`, an old `prefix`)
- * are carried over from the existing config. Returns the report lines.
+ * Settings init does not ask about (`worktreesDir`, `sourceBranch`) are carried over
+ * from the existing config. Returns the report lines.
  */
 export async function runInit(
   root: string,
@@ -735,7 +735,6 @@ export async function runInit(
     ...board,
     kodiVersion: opts.kodiVersion ?? KODI_VERSION,
     paths,
-    ...(existing?.prefix && board.provider === 'local' ? { prefix: existing.prefix } : {}),
     ...(existing?.worktreesDir ? { worktreesDir: existing.worktreesDir } : {}),
     ...(existing?.sourceBranch ? { sourceBranch: existing.sourceBranch } : {}),
   };
