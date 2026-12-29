@@ -1,5 +1,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  renderSidebar,
+  renderTop,
+  SHELL_HEAD,
+  type ShellPage,
+  type ShellProject,
+} from './shell.js';
 
 /**
  * The design folder (`paths.design`) as `kodi artifacts` sees it: one artifact per
@@ -297,7 +304,7 @@ function card(project: string, a: Artifact, designRel: string): string {
   return `<a class="card" href="${esc(entryHref(project, a))}"${a.entry.kind === 'link' ? ' target="_blank" rel="noopener"' : ''} data-status="${a.status}" data-search="${esc(search)}">
 ${thumb(project, a)}
 <div class="body">
-  <div class="row"><div class="slug mono">${esc(a.slug)}/</div><span class="badge ${a.status.toLowerCase()}">${a.status}</span></div>
+  <div class="row"><div class="slug mono">${esc(a.slug)}/</div><span class="kd-status" data-status="${a.status}">${a.status}</span></div>
   <div class="story">${esc(story)}</div>
   <div class="meta">${meta}</div>
 </div>
@@ -305,62 +312,57 @@ ${thumb(project, a)}
 }
 
 const CSS = `
-:root{--bg:#f8f8f8;--bar:#fff;--card:#fff;--thumb:#eeeeef;--fg:#18181b;--muted:#6b6b76;--line:#e4e4e7;--primary:#422ad5;--success:#00a96e;
---ok-bg:#dcf5ea;--ok-fg:#006b45;--warn-bg:#fff4d1;--warn-fg:#8a5b00;--code-bg:#18181b;--code-fg:#f4f4f5;--soft:#ecebfd}
-@media (prefers-color-scheme: dark){:root{--bg:#1d232a;--bar:#191e24;--card:#191e24;--thumb:#15191e;--fg:#ecf9ff;--muted:#9aa7b4;--line:#2e3640;--primary:#605dff;--success:#00d390;
---ok-bg:rgba(0,211,144,.16);--ok-fg:#00d390;--warn-bg:rgba(252,183,0,.16);--warn-fg:#fcb700;--code-bg:#0f1216;--code-fg:#ecf9ff;--soft:rgba(96,93,255,.18)}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:20px 32px;border-bottom:1px solid var(--line);background:var(--bar)}
-.brand{display:flex;align-items:center;gap:12px;min-width:0}
-.back{color:var(--muted);margin-right:12px}.back:hover{color:var(--primary)}
-.logo{text-decoration:none;width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
-h1{margin:0;font-size:18px;font-weight:650}
-.where{font-size:12px;color:var(--muted)}
-.served{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--success)}
-.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:20px 32px 4px}
-.search{flex:1 1 280px;max-width:420px;display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
-.search input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--fg);font:inherit}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{height:32px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg)}
-.chip span{opacity:.6;margin-left:4px}
-.chip[aria-pressed=true]{border-color:var(--primary);background:var(--primary);color:#fff}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;padding:20px 32px 40px}
-.card{display:flex;flex-direction:column;border-radius:12px;border:1px solid var(--line);background:var(--card);overflow:hidden;color:inherit;text-decoration:none;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:border-color .15s,box-shadow .15s}
-.card:hover,.card:focus-visible{border-color:var(--primary);box-shadow:0 4px 16px rgba(0,0,0,.08);outline:none}
-.thumb{position:relative;aspect-ratio:16/10;background:var(--thumb);border-bottom:1px solid var(--line);overflow:hidden}
+body{margin:0}
+a{color:var(--kd-accent-fg)}
+.mono{font-family:var(--kd-mono)}
+.page{padding:24px 28px 40px;display:flex;flex-direction:column;gap:16px}
+.page.narrow{max-width:980px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.head h1{margin:0;font-size:18px;font-weight:600}
+.head .where{font-size:12px;color:var(--kd-muted)}
+.head .grow{flex:1 1 auto}
+.search{flex:0 1 260px;display:flex;align-items:center;gap:6px;padding:0 10px;height:30px;border-radius:7px;border:1px solid var(--kd-line);background:var(--kd-panel);color:var(--kd-faint)}
+.search input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--kd-fg);font:inherit}
+.chips{display:flex;gap:2px;padding:2px;border:1px solid var(--kd-line);border-radius:8px;background:var(--kd-panel)}
+.chip{height:24px;padding:0 10px;border-radius:6px;font:inherit;font-size:12px;cursor:pointer;border:0;background:transparent;color:var(--kd-fg)}
+.chip span{color:var(--kd-muted);margin-left:4px}
+.chip[aria-pressed=true]{background:var(--kd-hover);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;border-radius:10px;border:1px solid var(--kd-line);background:var(--kd-panel);overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s}
+.card:hover,.card:focus-visible{border-color:var(--kd-faint);outline:none}
+.thumb{position:relative;aspect-ratio:16/10;background:var(--kd-code);border-bottom:1px solid var(--kd-line);overflow:hidden}
 .thumb iframe{position:absolute;top:0;left:0;width:1280px;height:800px;border:0;transform-origin:0 0;transform:scale(var(--s,.25));pointer-events:none;background:#fff}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.ph{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;color:var(--muted);font-size:12px;text-align:center;padding:8px}
-.ph.dashed{inset:12px;border:1.5px dashed var(--line);border-radius:8px}
+.ph{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;color:var(--kd-muted);font-size:12px;text-align:center;padding:8px}
+.ph.dashed{inset:12px;border:1.5px dashed var(--kd-line);border-radius:8px}
 .ph .sub{font-size:11px;opacity:.8}
-.stale{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg);font-size:11px;font-weight:600}
-.body{display:flex;flex-direction:column;gap:6px;padding:12px 14px 14px}
+.stale{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--kd-warn-bg);color:var(--kd-warn-fg);border:1px solid var(--kd-warn-line);font-size:11px;font-weight:600}
+.body{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.slug{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.badge{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}
-.badge.approved{background:var(--ok-bg);color:var(--ok-fg)}
-.badge.draft{background:var(--warn-bg);color:var(--warn-fg)}
-.badge.unlisted{border-color:var(--line);color:var(--muted)}
-.story{color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:1.4em}
-.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--muted);margin-top:2px}
-.none,.empty{margin:40px 32px;padding:48px 24px;border:1.5px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:8px;align-items:center}
-.none b{font-size:15px;color:var(--fg)}
-.none button{margin-top:8px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;cursor:pointer}
-.empty{max-width:560px;margin:64px auto 0;background:var(--card);border-radius:16px;border-color:var(--line)}
-.empty .icon{width:56px;height:56px;border-radius:14px;background:var(--soft);color:var(--primary);display:flex;align-items:center;justify-content:center}
-.empty h2{margin:0;font-size:20px;font-weight:650;color:var(--fg)}
+.slug{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story{color:var(--kd-muted);font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:1.45em}
+.meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11px;color:var(--kd-faint)}
+.none,.empty{padding:40px 24px;border:1px dashed var(--kd-line);border-radius:10px;text-align:center;color:var(--kd-muted);display:flex;flex-direction:column;gap:8px;align-items:center}
+.none b{font-size:14px;color:var(--kd-fg)}
+.none button{margin-top:8px;padding:6px 12px;border-radius:7px;border:1px solid var(--kd-line);background:var(--kd-panel);color:var(--kd-fg);font:inherit;cursor:pointer}
+.empty{max-width:560px;margin:40px auto 0;background:var(--kd-panel)}
+.empty .icon{width:48px;height:48px;border-radius:12px;background:var(--kd-accent-soft);color:var(--kd-accent-fg);display:flex;align-items:center;justify-content:center}
+.empty h2{margin:0;font-size:16px;font-weight:600;color:var(--kd-fg)}
 .empty p{margin:0;line-height:1.5}
-.empty code{margin-top:8px;padding:10px 14px;border-radius:8px;background:var(--code-bg);color:var(--code-fg);font-size:13px}
+.empty code{margin-top:4px;padding:6px 10px;border-radius:6px;background:var(--kd-code);border:1px solid var(--kd-line);color:var(--kd-fg);font-size:12px}
 [hidden]{display:none!important}
-.projects .meta{word-break:break-all}
-.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.links a{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:13px}
-.links a:hover{border-color:var(--primary);color:var(--primary)}
-.links a span{color:var(--muted);font-size:12px}
-@media (max-width:600px){header,.tools,.grid{padding-left:16px;padding-right:16px}}
+.list{border:1px solid var(--kd-line);border-radius:10px;background:var(--kd-panel);overflow:hidden}
+.project{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 16px;border-bottom:1px solid var(--kd-line)}
+.project:last-child{border-bottom:0}
+.project .who{flex:1 1 260px;min-width:0}
+.project .name{font-weight:600;font-size:14px}
+.project .path{font-size:12px;color:var(--kd-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links a{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--kd-line);color:var(--kd-fg);text-decoration:none;font-size:12px}
+.links a:hover{background:var(--kd-hover)}
+.links a span{color:var(--kd-muted)}
+@media (max-width:600px){.page{padding:16px}}
 `;
 
 const SCRIPT = `
@@ -375,45 +377,33 @@ q.addEventListener('input',apply);chips.forEach(c=>c.addEventListener('click',()
 document.querySelector('.none button').addEventListener('click',()=>{q.value='';status='All';apply();});
 `;
 
-/** The gallery page: every artifact as a card with a live miniature. */
-function page(title: string, body: string, css = CSS, bodyClass = ''): string {
+/** A page of the server, inside the shell: the sidebar, the crumbs, the page itself. */
+function page(
+  title: string,
+  body: string,
+  opts: {
+    css?: string;
+    bodyClass?: string;
+    shell?: { projects: ShellProject[]; current?: string; page?: ShellPage; address: string };
+  } = {},
+): string {
+  const { css = CSS, bodyClass = '', shell } = opts;
+  const content = shell
+    ? `<div class="kd-app">${renderSidebar(shell)}<main class="kd-main">${body}</main></div>`
+    : body;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${css}</style></head>
-<body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}</body></html>`;
-}
-
-function header(
-  title: string,
-  where: string,
-  address: string,
-  back = false,
-  tickets?: string,
-): string {
-  const up =
-    (tickets ? `<a class="back" href="${esc(tickets)}">Tickets</a>` : '') +
-    (back ? `<a class="back" href="/">All projects</a>` : '');
-  return `<header>
-<div class="brand"><a class="logo" href="/" aria-label="All projects">k</a><div><h1>${esc(title)}</h1>
-<div class="where mono">${where}</div></div></div>
-<div class="served">${up}<span class="dot"></span><span>kodi server · ${esc(address)}</span></div>
-</header>`;
+<meta name="color-scheme" content="light dark"><title>${esc(title)}</title>${SHELL_HEAD}<style>${css}</style></head>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
 /** The gallery page of one project: every artifact as a card with a live miniature. */
 export function renderGallery(
   artifacts: Artifact[],
-  opts: { project: string; designRel: string; address: string; tickets?: boolean },
+  opts: { project: string; designRel: string; address: string; projects?: ShellProject[] },
 ): string {
-  const { project, designRel, address, tickets } = opts;
-  const count = `${artifacts.length} artifact${artifacts.length === 1 ? '' : 's'}`;
-  const top = header(
-    `${project} · Artifacts`,
-    `${esc(designRel)} · ${count} · from paths.design in .claude/kodi-dev.yaml`,
-    address,
-    true,
-    tickets ? ticketsPath(project) : undefined,
-  );
+  const { project, designRel, address, projects = [] } = opts;
+  const top = renderTop([{ label: project, href: documentsPath(project) }, { label: 'Artifacts' }]);
 
   let main: string;
   if (artifacts.length === 0) {
@@ -428,98 +418,87 @@ export function renderGallery(
         return `<button class="chip" data-status="${s}" aria-pressed="${s === 'All'}">${s}<span>${n}</span></button>`;
       })
       .join('');
-    main = `<div class="tools"><label class="search">${ICON.search}<input id="q" type="search" placeholder="Search by name or story" autocomplete="off"></label>
+    main = `<div class="head"><h1>Artifacts</h1><span class="where mono">${esc(designRel)}</span><span class="grow"></span>
+<label class="search">${ICON.search}<input id="q" type="search" placeholder="Search by name or story" autocomplete="off"></label>
 <div class="chips">${chips}</div></div>
 <div class="grid">${artifacts.map((a) => card(project, a, designRel)).join('\n')}</div>
 <div class="none" hidden><b>No artifact matches this search</b><div>Clear the search or pick All to see every artifact again.</div><button type="button">Clear filters</button></div>
 <script>${SCRIPT}</script>`;
   }
-
-  return page(`${project} · Artifacts · kodi`, top + main);
+  return page(`${project} · Artifacts · kodi`, `${top}<section class="page">${main}</section>`, {
+    shell: { projects, current: project, page: 'artifacts', address },
+  });
 }
 
-export interface ProjectSummary {
-  slug: string;
-  root: string;
-  artifacts: number;
-  /** Link to the project's board: its tickets and its documents. */
-  tickets?: boolean;
-}
-
-/** The server's home: every project kodi knows, each linking to its gallery. */
-export function renderProjects(projects: ProjectSummary[], address: string): string {
-  const n = `${projects.length} project${projects.length === 1 ? '' : 's'}`;
-  const top = header('kodi', `${n} · registered by kodi artifacts`, address);
+/** The server's home: every project kodi knows, with what each holds. */
+export function renderProjects(projects: ShellProject[], address: string): string {
+  const n = `${projects.length} project${projects.length === 1 ? '' : 's'} registered on this kodi server`;
+  const rows = projects
+    .map(
+      (p) => `<div class="project">
+<div class="who"><div class="name">${esc(p.slug)}</div><div class="path mono">${esc(p.root)}</div></div>
+<div class="links"><a href="${esc(galleryPath(p.slug))}">Artifacts <span>${p.artifacts}</span></a><a href="${esc(ticketsPath(p.slug))}">Tickets <span>${p.tickets}</span></a><a href="${esc(documentsPath(p.slug))}">Documents <span>${p.documents}</span></a></div></div>`,
+    )
+    .join('\n');
   const main = projects.length
-    ? `<div class="grid projects">${projects
-        .map(
-          (p) => `<div class="card project">
-<div class="body"><div class="row"><div class="slug mono">${esc(p.slug)}</div></div>
-<div class="meta mono">${esc(p.root)}</div>
-<div class="links"><a href="${esc(galleryPath(p.slug))}">Artifacts <span>${p.artifacts}</span></a>${p.tickets ? `<a href="${esc(ticketsPath(p.slug))}">Tickets</a><a href="${esc(documentsPath(p.slug))}">Documents</a>` : ''}</div></div></div>`,
-        )
-        .join('\n')}</div>`
+    ? `<div class="head"><h1>Projects</h1><span class="where">${n}</span></div><div class="list">${rows}</div>`
     : `<div class="empty"><div class="icon">${ICON.empty}</div><h2>No projects yet</h2>
 <p>Run <span class="mono">kodi artifacts</span> in a project and it shows up here.</p></div>`;
-  return page('kodi', top + main);
+  return page(
+    'kodi',
+    `${renderTop([{ label: 'kodi' }, { label: 'All projects' }])}<section class="page narrow">${main}</section>`,
+    {
+      shell: { projects, address },
+    },
+  );
 }
 
 const VIEWER_CSS = `
-:root{--bg:#f5f5f4;--dot:#d6d3d1;--bar:#fff;--fg:#18181b;--muted:#6b6b76;--line:#e4e4e7;--primary:#422ad5;--strip:#52525b;
---ok-bg:#dcf5ea;--ok-fg:#006b45;--warn-bg:#fff4d1;--warn-fg:#8a5b00}
-@media (prefers-color-scheme: dark){:root{--bg:#141619;--dot:#2c3036;--bar:#191e24;--fg:#ecf9ff;--muted:#9aa7b4;--line:#2e3640;--primary:#605dff;--strip:#c1c7cf;
---ok-bg:rgba(0,211,144,.16);--ok-fg:#00d390;--warn-bg:rgba(252,183,0,.16);--warn-fg:#fcb700}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.top a{color:inherit}
-.crumbs{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 280px}
-.crumbs .back{color:var(--muted);text-decoration:none}
-.crumbs .back:hover{color:var(--primary)}
-.crumbs h1{margin:0;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.badge{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}
-.badge.approved{background:var(--ok-bg);color:var(--ok-fg)}
-.badge.draft{background:var(--warn-bg);color:var(--warn-fg)}
-.badge.unlisted{border-color:var(--line);color:var(--muted)}
-.tools{display:flex;align-items:center;gap:4px}
-.tools button,.tools a.btn,.tab{height:28px;min-width:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-.tools button:hover,.tools a.btn:hover,.tab:hover{border-color:var(--primary)}
-.tools a.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
-.page-pick{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+html,body{margin:0;height:100%;overflow:hidden}
+.embed{background:var(--kd-bg);color:var(--kd-fg);font:13px/1.45 var(--kd-sans)}
+.mono{font-family:var(--kd-mono)}
+.bar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--kd-line);background:var(--kd-panel)}
+.bar .grow{flex:1 1 auto}
+.bar .help{color:var(--kd-faint);font-size:12px}
+.tools{display:flex;align-items:center;gap:6px}
+.tools button,.tools a.btn,.tab,.back{height:28px;min-width:28px;padding:0 10px;border-radius:6px;border:1px solid var(--kd-line);background:transparent;color:var(--kd-fg);font:inherit;font-size:12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.tools button:hover,.tab:hover,.back:hover{background:var(--kd-hover)}
+.tools a.btn.primary{background:var(--kd-fg);border-color:var(--kd-fg);color:var(--kd-bg)}
+.page-pick{display:inline-flex;align-items:center;gap:6px;color:var(--kd-muted);font-size:12px}
 .page-pick[hidden]{display:none}
-.page-pick select{height:28px;max-width:220px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--bar);color:var(--fg);font:inherit;cursor:pointer}
-.page-pick select:hover,.page-pick select:focus{border-color:var(--primary);outline:none}
-.tab[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
-#viewport{position:fixed;inset:45px 0 0 0;overflow:hidden;cursor:default;touch-action:none;
-background-image:radial-gradient(var(--dot) 1px,transparent 1px)}
-.embed #viewport{inset:0}
+.page-pick select{height:28px;max-width:220px;padding:0 8px;border-radius:6px;border:1px solid var(--kd-line);background:var(--kd-panel);color:var(--kd-fg);font:inherit;font-size:12px;cursor:pointer}
+.stage{position:relative;flex:1 1 auto;min-height:0}
+#viewport{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background-color:var(--kd-bg);
+background-image:radial-gradient(var(--kd-dot) 1px,transparent 1px)}
+.embed #viewport{position:fixed}
 #world{position:absolute;top:0;left:0;transform-origin:0 0}
 .board{position:absolute;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06)}
 .board iframe{display:block;border:0;background:#fff;pointer-events:none}
 .strip{position:absolute;left:0;bottom:100%;width:calc(100% / var(--inv,1));transform:scale(var(--inv,1));transform-origin:bottom left;
-display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var(--strip);white-space:nowrap}
+display:flex;align-items:center;gap:6px;padding:0 0 6px;font-size:12px;color:var(--kd-muted);white-space:nowrap}
 .strip-name{overflow:hidden;text-overflow:ellipsis}
-.strip-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--primary);color:#fff}
-.strip-open{margin-left:auto;border:0;background:none;color:var(--primary);font:inherit;font-size:12px;cursor:pointer;padding:0;opacity:0}
+.strip-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--kd-accent);color:#fff}
+.strip-open{margin-left:auto;border:0;background:none;color:var(--kd-accent-fg);font:inherit;font-size:12px;cursor:pointer;padding:0;opacity:0}
 .board:hover .strip-open,.strip-open:focus{opacity:1}
 .board.no-tag .strip-tag,.board.no-tag .strip-open{display:none}
 .board.no-strip .strip{display:none}
 .panning #viewport{cursor:grabbing}
-.note-title{position:absolute;width:max-content;font-size:72px;font-weight:700;line-height:1.1;white-space:pre-wrap;color:var(--fg)}
+.note-title{position:absolute;width:max-content;font-size:72px;font-weight:700;line-height:1.1;white-space:pre-wrap;color:var(--kd-fg)}
 .note-sticky{position:absolute;padding:16px;font-size:16px;line-height:1.45;white-space:pre-wrap;color:#18181b;box-shadow:0 2px 6px rgba(0,0,0,.12);border-radius:2px}
-.note-shape{position:absolute;border:2px solid var(--muted);padding:8px;white-space:pre-wrap}
+.note-shape{position:absolute;border:2px solid var(--kd-muted);padding:8px;white-space:pre-wrap}
 .note-oval{border-radius:50%}
 .note-section{border-style:dashed;border-radius:12px}
-#focus{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column}
+.hint{position:absolute;left:16px;bottom:14px;font-size:12px;color:var(--kd-muted);background:var(--kd-panel);border:1px solid var(--kd-line);border-radius:7px;padding:5px 10px;pointer-events:none}
+#focus{position:fixed;inset:0;z-index:50;background:var(--kd-bg);color:var(--kd-fg);display:flex;flex-direction:column;font:13px/1.45 var(--kd-sans)}
 #focus[hidden]{display:none}
-.focus-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line)}
-.focus-bar b{flex:1;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--kd-panel);border-bottom:1px solid var(--kd-line)}
+.focus-bar b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.focus-bar .help{color:var(--kd-muted);font-size:12px}
 #focus-stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #focus-stage iframe{border:0;background:#fff;flex-shrink:0;transform-origin:center;box-shadow:0 8px 32px rgba(0,0,0,.15)}
 #focus-stage.fill iframe{width:100%;height:100%;transform:none;box-shadow:none}
-.help{color:var(--muted);font-size:12px}
-@media (max-width:700px){.help{display:none}}
+@media (max-width:700px){.hint,.bar .help{display:none}}
 `;
 
 /** A saved Claude Design canvas, laid out as it was made: artboards, notes and pages. */
@@ -530,8 +509,10 @@ export function renderCanvasViewer(opts: {
   project: string;
   artifact: Artifact;
   embed: boolean;
+  projects?: ShellProject[];
+  address?: string;
 }): string {
-  const { canvas, base, project, artifact: a, embed } = opts;
+  const { canvas, base, project, artifact: a, embed, projects = [], address = '' } = opts;
   const title =
     (canvas &&
     typeof canvas === 'object' &&
@@ -539,28 +520,31 @@ export function renderCanvasViewer(opts: {
       ? (canvas as { title: string }).title
       : '') || a.slug;
   const data = JSON.stringify({ canvas, base, embed }).replace(/</g, '\\u003c');
+  const viewport = `<div id="viewport"><div id="world"></div></div>
+<script type="application/json" id="kodi-canvas">${data}</script>
+<script src="/__kodi/canvas/viewer.js"></script>`;
+  if (embed) {
+    return page(`${title} · ${project} · kodi`, viewport, { css: VIEWER_CSS, bodyClass: 'embed' });
+  }
   const original = a.link
-    ? `<a class="btn primary" href="${esc(a.link)}" target="_blank" rel="noopener">Open original</a>`
+    ? `<a class="btn primary" href="${esc(a.link)}" target="_blank" rel="noopener">Open original ↗</a>`
     : '';
-  const chrome = embed
-    ? ''
-    : `<div class="top">
-<div class="crumbs"><a class="back" href="${esc(galleryPath(project))}">← ${esc(project)} · Artifacts</a><span class="help">/</span>
-<h1>${esc(title)}</h1><span class="badge ${a.status.toLowerCase()}">${a.status}</span>
-<span class="help mono">${esc(a.slug)}/${a.version ? ` · ${esc(a.version)}` : ''}</span></div>
+  const body = `${renderTop([
+    { label: project, href: documentsPath(project) },
+    { label: 'Artifacts', href: galleryPath(project) },
+    { label: a.slug, mono: true },
+  ])}
+<div class="bar"><a class="back" href="${esc(galleryPath(project))}">← Artifacts</a>
+<span class="kd-status" data-status="${a.status}">${a.status}</span><span class="help">${esc(title)}${a.version ? ` · ${esc(a.version)}` : ''}</span><span class="grow"></span>
 <label class="page-pick" hidden>Page <select id="page-select" aria-label="Page"></select></label>
 <div class="tools"><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="zoom" type="button" title="100%">100%</button>
-<button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>${original}</div>
-</div>
+<button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit</button>${original}</div></div>
+<div class="stage">${viewport}<div class="hint">Drag to pan · ⌘ + wheel to zoom · double-click a frame to open it</div></div>
 <div id="focus" hidden><div class="focus-bar"><button id="focus-close" type="button" class="tab">← Canvas</button><b id="focus-name"></b>
 <span id="focus-count" class="help"></span><button id="focus-prev" type="button" class="tab" aria-label="Previous artboard">←</button>
 <button id="focus-next" type="button" class="tab" aria-label="Next artboard">→</button></div><div id="focus-stage"></div></div>`;
-  return page(
-    `${title} · ${project} · kodi`,
-    `${chrome}<div id="viewport"><div id="world"></div></div>
-<script type="application/json" id="kodi-canvas">${data}</script>
-<script src="/__kodi/canvas/viewer.js"></script>`,
-    VIEWER_CSS,
-    embed ? 'embed' : '',
-  );
+  return page(`${title} · ${project} · kodi`, body, {
+    css: VIEWER_CSS,
+    shell: { projects, current: project, page: 'artifacts', address },
+  });
 }

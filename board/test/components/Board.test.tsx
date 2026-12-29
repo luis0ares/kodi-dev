@@ -14,11 +14,11 @@ import { ORDERED_LABELS, boardWith, emptyBoardModel, makeTicket } from './fixtur
 
 afterEach(cleanup);
 
-/** The count `badge` inside a column section (the tinted accent). */
-function badgeIn(section: HTMLElement): HTMLElement {
-  const badge = section.querySelector('.badge');
-  if (!badge) throw new Error('column has no count badge');
-  return badge as HTMLElement;
+/** The live count beside a column's heading. */
+function countIn(section: HTMLElement): HTMLElement {
+  const count = section.querySelector('[data-column-count]');
+  if (!count) throw new Error('column has no count');
+  return count as HTMLElement;
 }
 
 describe('Board — four fixed columns in enum order', () => {
@@ -35,7 +35,7 @@ describe('Board — four fixed columns in enum order', () => {
     expect(headings.map((h) => h.textContent)).toEqual([...ORDERED_LABELS]);
   });
 
-  it('renders every column even when empty, with a live count badge', () => {
+  it('renders every column even when empty, with a live count', () => {
     const model = boardWith(
       makeTicket({ key: 'KODI-001', status: 'Pending' }),
       makeTicket({ key: 'KODI-002', status: 'Pending' }),
@@ -50,7 +50,7 @@ describe('Board — four fixed columns in enum order', () => {
     sections.forEach((section, i) => {
       const heading = within(section).getByRole('heading', { level: 2 });
       expect(heading).toHaveTextContent(ORDERED_LABELS[i]);
-      expect(badgeIn(section)).toHaveTextContent(expectedCounts[i]);
+      expect(countIn(section)).toHaveTextContent(expectedCounts[i]);
     });
   });
 
@@ -66,17 +66,15 @@ describe('Board — four fixed columns in enum order', () => {
   });
 });
 
-describe('Board — status → color mapping on the count badge', () => {
-  it('tints each column badge and top edge with its status color', () => {
+describe('Board — status → color of each column', () => {
+  it('heads each column with the colored dot of its status', () => {
     render(<Board model={emptyBoardModel()} />);
     const sections = screen.getAllByRole('group');
 
-    const badgeColors = ['badge-neutral', 'badge-info', 'badge-warning', 'badge-success'];
-    const topColors = ['border-t-neutral', 'border-t-info', 'border-t-warning', 'border-t-success'];
-
     sections.forEach((section, i) => {
-      expect(badgeIn(section)).toHaveClass(badgeColors[i]);
-      expect(section).toHaveClass(topColors[i]);
+      const dot = section.querySelector('.kd-status');
+      expect(dot).toHaveAttribute('data-status', ORDERED_LABELS[i]);
+      expect(dot).toHaveAttribute('title', ORDERED_LABELS[i]);
     });
   });
 

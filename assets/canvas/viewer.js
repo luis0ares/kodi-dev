@@ -226,6 +226,10 @@
     }
     viewport.addEventListener('mousedown', function (e) {
       if (e.button === 1) e.preventDefault(); // the wheel button pans: no autoscroll
+      // A left press may become a pan: it never starts a text selection on the canvas.
+      if (e.button === 0 && !(e.target.closest && e.target.closest('button, a, select'))) {
+        e.preventDefault();
+      }
     });
     viewport.addEventListener('pointermove', function (e) {
       if (press && !drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_SLOP) startDrag();

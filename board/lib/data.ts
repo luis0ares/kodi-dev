@@ -13,6 +13,7 @@ import {
   type ArtifactBlock,
   type ArtifactResult,
   type ArtifactView,
+  type ShellModel,
   type BoardModel,
   type BoardTicket,
   type DocumentNode,
@@ -220,6 +221,40 @@ async function ask(project: string, what: string): Promise<unknown> {
 }
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const count = (v: unknown): number => (typeof v === 'number' && v >= 0 ? Math.floor(v) : 0);
+
+/** The sidebar's projects from a server answer, rebuilt field by field. */
+export function toShellModel(raw: unknown): ShellModel {
+  const r = record(raw);
+  return {
+    projects: list(r.projects)
+      .map((p) => {
+        const x = record(p);
+        return {
+          slug: text(x.slug),
+          artifacts: count(x.artifacts),
+          tickets: count(x.tickets),
+          documents: count(x.documents),
+        };
+      })
+      .filter((p) => p.slug !== ''),
+    address: text(r.address),
+  };
+}
+
+/** Every project and what it holds; no projects when the server cannot say. */
+export async function loadShell(): Promise<ShellModel> {
+  try {
+    const base = serverUrl();
+    if (base === null) throw new Error('the board was started without its kodi server');
+    const res = await fetch(`${base}/__kodi/projects.json`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`the kodi server answered ${res.status}`);
+    return toShellModel(await res.json());
+  } catch {
+    return { projects: [], address: '' };
+  }
+}
 
 export async function loadBoard(project: string): Promise<BoardModel> {
   try {

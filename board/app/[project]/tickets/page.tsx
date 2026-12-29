@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getBoard } from '@/app/actions/board';
+import { getBoard, getShell } from '@/app/actions/board';
 import { LiveBoard } from '@/app/components/LiveBoard';
 import { projectRoot } from '@/lib/projects';
 
@@ -10,6 +10,6 @@ export const dynamic = 'force-dynamic';
 export default async function ProjectBoard({ params }: { params: Promise<{ project: string }> }) {
   const { project } = await params;
   if (projectRoot(project) === null) notFound();
-  const model = await getBoard(project);
-  return <LiveBoard initialModel={model} project={project} />;
+  const [model, shell] = await Promise.all([getBoard(project), getShell()]);
+  return <LiveBoard initialModel={model} project={project} shell={shell} />;
 }

@@ -27,6 +27,7 @@ import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
 import { Board, boardProject, isBoardPath } from './board.js';
 import { artifactModel, boardModel, documentsModel } from './board-data.js';
 import { execRead } from './exec.js';
+import { projectsSummary } from './shell.js';
 import { isNewerVersion } from './update-check.js';
 
 /**
@@ -207,11 +208,22 @@ function sendFile(
 
 /** kodi's canvas runtime and viewer, shipped in the package's `assets/canvas/`. */
 const CANVAS_ASSETS = fileURLToPath(new URL('../assets/canvas/', import.meta.url));
+/** The shell every page shares, shipped in the package's `assets/shell/`. */
+const SHELL_ASSETS = fileURLToPath(new URL('../assets/shell/', import.meta.url));
 
 function sendAsset(res: http.ServerResponse, name: 'support.js' | 'viewer.js'): void {
   res
     .writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' })
     .end(readFileSync(join(CANVAS_ASSETS, name)));
+}
+
+function sendShell(res: http.ServerResponse, name: 'shell.css' | 'shell.js'): void {
+  res
+    .writeHead(200, {
+      'content-type': name.endsWith('.css') ? TYPES['.css'] : TYPES['.js'],
+      'cache-control': 'no-store',
+    })
+    .end(readFileSync(join(SHELL_ASSETS, name)));
 }
 
 /**
@@ -322,24 +334,27 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
       sendAsset(res, 'viewer.js');
       return;
     }
+    if (path === '/__kodi/shell.css' || path === '/__kodi/shell.js') {
+      sendShell(res, path === '/__kodi/shell.css' ? 'shell.css' : 'shell.js');
+      return;
+    }
     if (path === '/favicon.ico') {
       res.writeHead(204).end();
       return;
     }
     const registry = readRegistry();
+    const projects = () => projectsSummary(registry, (root) => designFolder(root).dir);
     if (path === '/') {
-      const projects = Object.entries(registry)
-        .filter(([, root]) => existsSync(root))
-        .map(([slug, root]) => ({
-          slug,
-          root,
-          artifacts: listArtifacts(designFolder(root).dir).length,
-          tickets: true,
-        }))
-        .sort((a, b) => a.slug.localeCompare(b.slug));
       res
         .writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' })
-        .end(renderProjects(projects, address));
+        .end(renderProjects(projects(), address));
+      return;
+    }
+    // Every project with what it holds, for the board's sidebar.
+    if (path === '/__kodi/projects.json') {
+      res
+        .writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        .end(JSON.stringify({ projects: projects(), address }));
       return;
     }
 
@@ -389,9 +404,9 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
     if (!rawSlug) {
       const html = renderGallery(listArtifacts(folder.dir), {
         project,
-        tickets: true,
         designRel: folder.rel,
         address,
+        projects: projects(),
       });
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html);
       return;
@@ -436,6 +451,8 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
         project,
         artifact,
         embed: query.get('embed') === '1',
+        projects: projects(),
+        address,
       });
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html);
       return;

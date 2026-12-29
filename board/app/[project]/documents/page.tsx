@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getDocuments } from '@/app/actions/board';
+import { getDocuments, getShell } from '@/app/actions/board';
 import { LiveDocuments } from '@/app/components/LiveDocuments';
 import { projectRoot } from '@/lib/projects';
 
@@ -17,12 +17,13 @@ export default async function ProjectDocuments({
   const { project } = await params;
   const { doc } = await searchParams;
   if (projectRoot(project) === null) notFound();
-  const model = await getDocuments(project);
+  const [model, shell] = await Promise.all([getDocuments(project), getShell()]);
   return (
     <LiveDocuments
       initialModel={model}
       project={project}
       initialDoc={typeof doc === 'string' ? doc : null}
+      shell={shell}
     />
   );
 }

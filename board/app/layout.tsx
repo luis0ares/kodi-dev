@@ -6,15 +6,16 @@ export const metadata: Metadata = {
   description: 'kodi.dev board — local ticket board UI.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  // Dark mode follows the OS preference via daisyUI `--prefersdark`; no
-  // client-side theme scripting is needed (design-system §5.1).
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // The kodi server's shell: its colors and sidebar, and the script that sets the theme
+  // (data-theme on <html>) before the page paints, so the attribute is expected to
+  // differ from the server render.
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="stylesheet" href="/__kodi/shell.css" />
+        <script src="/__kodi/shell.js" />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 
 // The documents page: each planning as a tree that follows `derived_from`, every
-// document with its type, status and open questions; the tabs both pages share; and
+// document with its type, status and open questions; the shell both pages share; and
 // the live refetch on a change tick.
 
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { Documents } from '@/app/components/Documents';
-import { LoadError, Nav } from '@/app/components/Nav';
+import { LoadError } from '@/app/components/Nav';
+import { Shell } from '@/app/components/Shell';
 import type { DocumentNode, DocumentsModel } from '@/lib/tickets/types';
 
 vi.mock('@/app/actions/board', () => ({
@@ -129,26 +130,42 @@ describe('Documents', () => {
     const adr = screen.getByText('ADR-0001').closest('button') as HTMLElement;
     expect(within(adr).getByText('Queue')).toBeInTheDocument();
     expect(within(adr).getByText('lightweight')).toBeInTheDocument();
-    expect(within(adr).getByText('draft').className).toContain('badge-neutral');
-    expect(within(adr).getByText('OQ 2').className).toContain('badge-warning');
+    expect(within(adr).getByText('draft').closest('.kd-status')).toHaveAttribute('data-status', 'draft');
+    expect(within(adr).getByText('2 open')).toHaveAttribute('title', 'Open questions');
     expect(within(adr).getByText('also from HLD-0001')).toBeInTheDocument();
 
     const hld = screen.getByText('HLD-0001').closest('button') as HTMLElement;
-    expect(within(hld).getByText('approved').className).toContain('badge-success');
-    expect(within(hld).getByText('OQ 0').className).toContain('badge-ghost');
+    expect(within(hld).getByText('approved').closest('.kd-status')).toHaveAttribute(
+      'data-status',
+      'approved',
+    );
+    // No open question, nothing said about them.
+    expect(within(hld).queryByText(/open$/)).toBeNull();
     expect(screen.getByText('3 tickets')).toBeInTheDocument();
     expect(screen.getByText('0 tickets')).toBeInTheDocument();
   });
 
-  it('keeps the ticket count on the line of its HLD', () => {
+  it('keeps the ticket and document counts on the line of its HLD', () => {
     render(<Documents model={MODEL} onOpen={() => {}} />);
     const header = screen.getByRole('button', { name: /^Open HLD-0001/ }).parentElement!;
     expect(header.className).not.toContain('flex-wrap');
     expect(screen.getByRole('button', { name: /^Open HLD-0001/ }).className).toContain('flex-1');
-    expect(screen.getByRole('button', { name: /^Open HLD-0001/ }).className).not.toContain(
-      'w-full',
-    );
     expect(within(header).getByText('3 tickets').className).toContain('shrink-0');
+    expect(within(header).getByText('4 documents')).toBeInTheDocument();
+    expect(screen.getByText('2 HLDs · 6 documents')).toBeInTheDocument();
+  });
+
+  it('folds an HLD away, and an HLD with nothing under it has nothing to fold', async () => {
+    render(<Documents model={MODEL} onOpen={() => {}} />);
+    const fold = screen.getByRole('button', { name: 'Fold HLD-0001' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await act(async () => fold.click());
+    expect(screen.queryByText('PRD-0001')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unfold HLD-0001' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: /Fold HLD-0002/ })).toBeDisabled();
   });
 
   it('opens a document when its line is clicked', () => {
@@ -177,15 +194,46 @@ describe('Documents', () => {
   });
 });
 
-describe('Nav', () => {
-  it('links the two pages of a project and marks the current one', () => {
-    render(<Nav project="shop" current="documents" />);
-    const tickets = screen.getByRole('tab', { name: 'Tickets' });
-    const documents = screen.getByRole('tab', { name: 'Documents' });
-    expect(tickets).toHaveAttribute('href', '/shop/tickets');
-    expect(documents).toHaveAttribute('href', '/shop/documents');
-    expect(documents).toHaveAttribute('aria-current', 'page');
-    expect(tickets).not.toHaveAttribute('aria-current');
+describe('Shell', () => {
+  const SHELL = {
+    projects: [
+      { slug: 'shop', artifacts: 4, tickets: 3, documents: 9 },
+      { slug: 'blog', artifacts: 0, tickets: 0, documents: 1 },
+    ],
+    address: '127.0.0.1:41000',
+  };
+
+  it('links the three pages of a project, with their counts, and marks the current one', () => {
+    render(
+      <Shell shell={SHELL} project="shop" page="documents" label="Documents">
+        <p>page</p>
+      </Shell>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Project pages' });
+    const link = (name: RegExp) => within(nav).getByRole('link', { name });
+    expect(link(/Artifacts/)).toHaveAttribute('href', '/shop/artifacts');
+    expect(link(/Tickets/)).toHaveAttribute('href', '/shop/tickets');
+    expect(link(/Documents/)).toHaveAttribute('href', '/shop/documents');
+    expect(link(/Documents/)).toHaveAttribute('aria-current', 'page');
+    expect(link(/Tickets/)).not.toHaveAttribute('aria-current');
+    expect(link(/Artifacts/)).toHaveTextContent('Artifacts4');
+    expect(screen.getByText('page')).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('shop/Documents');
+  });
+
+  it('switches project, and carries the theme and collapse buttons shell.js runs', () => {
+    render(
+      <Shell shell={SHELL} project="shop" page="tickets" label="Tickets">
+        <p>page</p>
+      </Shell>,
+    );
+    const menu = screen.getByText('Projects').parentElement!;
+    expect(within(menu).getByRole('link', { name: 'blog' })).toHaveAttribute('href', '/blog/documents');
+    expect(within(menu).getByRole('link', { name: 'shop' })).toHaveAttribute('aria-current', 'true');
+    expect(within(menu).getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '/');
+    expect(screen.getByTitle('Switch theme')).toHaveAttribute('data-kd-theme');
+    expect(screen.getByTitle('Collapse the sidebar')).toHaveAttribute('data-kd-collapse');
+    expect(screen.getByText('127.0.0.1:41000')).toBeInTheDocument();
   });
 
   it('says what could not be read, and nothing when all was', () => {

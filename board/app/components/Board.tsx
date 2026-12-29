@@ -175,8 +175,8 @@ export function Board({ model }: { model: BoardModel }) {
   const isEmptyBoard = model.columns.every((col) => col.tickets.length === 0);
 
   return (
-    <main className="flex h-full flex-col gap-4 bg-base-100 p-4">
-      <h1 className="sr-only">kodi board</h1>
+    <main className="flex h-full flex-col gap-4 px-6 py-5">
+      <h1 className="text-lg font-semibold">Tickets</h1>
 
       {/*
         the ONE polite, visually-hidden live region for the whole board. A move
@@ -227,7 +227,7 @@ export function Board({ model }: { model: BoardModel }) {
  */
 function EmptyBoardHint() {
   return (
-    <div role="status" className="alert bg-base-200 text-base-content/80">
+    <div role="status" className="alert border border-dashed border-base-300 bg-base-100 text-base-content/80">
       <div className="flex flex-col">
         <span className="font-medium">No tickets yet.</span>
         <span className="text-sm">

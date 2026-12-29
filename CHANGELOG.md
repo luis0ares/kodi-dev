@@ -61,6 +61,11 @@ layout: a 1.x project is moved to the new one by `kodi upgrade` (see [Upgrading 
   sub tasks. Both read the HLD folders, on either provider. A document opens whole in a
   sheet: every ID in its front matter or body is a link, each step is an entry of the
   browser's history (`?doc=<ID>`), and its Mermaid diagrams are drawn.
+- **One shell for every page of the kodi server.** Projects, artifacts, a canvas,
+  tickets and documents share a sidebar per project (a project switcher, the three pages
+  with their counts, collapse) and a light and a dark theme with a button to switch; the
+  theme follows the system until it is picked, and the pick is kept per browser.
+  Dragging a canvas no longer selects text, and nothing scrolls under a sheet or a modal.
 - **`kodi-cli` is an index** over on-demand references, one per kind of artifact.
 
 ### New commands

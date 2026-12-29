@@ -100,7 +100,7 @@ const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
 
 /** The section (role="group") for a column, by its fixed render position. */
 function column(label: keyof typeof COL): HTMLElement {
-  return screen.getAllByRole('group')[COL[label]];
+  return screen.getByRole('group', { name: label });
 }
 
 /** Dispatch a `change` on the live stream and flush the async refetch → setState. */

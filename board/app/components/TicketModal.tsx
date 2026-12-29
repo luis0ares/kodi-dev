@@ -10,7 +10,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { BoardTicket } from '@/lib/tickets/types';
-import { STATUS_BADGE, SUB_TASK_BADGE, hasText, safeHttpUrl } from './ui';
+import { SUB_TASK_BADGE, hasText, safeHttpUrl } from './ui';
 
 interface TicketModalProps {
   ticket: BoardTicket;
@@ -35,6 +35,16 @@ export function TicketModal({
 }: TicketModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = `modal-title-${ticket.key}`;
+
+  // The page under the dialog does not scroll while it is open.
+  useEffect(() => {
+    const { style } = document.documentElement;
+    const before = style.overflow;
+    style.overflow = 'hidden';
+    return () => {
+      style.overflow = before;
+    };
+  }, []);
 
   // Open on mount, close on unmount. Feature-detect showModal so a runtime without
   // the native modal API (jsdom) still reveals the dialog via the `open` attribute.
@@ -72,7 +82,7 @@ export function TicketModal({
       onClose={onClose}
       onCancel={onClose}
     >
-      <div className="modal-box max-w-2xl">
+      <div className="modal-box max-w-2xl overscroll-contain border border-base-300 shadow-2xl">
         <button
           type="button"
           onClick={onClose}
@@ -92,7 +102,9 @@ export function TicketModal({
         <header className="flex flex-col gap-2 pr-8">
           <div className="flex items-baseline gap-2">
             <span className="font-mono text-xs break-words opacity-70">{ticket.key}</span>
-            <span className={`badge badge-sm ${STATUS_BADGE[ticket.status]}`}>{ticket.status}</span>
+            <span className="kd-status" data-status={ticket.status}>
+              {ticket.status}
+            </span>
           </div>
           <h2 id={titleId} className="text-lg font-semibold break-words">
             {ticket.name}

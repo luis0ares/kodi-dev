@@ -15,7 +15,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getArtifact } from '@/app/actions/board';
 import type { ArtifactBlock, ArtifactResult, ArtifactView } from '@/lib/tickets/types';
 import { MermaidDiagram } from './MermaidDiagram';
-import { DOCUMENT_BADGE } from './ui';
 import type { ArtifactHistory } from './useArtifactHistory';
 
 const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b)/g;
@@ -141,7 +140,7 @@ function Document({ artifact, onGo }: { artifact: ArtifactView; onGo: (id: strin
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-sm opacity-70">{artifact.id}</span>
-          <span className={`badge badge-sm ${DOCUMENT_BADGE[artifact.status] ?? 'badge-ghost'}`}>
+          <span className="kd-status" data-status={artifact.status}>
             {artifact.status || 'no status'}
           </span>
           <span className="text-xs opacity-70">
@@ -173,7 +172,7 @@ function Document({ artifact, onGo }: { artifact: ArtifactView; onGo: (id: strin
         <h3 className="border-b border-base-300 bg-base-200 px-3 py-2 text-xs font-semibold tracking-wide uppercase opacity-70">
           Front matter
         </h3>
-        <dl className="grid grid-cols-[minmax(8rem,12rem)_minmax(0,1fr)] text-sm">
+        <dl className="grid grid-cols-[minmax(8rem,11rem)_minmax(0,1fr)] text-sm">
           {artifact.frontMatter.map((line) => (
             <div key={line.key} className="contents">
               <dt className="border-b border-base-200 px-3 py-2 font-mono text-xs opacity-70">
@@ -245,6 +244,17 @@ export function ArtifactSheet({
     closeRef.current?.focus();
     return () => {
       if (openerRef.current instanceof HTMLElement) openerRef.current.focus();
+    };
+  }, [isOpen]);
+
+  // The page under the sheet does not scroll while it is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const { style } = document.documentElement;
+    const before = style.overflow;
+    style.overflow = 'hidden';
+    return () => {
+      style.overflow = before;
     };
   }, [isOpen]);
 
@@ -320,7 +330,7 @@ export function ArtifactSheet({
             ✕
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto px-8 py-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-8 py-6">
           {shown === null ? (
             <div role="status" className="flex max-w-4xl flex-col gap-3">
               <span className="sr-only">Loading {current}</span>

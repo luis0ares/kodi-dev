@@ -7,7 +7,9 @@ import {
   loadArtifact,
   loadBoard,
   loadDocuments,
+  loadShell,
   toArtifactView,
+  toShellModel,
   toBoardModel,
   toDocumentsModel,
 } from '@/lib/data';
@@ -204,7 +206,40 @@ describe('toArtifactView', () => {
   });
 });
 
+describe('toShellModel', () => {
+  it('keeps each project with a name, its counts whole numbers, and the address', () => {
+    expect(
+      toShellModel({
+        projects: [
+          { slug: 'shop', root: '/secret/path', artifacts: 4, tickets: 2.7, documents: -1 },
+          { slug: '', artifacts: 1 },
+          'junk',
+        ],
+        address: '127.0.0.1:41000',
+      }),
+    ).toEqual({
+      projects: [{ slug: 'shop', artifacts: 4, tickets: 2, documents: 0 }],
+      address: '127.0.0.1:41000',
+    });
+    expect(toShellModel(null)).toEqual({ projects: [], address: '' });
+  });
+});
+
 describe('loading from the kodi server', () => {
+  it('asks for every project once, and has none when the server cannot say', async () => {
+    const fetchMock = answer({ projects: [{ slug: 'shop', artifacts: 1 }], address: 'a' });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await loadShell()).toEqual({
+      projects: [{ slug: 'shop', artifacts: 1, tickets: 0, documents: 0 }],
+      address: 'a',
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:41000/__kodi/projects.json', {
+      cache: 'no-store',
+    });
+    vi.stubGlobal('fetch', answer({ error: 'boom' }, 500));
+    expect(await loadShell()).toEqual({ projects: [], address: '' });
+  });
+
   it('asks for one document by ID, and only for an ID', async () => {
     const fetchMock = answer({ id: 'HLD-0001', name: 'Foundation', known: ['HLD-0001'] });
     vi.stubGlobal('fetch', fetchMock);

@@ -112,3 +112,17 @@ export interface ArtifactView {
 
 /** What loading one document gives: the document, or why it could not be read. */
 export type ArtifactResult = { artifact: ArtifactView } | { error: string };
+
+/** One project as the sidebar shows it: its name and what it holds. */
+export interface ShellProject {
+  slug: string;
+  artifacts: number;
+  tickets: number;
+  documents: number;
+}
+
+/** What the sidebar draws: every project, and the kodi server's address. */
+export interface ShellModel {
+  projects: ShellProject[];
+  address: string;
+}

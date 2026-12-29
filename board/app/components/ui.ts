@@ -3,33 +3,9 @@
 
 import type { TicketStatus } from '@/lib/tickets/types';
 
-// Status → daisyUI semantic color. daisyUI SEMANTIC classes only (never raw
-// Tailwind palette). `primary` is RESERVED for the prUrl link accent, so no
-// status claims it. Full class literals so Tailwind's JIT scanner picks them up.
-
-/** Count-badge color per status (the tinted accent). */
-export const STATUS_BADGE: Record<TicketStatus, string> = {
-  Pending: 'badge-neutral',
-  'In progress': 'badge-info',
-  'To review': 'badge-warning',
-  Done: 'badge-success',
-};
-
-/** Column thin TOP status edge color. */
-export const STATUS_TOP: Record<TicketStatus, string> = {
-  Pending: 'border-t-neutral',
-  'In progress': 'border-t-info',
-  'To review': 'border-t-warning',
-  Done: 'border-t-success',
-};
-
-/** Card thin LEFT status edge color. */
-export const STATUS_LEFT: Record<TicketStatus, string> = {
-  Pending: 'border-l-neutral',
-  'In progress': 'border-l-info',
-  'To review': 'border-l-warning',
-  Done: 'border-l-success',
-};
+// A status's color is the shell's colored dot (`kd-status`, /__kodi/shell.css). The
+// arrival tint below stays a daisyUI semantic color: full class literals so Tailwind's
+// JIT scanner picks them up.
 
 /**
  * One-shot arrival tint per status. Selects the CSS custom-property
@@ -43,14 +19,6 @@ export const STATUS_ARRIVE: Record<TicketStatus, string> = {
   'In progress': 'arrive-info',
   'To review': 'arrive-warning',
   Done: 'arrive-success',
-};
-
-/** Badge color per document status; a status the board does not know stays neutral. */
-export const DOCUMENT_BADGE: Record<string, string> = {
-  draft: 'badge-neutral',
-  review: 'badge-warning',
-  approved: 'badge-success',
-  deprecated: 'badge-error',
 };
 
 /** Badge color of a sub task's status; `promoted to …` and anything else stay neutral. */

@@ -5,8 +5,13 @@
 // with a model, never an error: an unknown project or an unreachable server gives an
 // empty model carrying the reason.
 
-import { loadArtifact, loadBoard, loadDocuments } from '@/lib/data';
-import type { ArtifactResult, BoardModel, DocumentsModel } from '@/lib/tickets/types';
+import { loadArtifact, loadBoard, loadDocuments, loadShell } from '@/lib/data';
+import type {
+  ArtifactResult,
+  BoardModel,
+  DocumentsModel,
+  ShellModel,
+} from '@/lib/tickets/types';
 
 export async function getBoard(project: string): Promise<BoardModel> {
   return loadBoard(project);
@@ -18,4 +23,8 @@ export async function getDocuments(project: string): Promise<DocumentsModel> {
 
 export async function getArtifact(project: string, id: string): Promise<ArtifactResult> {
   return loadArtifact(project, id);
+}
+
+export async function getShell(): Promise<ShellModel> {
+  return loadShell();
 }

@@ -5,8 +5,7 @@
 // this file stays in the default `node` environment (no jsdom docblock).
 
 import { describe, expect, it } from 'vitest';
-import { STATUS_BADGE, STATUS_LEFT, STATUS_TOP, hasText, safeHttpUrl } from '@/app/components/ui';
-import { TICKET_STATUSES } from '@/lib/tickets/types';
+import { hasText, safeHttpUrl } from '@/app/components/ui';
 
 describe('safeHttpUrl — prUrl scheme allow-list', () => {
   it('accepts http: and https: URLs', () => {
@@ -68,43 +67,3 @@ describe('hasText — empty/blank optional strings are absent', () => {
   });
 });
 
-describe('status → daisyUI color maps', () => {
-  it('maps each status to its documented count-badge color', () => {
-    expect(STATUS_BADGE).toEqual({
-      Pending: 'badge-neutral',
-      'In progress': 'badge-info',
-      'To review': 'badge-warning',
-      Done: 'badge-success',
-    });
-  });
-
-  it('maps each status to its documented top/left edge colors', () => {
-    expect(STATUS_TOP).toEqual({
-      Pending: 'border-t-neutral',
-      'In progress': 'border-t-info',
-      'To review': 'border-t-warning',
-      Done: 'border-t-success',
-    });
-    expect(STATUS_LEFT).toEqual({
-      Pending: 'border-l-neutral',
-      'In progress': 'border-l-info',
-      'To review': 'border-l-warning',
-      Done: 'border-l-success',
-    });
-  });
-
-  it('covers exactly the four canonical statuses', () => {
-    expect(Object.keys(STATUS_BADGE).sort()).toEqual([...TICKET_STATUSES].sort());
-  });
-
-  it('never assigns the reserved `primary` color to any status', () => {
-    const all = [
-      ...Object.values(STATUS_BADGE),
-      ...Object.values(STATUS_TOP),
-      ...Object.values(STATUS_LEFT),
-    ];
-    for (const cls of all) {
-      expect(cls).not.toContain('primary');
-    }
-  });
-});

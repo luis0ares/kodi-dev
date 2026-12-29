@@ -101,7 +101,7 @@ afterEach(() => {
 // --- Column addressing (fixed enum order), identical to LiveBoard.test.tsx.
 const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
 function column(label: keyof typeof COL): HTMLElement {
-  return screen.getAllByRole('group')[COL[label]];
+  return screen.getByRole('group', { name: label });
 }
 
 /** The single visually-hidden polite live region (the board announcer). */

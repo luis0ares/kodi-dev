@@ -1,6 +1,6 @@
 // Card — the ticket scan unit. The card face is a single click target that shows the
-// ticket's identity (key + name) and a few tags: its HLD, how many tickets it depends
-// on, and how far its sub tasks are. Everything heavier is read in the Board-level
+// ticket's identity (key + name), its HLD, how far its sub tasks are (a bar), and the
+// tickets it waits for. Everything heavier is read in the Board-level
 // TicketModal opened by `onOpen`. The trigger is a native <button> (button semantics,
 // keyboard-operable), and opening is view-state only — no mutation, no disk write.
 //
@@ -9,7 +9,7 @@
 // markdown-to-HTML.
 
 import type { BoardTicket } from '@/lib/tickets/types';
-import { STATUS_ARRIVE, STATUS_LEFT } from './ui';
+import { STATUS_ARRIVE } from './ui';
 
 interface CardProps {
   ticket: BoardTicket;
@@ -30,12 +30,10 @@ export function settledSubTasks(ticket: BoardTicket): number {
 }
 
 export function Card({ ticket, arriving, onOpen }: CardProps) {
-  const depCount = ticket.dependsOn.length;
   const subTasks = ticket.subTasks.length;
-  const hasMeta = Boolean(ticket.hld) || depCount > 0 || subTasks > 0;
+  const settled = settledSubTasks(ticket);
 
   return (
-    // Thin LEFT status edge (accent only), lighter card surface over the slate column.
     // `data-ticket-key` is the STABLE handle Board's FLIP measures by: a live move
     // re-parents this element across column DOM subtrees, so the animation is keyed to
     // the ticket, not to a held (stale) node ref. When `arriving`, the one-shot tint
@@ -43,29 +41,33 @@ export function Card({ ticket, arriving, onOpen }: CardProps) {
     // motion while globals.css keeps the static tint.
     <article
       data-ticket-key={ticket.key}
-      className={`card card-sm border-l-4 bg-base-100 shadow-sm ${STATUS_LEFT[ticket.status]} ${
+      className={`rounded-box border border-base-300 bg-base-100 hover:border-base-content/30 ${
         arriving ? `kodi-arriving ${STATUS_ARRIVE[ticket.status]} motion-reduce:animate-none` : ''
       }`}
     >
       <button
         type="button"
         onClick={() => onOpen(ticket)}
-        className="flex w-full cursor-pointer flex-col gap-2 p-3 text-left"
+        aria-label={`${ticket.key} ${ticket.name}`}
+        className="flex w-full cursor-pointer flex-col gap-2 px-3 py-2.5 text-left"
       >
-        <span className="flex items-baseline gap-2">
-          <span className="font-mono text-xs break-words opacity-70">{ticket.key}</span>
-          <span className="font-semibold break-words">{ticket.name}</span>
+        <span className="flex items-center gap-2 font-mono text-xs opacity-60">
+          <span className="break-words">{ticket.key}</span>
+          {ticket.hld && <span className="ml-auto">{ticket.hld}</span>}
         </span>
+        <span className="font-medium break-words">{ticket.name}</span>
 
-        {hasMeta && (
-          <span className="flex flex-wrap gap-1">
-            {ticket.hld && <span className="badge badge-sm badge-ghost">{ticket.hld}</span>}
-            {depCount > 0 && <span className="badge badge-sm badge-ghost">{depCount} deps</span>}
-            {subTasks > 0 && (
-              <span className="badge badge-sm badge-outline">
-                {settledSubTasks(ticket)}/{subTasks} sub tasks
-              </span>
-            )}
+        {subTasks > 0 && (
+          <span className="flex items-center gap-2" title={`${settled} of ${subTasks} sub tasks settled`}>
+            <progress className="progress progress-primary h-1 flex-1" value={settled} max={subTasks} />
+            <span className="text-xs opacity-60">
+              {settled}/{subTasks}
+            </span>
+          </span>
+        )}
+        {ticket.dependsOn.length > 0 && (
+          <span className="text-xs opacity-60">
+            after <span className="font-mono">{ticket.dependsOn.join(', ')}</span>
           </span>
         )}
       </button>

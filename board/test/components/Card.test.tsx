@@ -53,16 +53,21 @@ async function openModal(ticket = RICH): Promise<HTMLElement> {
 }
 
 describe('Card face — identity and tags only', () => {
-  it('shows key, name, the HLD, the dependency count and the sub task progress', () => {
+  it('shows key, name, the HLD, the tickets it waits for and the sub task progress', () => {
     renderCard(RICH);
     const face = screen.getByRole('button');
 
     expect(within(face).getByText('TASK-0050')).toBeInTheDocument();
     expect(within(face).getByText('Rich ticket')).toBeInTheDocument();
     expect(within(face).getByText('HLD-0001')).toBeInTheDocument();
-    expect(within(face).getByText('2 deps')).toBeInTheDocument();
+    expect(within(face).getByText(RICH.dependsOn.join(', '))).toBeInTheDocument();
     // done and promoted both count as settled: 2 of 4
-    expect(within(face).getByText('2/4 sub tasks')).toBeInTheDocument();
+    expect(within(face).getByText('2/4')).toBeInTheDocument();
+    const bar = face.querySelector('progress');
+    expect(bar).toHaveAttribute('value', '2');
+    expect(bar).toHaveAttribute('max', '4');
+    // The button is named by its ticket alone, not by the tickets it waits for.
+    expect(face).toHaveAccessibleName(`${RICH.key} ${RICH.name}`);
   });
 
   it('counts a sub task as settled when it is done or promoted', () => {
@@ -86,8 +91,8 @@ describe('Card face — identity and tags only', () => {
     renderCard(makeTicket());
     const face = screen.getByRole('button');
     expect(face.querySelectorAll('.badge')).toHaveLength(0);
-    expect(within(face).queryByText(/deps/)).toBeNull();
-    expect(within(face).queryByText(/sub tasks/)).toBeNull();
+    expect(within(face).queryByText(/after/)).toBeNull();
+    expect(face.querySelector('progress')).toBeNull();
   });
 
   it('is a native button, so it opens from the keyboard', async () => {

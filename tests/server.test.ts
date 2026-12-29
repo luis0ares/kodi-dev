@@ -151,8 +151,49 @@ describe('the kodi server', () => {
     const r = await get('/');
     expect(r.body).toContain('href="/my-app/artifacts"');
     expect(r.body).toContain('Artifacts <span>5</span>');
-    // A `local` project has a board.
-    expect(r.body).toContain('href="/my-app/tickets"');
+    expect(r.body).toContain('href="/my-app/tickets">Tickets <span>0</span>');
+    expect(r.body).toContain('href="/my-app/documents">Documents <span>0</span>');
+  });
+
+  it('serves the shell every page shares, and every project with what it holds', async () => {
+    const { get } = await start();
+    const css = await get('/__kodi/shell.css');
+    expect(css.type).toBe('text/css; charset=utf-8');
+    expect(css.body).toContain(":root[data-theme='dark']");
+    expect(css.body).toContain('.kd-side');
+    const js = await get('/__kodi/shell.js');
+    expect(js.type).toContain('javascript');
+    expect(js.body).toContain('kodi-theme');
+    expect(js.body).toContain('data-kd-collapse');
+    const json = JSON.parse((await get('/__kodi/projects.json')).body);
+    expect(json.projects).toEqual([
+      { slug: 'my-app', root: expect.any(String), artifacts: 5, tickets: 0, documents: 0 },
+    ]);
+    expect(json.address).toMatch(/^127\.0\.0\.1:\d+$/);
+  });
+
+  it('draws each page in the shell: the sidebar of its project, the current page marked', async () => {
+    const { get } = await start();
+    const home = (await get('/')).body;
+    expect(home).toContain(
+      '<link rel="stylesheet" href="/__kodi/shell.css"><script src="/__kodi/shell.js"></script>',
+    );
+    expect(home).toContain('class="kd-side"');
+    expect(home).toContain('Choose a project');
+    expect(home).not.toContain('aria-label="Project pages"');
+    const gallery = (await get('/my-app/artifacts')).body;
+    expect(gallery).toContain('<a href="/my-app/artifacts" title="Artifacts" aria-current="page">');
+    expect(gallery).toContain('<a href="/my-app/tickets" title="Tickets">');
+    expect(gallery).toContain(
+      '<span class="kd-label">Artifacts</span><span class="kd-count">5</span>',
+    );
+    expect(gallery).toContain('data-kd-theme');
+    expect(gallery).toContain('data-kd-collapse');
+    const viewer = (await get('/my-app/artifacts/board/')).body;
+    expect(viewer).toContain('class="kd-side"');
+    expect(viewer).toContain('<span class="kd-here kd-mono">board</span>');
+    // A miniature in the gallery is the canvas alone, without the shell around it.
+    expect((await get('/my-app/artifacts/board/?embed=1')).body).not.toContain('kd-side');
   });
 
   it('serves the gallery at /<project>/artifacts', async () => {
@@ -202,7 +243,11 @@ describe('the kodi server', () => {
     const embed = await get('/my-app/artifacts/board/?embed=1');
     expect(embed.body).toContain('<body class="embed">');
     expect(embed.body).not.toContain('Open original');
-    expect((await get('/__kodi/canvas/viewer.js')).body).toContain('kodi-canvas');
+    // A drag on the canvas pans: it never selects the text of a note or a frame's name.
+    expect(viewer.body).toMatch(/#viewport\{[^}]*user-select:none/);
+    const script = (await get('/__kodi/canvas/viewer.js')).body;
+    expect(script).toContain('kodi-canvas');
+    expect(script).toMatch(/e\.button === 0 &&[^\n]*\n\s*e\.preventDefault\(\)/);
     expect((await get('/my-app/artifacts')).body).toContain('/my-app/artifacts/board/?embed=1');
   });
 

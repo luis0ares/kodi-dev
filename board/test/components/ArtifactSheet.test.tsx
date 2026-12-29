@@ -299,6 +299,15 @@ describe('ArtifactSheet', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps the page under it from scrolling while it is open', async () => {
+    document.documentElement.style.overflow = 'auto';
+    await openSheet('HLD-0001');
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    await press('Close');
+    expect(document.documentElement.style.overflow).toBe('auto');
+    document.documentElement.style.overflow = '';
+  });
+
   it('closes on the close button and on the backdrop', async () => {
     await openSheet('HLD-0001');
     await press('Close');
