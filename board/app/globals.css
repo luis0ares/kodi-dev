@@ -76,7 +76,7 @@
 }
 
 /*
- * KODI-014 — one-shot arrival highlight (§5.2, research §4). An ambient, self-decaying
+ * One-shot arrival highlight. An ambient, self-decaying
  * "confirmation not alerting" cue: a landed card settles from a low-intensity tint of
  * its NEW column's status color back to the resting card surface (base-200) within ~2s.
  * The class is added by React (arriving ticket.key) and removed by a ~2s timer, so the
@@ -112,7 +112,7 @@
 }
 
 /*
- * §5.6 — honor prefers-reduced-motion: DROP the pulse MOTION but KEEP a brief static
+ * Honor prefers-reduced-motion: DROP the pulse MOTION but KEEP a brief static
  * arrival tint that still auto-expires (removed by the same ~2s React timer). The JS
  * FLIP is guarded separately in Board (prefersReducedMotion) so no position slide runs.
  */
