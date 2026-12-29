@@ -11,6 +11,7 @@ import {
 import {
   createDocument,
   setStatus,
+  supersede,
   type HumanProof,
   type NewDocument,
 } from '../../src/spec/lifecycle.js';
@@ -67,6 +68,24 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
     setStatus(index(), get(id), 'approved', HUMAN);
   };
 
+  /**
+   * Deprecate an approved PRD, FDD or ADR the only way it can be: create a replacement
+   * of the same kind and type, from the same origins, name it, and approve it. Returns
+   * the replacement's ID.
+   */
+  const deprecate = (id: string): string => {
+    const old = get(id);
+    const by = create({
+      kind: old.kind as NewDocument['kind'],
+      type: String(old.frontMatter.type),
+      name: `Replaces ${id}`,
+      from: old.frontMatter.derived_from as string[],
+    });
+    supersede(index(), get(id), get(by));
+    approve(by);
+    return by;
+  };
+
   /** An approved HLD; returns its ID. */
   const approvedHld = (name = 'Notifications'): string => {
     const id = create({ kind: 'hld', type: 'feature', name });
@@ -77,5 +96,5 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
   const read = (id: string): string => readFileSync(get(id).path, 'utf-8');
   const write = (id: string, text: string): void => writeFileSync(get(id).path, text);
 
-  return { dir, root, index, get, create, fill, approve, approvedHld, read, write };
+  return { dir, root, index, get, create, fill, approve, deprecate, approvedHld, read, write };
 }

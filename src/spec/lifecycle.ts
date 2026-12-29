@@ -180,7 +180,7 @@ export function createDocument(index: SpecIndex, input: NewDocument): SpecArtifa
     ...(kind === 'prd' || kind === 'fdd'
       ? { related_adrs: [...new Set(adrs.map((a) => a.id))] }
       : {}),
-    ...(kind === 'adr' ? { superseded_by: null } : {}),
+    ...(kind === 'hld' ? {} : { superseded_by: null }),
   };
   writeFileAtomic(artifactPathIn(folder, kind, number, slug), scaffold(def, frontMatter), {
     create: true,
@@ -223,7 +223,7 @@ function documentTransitions(): Transition[] {
     { from: 'draft', to: 'review', human: false },
     { from: 'review', to: 'draft', human: false },
     { from: 'review', to: 'approved', human: true },
-    { from: 'approved', to: 'deprecated', human: true },
+    { from: 'approved', to: 'deprecated', human: false },
   ];
 }
 
@@ -274,6 +274,12 @@ export function setStatus(
   if (move.human) {
     mustBeHuman(`only a human moves ${a.id} to ${to}`, proof);
   }
+  if (to === 'deprecated') {
+    throw new Refused(
+      `${a.id} becomes deprecated when the artifact that replaces it is approved. Name it: ` +
+        `kodi spec supersede ${a.id} --by <ID of the replacement>`,
+    );
+  }
 
   if (to === 'review' || to === 'approved') {
     const errors = errorsOf(lintArtifact(index, a, { as: to }));
@@ -298,7 +304,25 @@ export function setStatus(
 
   const def = defOf(a, index.provider)!;
   writeFrontMatter(a, def, { ...a.frontMatter, status: to });
+  if (to === 'approved') deprecateReplaced(index, a);
   return a;
+}
+
+/**
+ * Deprecate what `a` replaces, now that `a` is approved: every approved artifact whose
+ * `superseded_by` names it. Returns the IDs it deprecated.
+ */
+function deprecateReplaced(index: SpecIndex, a: SpecArtifact): string[] {
+  const replaced = index.all.filter(
+    (x) => x.id !== a.id && x.frontMatter.superseded_by === a.id && statusOf(x) === 'approved',
+  );
+  for (const old of replaced) {
+    writeFrontMatter(old, defOf(old, index.provider)!, {
+      ...old.frontMatter,
+      status: 'deprecated',
+    });
+  }
+  return replaced.map((x) => x.id);
 }
 
 export interface LinkChange {
@@ -336,27 +360,52 @@ export function changeLinks(index: SpecIndex, a: SpecArtifact, change: LinkChang
   return a;
 }
 
+/** The kinds whose artifacts are replaced, and so can be superseded. */
+const REPLACEABLE: SpecArtifact['kind'][] = ['prd', 'fdd', 'adr'];
+
 /**
- * Replace a decision: the old ADR becomes `deprecated` and records the ADR that took
- * its place. The new one must already be approved. A human's step.
+ * Name the artifact that replaces an approved PRD, FDD or ADR. The old one records it in
+ * `superseded_by` and stays approved; it becomes `deprecated` when the replacement is
+ * approved, or at once if the replacement already is. Both are of the same kind. Any
+ * caller may do it; it needs no human.
  */
 export function supersede(
   index: SpecIndex,
   old: SpecArtifact,
   by: SpecArtifact,
-  proof: HumanProof,
-): SpecArtifact {
-  if (old.kind !== 'adr' || by.kind !== 'adr') throw new Refused('supersede takes two ADRs');
-  if (old.id === by.id) throw new Refused('an ADR cannot supersede itself');
-  mustBeHuman(`only a human supersedes ${old.id}`, proof);
-  if (statusOf(old) !== 'approved') {
-    throw new Refused(`${old.id} is ${statusOf(old)}; only an approved ADR is superseded`);
+): { old: SpecArtifact; deprecated: boolean } {
+  if (!REPLACEABLE.includes(old.kind)) {
+    throw new Refused(`${old.id} cannot be superseded: only a PRD, an FDD or an ADR can`);
   }
-  if (statusOf(by) !== 'approved') {
-    throw new Refused(`${by.id} is ${statusOf(by)}; the ADR that replaces must be approved first`);
+  if (by.kind !== old.kind) {
+    throw new Refused(
+      `${old.id} is replaced by an artifact of its own kind; ${by.id} is not ${ID_PREFIX[old.kind]}`,
+    );
+  }
+  if (old.id === by.id) throw new Refused(`${old.id} cannot supersede itself`);
+  if (statusOf(old) !== 'approved') {
+    throw new Refused(`${old.id} is ${statusOf(old)}; only an approved artifact is superseded`);
+  }
+  if (statusOf(by) === 'deprecated') {
+    throw new Refused(`${by.id} is deprecated; it cannot replace anything`);
   }
   const def = defOf(old, index.provider)!;
-  writeFrontMatter(old, def, { ...old.frontMatter, status: 'deprecated', superseded_by: by.id });
+  const deprecated = statusOf(by) === 'approved';
+  writeFrontMatter(old, def, {
+    ...old.frontMatter,
+    ...(deprecated ? { status: 'deprecated' } : {}),
+    superseded_by: by.id,
+  });
+  return { old, deprecated };
+}
+
+/** Withdraw the replacement named for an approved artifact; nothing else changes. */
+export function cancelSupersede(index: SpecIndex, old: SpecArtifact): SpecArtifact {
+  if (statusOf(old) !== 'approved' || !old.frontMatter.superseded_by) {
+    throw new Refused(`${old.id} has no replacement waiting for approval`);
+  }
+  const def = defOf(old, index.provider)!;
+  writeFrontMatter(old, def, { ...old.frontMatter, superseded_by: null });
   return old;
 }
 

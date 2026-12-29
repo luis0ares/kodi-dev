@@ -198,6 +198,7 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   }
 
   lintLinks(index, a, add);
+  if (a.kind === 'prd' || a.kind === 'fdd' || a.kind === 'adr') lintSupersede(index, a, add);
   if (a.kind === 'hld') lintHld(index, a, parsed, as, add);
   if (a.kind === 'prd') lintPrd(parsed, add);
   if (a.kind === 'fdd') lintFdd(index, a, parsed, add);
@@ -253,7 +254,7 @@ function ruleFor(kind: SpecKind, issue: z.ZodIssue): string {
     if (field === 'author' || field === 'created') return 'FM-06';
     if (field === 'derived_from') return own('01');
     if (field === 'related_adrs' || field === 'depends_on') return 'REF-01';
-    if (field === 'superseded_by') return 'ADR-09';
+    if (field === 'superseded_by') return kind === 'adr' ? 'ADR-09' : own('08');
     return 'FM-02';
   }
   if (top === 'skeleton') return 'SEC-02';
@@ -308,6 +309,37 @@ function lintLinks(index: SpecIndex, a: SpecArtifact, add: Add): void {
       if (id === a.id) add('REF-02', 'error', `${field}: the artifact references itself`);
     }
     if (new Set(ids).size !== ids.length) add('REF-02', 'error', `${field}: an ID is listed twice`);
+  }
+}
+
+/** The rule that checks `superseded_by`, per kind. */
+const SUPERSEDE_RULE: Partial<Record<SpecKind, string>> = {
+  prd: 'PRD-08',
+  fdd: 'FDD-08',
+  adr: 'ADR-09',
+};
+
+/**
+ * A deprecated PRD, FDD or ADR names the approved artifact that replaced it. An approved
+ * one may name the replacement waiting for approval. Either way it exists and is of the
+ * same kind.
+ */
+function lintSupersede(index: SpecIndex, a: SpecArtifact, add: Add): void {
+  const rule = SUPERSEDE_RULE[a.kind]!;
+  const by = a.frontMatter.superseded_by;
+  const named = by !== null && by !== undefined && by !== '';
+
+  if (statusOf(a) === 'deprecated' && !named) {
+    add(rule, 'error', 'a deprecated artifact names the one that replaced it in superseded_by');
+  }
+  if (!named) return;
+  const target = typeof by === 'string' ? index.get(by) : undefined;
+  if (!target || target.kind !== a.kind) {
+    add(rule, 'error', `superseded_by: ${String(by)} is not an existing ${ID_PREFIX[a.kind]}`);
+  } else if (target.id === a.id) {
+    add(rule, 'error', 'superseded_by: the artifact names itself');
+  } else if (statusOf(a) === 'deprecated' && statusOf(target) !== 'approved') {
+    add(rule, 'error', `superseded_by: ${target.id} is ${statusOf(target)}, not approved`);
   }
 }
 
@@ -412,13 +444,6 @@ function lintAdr(index: SpecIndex, a: SpecArtifact, parsed: ParsedArtifact, add:
   const options = parsed.sections.consideredOptions;
   if (Array.isArray(options) && options.length < 2) {
     add('ADR-03', 'warning', 'Considered Options: a full ADR weighs at least two options');
-  }
-  const by = a.frontMatter.superseded_by;
-  if (by !== null && by !== undefined) {
-    const target = typeof by === 'string' ? index.get(by) : undefined;
-    if (!target || target.kind !== 'adr') {
-      add('ADR-09', 'error', `superseded_by: ${String(by)} is not an existing ADR`);
-    }
   }
   if (statusOf(a) !== 'deprecated') return;
   for (const other of index.all) {

@@ -28,7 +28,9 @@ read for the task at hand. **Read one reference when you need it; never read the
 - **Unknown is an open question, not a guess.** Add a row to Open Questions. An
   artifact with open questions cannot leave `draft`.
 - **Only a human approves.** You may move an artifact from `draft` to `review`. You
-  never set `approved`, `deprecated` or a ticket's `Done`.
+  never set `approved` or a ticket's `Done`. You may name the replacement of an
+  `approved` PRD, FDD or ADR (`kodi spec supersede`); the old one is deprecated when the
+  human approves the new one.
 - **Remote mutations are dry-run by default.** A create, update or delete against a
   remote provider prints the provider command and does nothing until you add `--yes`.
 - **Go through `kodi`.** Raw `az repos pr` and `az boards` are denied by the project

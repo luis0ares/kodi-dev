@@ -14,6 +14,7 @@ derived_from:                               # list of artifact IDs this one orig
 related_adrs:                               # list of ADR IDs that affect this artifact
   - ADR-0000
   - ADR-0001
+superseded_by:                              # PRD-NNNN that replaces this one; written by the CLI, which deprecates this PRD when that one is approved. Empty until a replacement is named
 ---
 
 <!--

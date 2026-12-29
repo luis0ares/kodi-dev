@@ -3,9 +3,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalTicketProvider } from '../src/providers/local.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
-import { setStatus } from '../src/spec/lifecycle.js';
 import { lintArtifact } from '../src/spec/lint.js';
-import { AUTHOR, HUMAN, specProject } from './helpers/spec-project.js';
+import { AUTHOR, specProject } from './helpers/spec-project.js';
 import { ticketDraft } from './helpers/ticket-draft.js';
 
 let p: ReturnType<typeof specProject>;
@@ -78,7 +77,7 @@ describe('creating a ticket', () => {
       /HLD-0001 is not ready for tickets:\n {2}- PRD-0002: draft, not approved/,
     );
     p.approve(draftPrd);
-    setStatus(p.index(), p.get(draftPrd), 'deprecated', HUMAN);
+    p.deprecate(draftPrd);
     await expect(create()).rejects.toThrow(/PRD-0002: deprecated/);
     expect(await provider.list()).toEqual([]);
   });
@@ -336,7 +335,7 @@ describe('linting a ticket', () => {
 
   it('TKT-07: a deprecated PRD above it is a warning', async () => {
     await create();
-    setStatus(p.index(), p.get(prd), 'deprecated', HUMAN);
+    p.deprecate(prd);
     expect(lint('TASK-0001').map((f) => `${f.rule}:${f.severity}`)).toEqual(['TKT-07:warning']);
   });
 });

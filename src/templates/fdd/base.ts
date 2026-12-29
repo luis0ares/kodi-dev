@@ -44,7 +44,7 @@ export const DIRECTIONS = ['consumes', 'provides'] as const;
 
 /** What the rules below read from any FDD, whatever sections its type adds. */
 interface CommonFdd {
-  frontMatter: { open_questions: number };
+  frontMatter: { open_questions: number; status: string; superseded_by: string | null };
   sections: Record<
     'openQuestions' | 'functionalRequirements' | 'businessRules' | 'nonFunctionalRequirements',
     Array<{ id: string }> | { notApplicable: string }
@@ -74,6 +74,11 @@ export const fddBase = <T extends FddType>(mode: Mode, type: T) => {
       open_questions: z.number().int().min(0),
       derived_from: z.array(artifactRef('PRD')).min(1),
       related_adrs: z.array(artifactRef('ADR')),
+      /**
+       * The FDD that replaces this one. Written by the CLI when a replacement is
+       * named; this FDD becomes deprecated when that one is approved. Empty until then.
+       */
+      superseded_by: artifactRef('FDD').nullable(),
     })
     .strict();
 
@@ -155,6 +160,13 @@ export const fddBase = <T extends FddType>(mode: Mode, type: T) => {
             code: z.ZodIssueCode.custom,
             path: ['frontMatter', 'open_questions'],
             message: 'must equal the number of rows in Open Questions',
+          });
+        const by = doc.frontMatter.superseded_by;
+        if (by !== null && !['approved', 'deprecated'].includes(doc.frontMatter.status))
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['frontMatter', 'superseded_by'],
+            message: 'only an approved or deprecated FDD names a replacement',
           });
         const {
           functionalRequirements: fr,

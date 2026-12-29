@@ -57,12 +57,13 @@ kodi spec set-status ADR-0007 review
 
 ## Replace a decision
 
-1. Create the new ADR and get it approved.
-2. The human supersedes the old one:
+1. Create the new ADR.
+2. Name it as the replacement of the old one:
 
 ```bash
-# the human runs:
-kodi spec supersede ADR-0007 --by ADR-0011 --human
+kodi spec supersede ADR-0007 --by ADR-0011
 ```
 
-The old ADR becomes `deprecated` and its `superseded_by` is set to the new ID.
+The old ADR records `superseded_by: ADR-0011` and stays `approved`. When the human
+approves ADR-0011, the old one becomes `deprecated`. A PRD or an FDD is replaced the
+same way.

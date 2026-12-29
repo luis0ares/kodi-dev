@@ -10,6 +10,7 @@ import {
   setStatus,
   slugify,
   supersede,
+  cancelSupersede,
 } from '../src/spec/lifecycle.js';
 import { hasComment } from '../src/templates/markdown.js';
 import { AGENT, AUTHOR, HUMAN, specProject } from './helpers/spec-project.js';
@@ -88,6 +89,7 @@ describe('creation gates', () => {
       status: 'draft',
       derived_from: ['HLD-0001'],
       related_adrs: [],
+      superseded_by: null,
     });
   });
 
@@ -306,10 +308,21 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     expect(() => move(prd, 'approved', HUMAN)).toThrow(/SEC-04.*TBD/s);
   });
 
-  it('is deprecated by a human only, and deprecated is final', () => {
-    p.approve(prd);
-    expect(() => move(prd, 'deprecated')).toThrow(/only a human/);
-    move(prd, 'deprecated', HUMAN);
+  it('is deprecated only when its replacement is approved, and that is final', () => {
+    p.fill(prd);
+    move(prd, 'review');
+    move(prd, 'approved', HUMAN);
+    expect(() => move(prd, 'deprecated')).toThrow(
+      /becomes deprecated when the artifact that replaces it is approved.*kodi spec supersede PRD-0001 --by/,
+    );
+    const by = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in v2', from: [hld] });
+    expect(supersede(p.index(), p.get(prd), p.get(by)).deprecated).toBe(false);
+    expect(p.get(prd).frontMatter).toMatchObject({ status: 'approved', superseded_by: by });
+    p.fill(by);
+    move(by, 'review');
+    expect(status(prd)).toBe('approved');
+    move(by, 'approved', HUMAN);
+    expect(p.get(prd).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: by });
     for (const to of ['draft', 'review', 'approved']) {
       expect(() => move(prd, to, HUMAN)).toThrow(/deprecated is final/);
     }
@@ -331,7 +344,7 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     move(fdd, 'review');
     expect(() => move(fdd, 'approved', HUMAN)).toThrow(/before ADR-0001 \(draft\)/);
     p.approve(adr);
-    move(prd, 'deprecated', HUMAN);
+    p.deprecate(prd);
     expect(() => move(fdd, 'approved', HUMAN)).toThrow(/before PRD-0001 \(deprecated\)/);
   });
 
@@ -378,27 +391,90 @@ describe('links', () => {
   });
 });
 
-describe('superseding an ADR', () => {
-  it('deprecates the old one and records the new, by a human, once the new is approved', () => {
+describe('superseding', () => {
+  it('names the replacement without a human, and deprecates the old one on its approval', () => {
     const hld = p.approvedHld();
     const old = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
     const next = p.create({ kind: 'adr', type: 'full', name: 'Broker', from: [hld] });
     p.approve(old);
-    const run = (proof = HUMAN) => supersede(p.index(), p.get(old), p.get(next), proof);
-    expect(() => run(AGENT)).toThrow(/only a human supersedes ADR-0001/);
-    expect(() => run()).toThrow(/ADR-0002 is draft; the ADR that replaces must be approved/);
+    const named = supersede(p.index(), p.get(old), p.get(next));
+    expect(named.deprecated).toBe(false);
+    expect(p.get(old).frontMatter).toMatchObject({ status: 'approved', superseded_by: next });
     p.approve(next);
-    run();
     expect(p.get(old).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: next });
-    expect(() => run()).toThrow(/only an approved ADR is superseded/);
+    expect(() => supersede(p.index(), p.get(old), p.get(next))).toThrow(
+      /only an approved artifact is superseded/,
+    );
   });
 
-  it('takes two different ADRs', () => {
+  it('deprecates at once when the replacement is already approved', () => {
+    const hld = p.approvedHld();
+    const old = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
+    const next = p.create({ kind: 'prd', type: 'general', name: 'Opt-in v2', from: [hld] });
+    p.approve(old);
+    p.approve(next);
+    expect(supersede(p.index(), p.get(old), p.get(next)).deprecated).toBe(true);
+    expect(p.get(old).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: next });
+  });
+
+  it('records the replacement of a PRD and of an FDD in their front matter', () => {
+    const hld = p.approvedHld();
+    const prd = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] });
+    p.approve(prd);
+    expect(p.get(prd).frontMatter.superseded_by).toBeNull();
+    const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
+    p.approve(fdd);
+    const newFdd = p.deprecate(fdd);
+    expect(p.get(fdd).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: newFdd });
+    expect(p.read(fdd)).toMatch(/related_adrs: \[\]\nsuperseded_by: FDD-0002\n---/);
+    const newPrd = p.deprecate(prd);
+    expect(p.get(prd).frontMatter.superseded_by).toBe(newPrd);
+    expect(p.get(newPrd).frontMatter.superseded_by).toBeNull();
+  });
+
+  it('withdraws a replacement that is not approved, leaving the old one as it was', () => {
+    const hld = p.approvedHld();
+    const old = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    p.approve(old);
+    p.approve(adr);
+    const before = p.read(old);
+    const next = p.create({ kind: 'prd', type: 'general', name: 'Opt-in v2', from: [hld] });
+    supersede(p.index(), p.get(old), p.get(next));
+    cancelSupersede(p.index(), p.get(old));
+    expect(p.read(old)).toBe(before);
+    p.approve(next);
+    expect(status(old)).toBe('approved');
+    const nextAdr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue v2', from: [hld] });
+    supersede(p.index(), p.get(adr), p.get(nextAdr));
+    cancelSupersede(p.index(), p.get(adr));
+    expect(p.get(adr).frontMatter.superseded_by).toBeNull();
+    expect(() => cancelSupersede(p.index(), p.get(adr))).toThrow(/no replacement waiting/);
+  });
+
+  it('takes two different artifacts of one replaceable kind, the new one not deprecated', () => {
     const hld = p.approvedHld();
     const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    const prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
     p.approve(adr);
-    expect(() => supersede(p.index(), p.get(adr), p.get(adr), HUMAN)).toThrow(/itself/);
-    expect(() => supersede(p.index(), p.get(adr), p.get(hld), HUMAN)).toThrow(/two ADRs/);
+    p.approve(prd);
+    expect(() => supersede(p.index(), p.get(adr), p.get(adr))).toThrow(/itself/);
+    expect(() => supersede(p.index(), p.get(adr), p.get(prd))).toThrow(
+      /ADR-0001 is replaced by an artifact of its own kind; PRD-0001 is not ADR/,
+    );
+    expect(() => supersede(p.index(), p.get(hld), p.get(hld))).toThrow(
+      /only a PRD, an FDD or an ADR can/,
+    );
+    const draft = p.create({ kind: 'adr', type: 'lightweight', name: 'Draft', from: [hld] });
+    expect(() => supersede(p.index(), p.get(draft), p.get(adr))).toThrow(
+      /ADR-0002 is draft; only an approved artifact is superseded/,
+    );
+    p.deprecate(adr);
+    const other = p.create({ kind: 'adr', type: 'lightweight', name: 'Other', from: [hld] });
+    p.approve(other);
+    expect(() => supersede(p.index(), p.get(other), p.get(adr))).toThrow(
+      /ADR-0001 is deprecated; it cannot replace anything/,
+    );
   });
 });
 
@@ -446,7 +522,7 @@ describe('ready for tickets', () => {
   it('fails on a deprecated artifact in the chain', () => {
     p.approve(adr);
     p.approve(fdd);
-    setStatus(p.index(), p.get(adr), 'deprecated', HUMAN);
+    p.deprecate(adr);
     expect(check().ready).toBe(false);
     expect(blocking()[adr]).toMatch(/deprecated: something went wrong/);
   });

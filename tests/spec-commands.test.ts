@@ -166,7 +166,18 @@ describe('kodi spec, from the command line', () => {
     expect((await spec('index', 'HLD-0001')).stdout).toBe(
       'HLD-0001: Derived Artifacts is current\n',
     );
-    await expect(spec('supersede', 'ADR-0001')).rejects.toThrow(/--by/);
+    const noBy = await spec('supersede', 'ADR-0001');
+    expect(noBy.code).toBe(1);
+    expect(noBy.stderr).toBe('supersede needs --by <ID of the replacement>, or --cancel\n');
+    expect((await spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--cancel')).stderr).toBe(
+      'supersede takes --by or --cancel, not both\n',
+    );
+    await expect(spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--human')).rejects.toThrow(
+      /unknown option/,
+    );
+    expect((await spec('set-status', 'HLD-0001', 'deprecated')).stderr).toContain(
+      'cannot move to "deprecated"',
+    );
   });
 
   it('needs a git identity to sign an artifact', () => {

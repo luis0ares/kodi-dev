@@ -1,6 +1,6 @@
 /**
  * The variable a human sets in their own shell for the steps only a human takes:
- * approving or deprecating a document, moving a ticket to Done. The SessionStart hook
+ * approving a document, reopening an HLD, moving a ticket to Done. The SessionStart hook
  * never injects it, so an agent's session does not carry it.
  */
 export const HUMAN_ENV = 'KODI_HUMAN';

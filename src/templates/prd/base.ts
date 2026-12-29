@@ -48,7 +48,7 @@ const CONSTRAINT_TYPES = ['budget', 'time', 'technical', 'legal'] as const;
 
 /** What the rules below read from any PRD, whatever sections its type adds. */
 interface CommonPrd {
-  frontMatter: { open_questions: number };
+  frontMatter: { open_questions: number; status: string; superseded_by: string | null };
   sections: {
     openQuestions: unknown[] | { notApplicable: string };
     requirements:
@@ -79,6 +79,11 @@ export const prdBase = <T extends PrdType>(mode: Mode, type: T) => {
       open_questions: z.number().int().min(0),
       derived_from: z.array(artifactRef('HLD', 'PRD')).min(1),
       related_adrs: z.array(artifactRef('ADR')),
+      /**
+       * The PRD that replaces this one. Written by the CLI when a replacement is
+       * named; this PRD becomes deprecated when that one is approved. Empty until then.
+       */
+      superseded_by: artifactRef('PRD').nullable(),
     })
     .strict();
 
@@ -161,6 +166,13 @@ export const prdBase = <T extends PrdType>(mode: Mode, type: T) => {
             code: z.ZodIssueCode.custom,
             path: ['frontMatter', 'open_questions'],
             message: 'must equal the number of rows in Open Questions',
+          });
+        const by = doc.frontMatter.superseded_by;
+        if (by !== null && !['approved', 'deprecated'].includes(doc.frontMatter.status))
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['frontMatter', 'superseded_by'],
+            message: 'only an approved or deprecated PRD names a replacement',
           });
         const r = doc.sections.requirements;
         if (filled(r) && !unique([...r.functional, ...r.nonFunctional].map((x) => x.id)))

@@ -55,3 +55,14 @@ kodi spec set-status FDD-0002 review
 
 Approval is the human's, and needs every PRD in `derived_from` and every ADR in
 `related_adrs` to be `approved`.
+
+## Replace it
+
+Create the replacement FDD, then name it:
+
+```bash
+kodi spec supersede FDD-0003 --by FDD-0009
+```
+
+The old one records `superseded_by: FDD-0009` and stays `approved`; it becomes
+`deprecated` when the human approves FDD-0009.

@@ -18,6 +18,7 @@ import {
 import { syncDerivedTable } from '../spec/chain.js';
 import { ticketContext } from '../spec/context.js';
 import {
+  cancelSupersede,
   changeLinks,
   createDocument,
   readiness,
@@ -235,10 +236,13 @@ export function registerSpecCommand(program: Command) {
 
   spec
     .command('set-status <id> <status>')
-    .description('Move a document: draft, review, approved, deprecated (an HLD: draft, approved)')
+    .description(
+      'Move a document: draft, review, approved (an HLD: draft, approved). Approving one ' +
+        'deprecates what it supersedes',
+    )
     .option(
       '--human',
-      `confirm a step only a human takes: approved, deprecated, reopening an HLD (also needs ${HUMAN_ENV}=1)`,
+      `confirm a step only a human takes: approved, reopening an HLD (also needs ${HUMAN_ENV}=1)`,
     )
     .option('--json', 'machine-readable output', false)
     .action((id: string, status: string, o) =>
@@ -248,7 +252,20 @@ export function registerSpecCommand(program: Command) {
           human: o.human,
           env: process.env,
         });
-        out({ id: a.id, status: statusOf(a) }, o.json, () => `${a.id} → ${statusOf(a)}`);
+        const deprecated =
+          statusOf(a) === 'approved'
+            ? loadIndex(index.root)
+                .all.filter(
+                  (x) => x.frontMatter.superseded_by === a.id && statusOf(x) === 'deprecated',
+                )
+                .map((x) => x.id)
+            : [];
+        out({ id: a.id, status: statusOf(a), deprecated }, o.json, () =>
+          [
+            `${a.id} → ${statusOf(a)}`,
+            ...deprecated.map((d) => `${d} → deprecated, superseded by ${a.id}`),
+          ].join('\n'),
+        );
       }),
     );
 
@@ -287,21 +304,37 @@ export function registerSpecCommand(program: Command) {
 
   spec
     .command('supersede <id>')
-    .description('Replace a decision: the old ADR becomes deprecated and names the new one')
-    .requiredOption('--by <id>', 'the approved ADR that replaces it')
-    .option('--human', `confirm it: only a human supersedes an ADR (also needs ${HUMAN_ENV}=1)`)
+    .description(
+      'Name the PRD, FDD or ADR that replaces an approved one; the old one becomes ' +
+        'deprecated when the new one is approved',
+    )
+    .option('--by <id>', 'the artifact of the same kind that replaces it')
+    .option('--cancel', 'withdraw the replacement named, while it is not approved', false)
     .option('--json', 'machine-readable output', false)
     .action((id: string, o) =>
       guarded(() => {
         const { index } = context();
-        const old = supersede(index, mustGetOrRefuse(index, id), mustGetOrRefuse(index, o.by), {
-          human: o.human,
-          env: process.env,
-        });
-        out(
-          { id: old.id, status: statusOf(old), superseded_by: old.frontMatter.superseded_by },
-          o.json,
-          () => `${old.id} → deprecated, superseded by ${String(old.frontMatter.superseded_by)}`,
+        if (o.cancel) {
+          if (o.by) throw new Refused('supersede takes --by or --cancel, not both');
+          const old = cancelSupersede(index, mustGetOrRefuse(index, id));
+          out(
+            { id: old.id, status: statusOf(old), superseded_by: null },
+            o.json,
+            () => `${old.id}: replacement withdrawn, still ${statusOf(old)}`,
+          );
+          return;
+        }
+        if (!o.by) throw new Refused('supersede needs --by <ID of the replacement>, or --cancel');
+        const { old, deprecated } = supersede(
+          index,
+          mustGetOrRefuse(index, id),
+          mustGetOrRefuse(index, o.by),
+        );
+        const by = String(old.frontMatter.superseded_by);
+        out({ id: old.id, status: statusOf(old), superseded_by: by }, o.json, () =>
+          deprecated
+            ? `${old.id} → deprecated, superseded by ${by}`
+            : `${old.id} will be superseded by ${by}: it becomes deprecated when ${by} is approved`,
         );
       }),
     );

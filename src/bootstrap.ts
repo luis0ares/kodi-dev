@@ -84,6 +84,9 @@ You do not auto-advance; the human runs each one.
 
 - \`/kodi-discover\` — the project's CLAUDE.md, rules, foundation HLD, product PRD and
   founding ADRs; on an existing project, also migrates old artifacts to this layout.
+- \`/kodi-reconciliate\` — old documents (\`docs/kodi-v1/\`, or wherever the human
+  says they are) into several small HLDs and what derives from them, in waves the human
+  approves first. Documents only, never tickets.
 - \`/kodi-plan <user story | HLD-ID>\` — discovery of what the project has, then the
   HLD; after its approval, the PRDs, ADRs and FDDs that derive from it.
 - \`/kodi-clarify <HLD-ID>\` — close the open questions of one HLD and what derives

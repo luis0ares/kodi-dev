@@ -8,15 +8,22 @@
 | `draft` | `review` | You or the human | `kodi spec lint` clean, zero open questions |
 | `review` | `draft` | You or the human | Nothing; changes were requested |
 | `review` | `approved` | **Human only** | Lint clean, no `TBD` left, every related ADR `approved` |
-| `approved` | `deprecated` | **Human only** | Nothing |
+| `approved` | `deprecated` | The CLI | The replacement named with `kodi spec supersede` is approved |
 
 - An HLD has only `draft` and `approved`; the human moves it straight to `approved`.
-- `deprecated` is final. A replacement is a new artifact.
+- `deprecated` is final. A replacement is a new artifact of the same kind. Name it with
+  `kodi spec supersede <old ID> --by <new ID>`, which needs no human: the old one
+  records it in `superseded_by` and stays `approved`. **It becomes `deprecated` only
+  when the replacement is approved** — at once, if the replacement already is.
+  `set-status … deprecated` is refused.
 
 ```bash
 kodi spec set-status PRD-0003 review
 kodi spec set-status PRD-0003 draft
-# approved and deprecated are the human's: --human plus KODI_HUMAN=1 in their own shell.
+kodi spec supersede PRD-0003 --by PRD-0009   # PRD-0003 records superseded_by: PRD-0009, still approved
+# approving PRD-0009 deprecates PRD-0003
+kodi spec supersede PRD-0003 --cancel        # withdraw it while PRD-0009 is not approved
+# approved is the human's: --human plus KODI_HUMAN=1 in their own shell.
 ```
 
 When the human says "approve it" in the conversation, tell them the command to run. Do

@@ -11,7 +11,7 @@ open_questions: 0                           # rows filled in the Open Questions 
 derived_from:                               # list of artifact IDs this one originates from
   - HLD-0000
   - HLD-0001
-superseded_by:                              # ADR-NNNN that replaces this one; empty while this ADR is current
+superseded_by:                              # ADR-NNNN that replaces this one; written by the CLI, which deprecates this ADR when that one is approved. Empty until a replacement is named
 ---
 
 <!--

@@ -65,7 +65,7 @@ Written and maintained by the CLI. Read it; never edit it.
 | `related_adrs` | prd, fdd, ticket | ADRs that bind this artifact |
 | `depends_on` | ticket | Tickets that must be `Done` before this one starts |
 | `azure` | ticket | What only Azure DevOps knows: `work_item` (the issue on Boards; Azure boards only) and `pr` (the pull request, once there is one) |
-| `superseded_by` | adr | The ADR that replaced this one; empty while it is current |
+| `superseded_by` | prd, fdd, adr | The artifact of the same kind that replaces this one; this one is deprecated when that one is approved. Empty until a replacement is named |
 
 ## Changing links
 

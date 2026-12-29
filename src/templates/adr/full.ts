@@ -118,11 +118,14 @@ export const adrFull = (mode: Mode) => {
           path: ['frontMatter', 'open_questions'],
           message: 'must equal the number of rows in Open Questions',
         });
-      if (doc.frontMatter.superseded_by !== null && doc.frontMatter.status !== 'deprecated')
+      if (
+        doc.frontMatter.superseded_by !== null &&
+        !['approved', 'deprecated'].includes(doc.frontMatter.status)
+      )
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['frontMatter', 'superseded_by'],
-          message: 'only a deprecated ADR can be superseded',
+          message: 'only an approved or deprecated ADR names a replacement',
         });
       const {
         consideredOptions: options,

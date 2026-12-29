@@ -57,3 +57,14 @@ kodi spec set-status PRD-0003 review
 ```
 
 Approval is the human's, and needs every ADR in `related_adrs` to be `approved`.
+
+## Replace it
+
+Create the replacement PRD, then name it:
+
+```bash
+kodi spec supersede PRD-0003 --by PRD-0009
+```
+
+The old one records `superseded_by: PRD-0009` and stays `approved`; it becomes
+`deprecated` when the human approves PRD-0009.

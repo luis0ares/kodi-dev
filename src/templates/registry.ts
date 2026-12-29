@@ -66,6 +66,7 @@ const COMMON_FIELDS = [
 ];
 const LINKED_FIELDS = [...COMMON_FIELDS, 'derived_from', 'related_adrs'];
 const ADR_FIELDS = [...COMMON_FIELDS, 'derived_from', 'superseded_by'];
+const REPLACEABLE_FIELDS = [...LINKED_FIELDS, 'superseded_by'];
 
 type Entry = Omit<TemplateDef, 'artifact' | 'type' | 'template' | 'frontMatterFields'>;
 
@@ -113,8 +114,8 @@ const DOCUMENTS: Record<Exclude<Artifact, 'ticket'>, Record<string, Entry>> = {
 
 const FRONT_MATTER_FIELDS: Record<Exclude<Artifact, 'ticket'>, string[]> = {
   hld: COMMON_FIELDS,
-  prd: LINKED_FIELDS,
-  fdd: LINKED_FIELDS,
+  prd: REPLACEABLE_FIELDS,
+  fdd: REPLACEABLE_FIELDS,
   adr: ADR_FIELDS,
 };
 

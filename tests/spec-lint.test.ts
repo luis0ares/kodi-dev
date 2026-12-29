@@ -1,8 +1,7 @@
 import { rmSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setStatus } from '../src/spec/lifecycle.js';
 import { fixArtifact, lintArtifact } from '../src/spec/lint.js';
-import { HUMAN, specProject } from './helpers/spec-project.js';
+import { specProject } from './helpers/spec-project.js';
 
 let p: ReturnType<typeof specProject>;
 let hld: string;
@@ -198,6 +197,55 @@ describe('open questions', () => {
   });
 });
 
+describe('superseded_by', () => {
+  it('PRD-08: a deprecated PRD names its replacement, and only a deprecated one names any', () => {
+    p.approve(prd);
+    const by = p.deprecate(prd);
+    expect(lint(prd)).toEqual([]);
+    edit(prd, /superseded_by: .*/, 'superseded_by:');
+    expect(lint(prd).map((f) => `${f.rule} ${f.message}`)).toEqual([
+      'PRD-08 a deprecated artifact names the one that replaced it in superseded_by',
+    ]);
+    edit(prd, /superseded_by:.*/, `superseded_by: ${hld}`);
+    expect(rules(prd)).toContain('PRD-08:error');
+    expect(lint(by)).toEqual([]);
+    // An approved PRD may name a replacement waiting for approval.
+    const next = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in v3', from: [hld] });
+    edit(by, /superseded_by:.*/, `superseded_by: ${next}`);
+    expect(lint(by)).toEqual([]);
+    // A draft one may not, and a deprecated one names an approved replacement.
+    edit(next, /superseded_by:.*/, `superseded_by: ${by}`);
+    expect(lint(next).map((f) => `${f.rule} ${f.message}`)).toEqual([
+      'PRD-08 superseded_by: only an approved or deprecated PRD names a replacement',
+    ]);
+    edit(prd, /superseded_by: .*/, `superseded_by: ${next}`);
+    expect(lint(prd).map((f) => `${f.rule} ${f.message}`)).toEqual([
+      `PRD-08 superseded_by: ${next} is draft, not approved`,
+    ]);
+  });
+
+  it('FDD-08: the same for an FDD', () => {
+    p.approve(prd);
+    const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
+    p.approve(fdd);
+    p.deprecate(fdd);
+    edit(fdd, /superseded_by: .*/, 'superseded_by: FDD-0099');
+    expect(rules(fdd)).toEqual(['FDD-08:error']);
+  });
+
+  it('a PRD or an FDD carries superseded_by, empty, from its creation', () => {
+    expect(Object.keys(p.get(prd).frontMatter).at(-1)).toBe('superseded_by');
+    expect(p.get(prd).frontMatter.superseded_by).toBeNull();
+    expect(p.read(prd)).toMatch(/related_adrs: \[\]\nsuperseded_by:\n---/);
+    expect(lint(prd)).toEqual([]);
+  });
+
+  it('FM-02: a PRD written before the field existed is missing it', () => {
+    edit(prd, 'superseded_by:\n', '');
+    expect(rules(prd)).toEqual(['FM-02:error', 'PRD-08:error']);
+  });
+});
+
 describe('an HLD', () => {
   it('HLD-02: the Derived Artifacts table follows the links, and --fix rewrites it', () => {
     const table =
@@ -285,7 +333,7 @@ describe('an FDD', () => {
 
   it('FDD-06: a deprecated PRD above it is a warning', () => {
     p.fill(fdd, { functionalRequirements: [{ id: 'FR-01', requirement: 'One' }] });
-    setStatus(p.index(), p.get(prd), 'deprecated', HUMAN);
+    p.deprecate(prd);
     expect(rules(fdd)).toEqual(['FDD-06:warning']);
   });
 });
@@ -329,12 +377,12 @@ describe('an ADR', () => {
       linkBack: true,
     });
     p.approve(adr);
-    setStatus(p.index(), p.get(adr), 'deprecated', HUMAN);
+    p.deprecate(adr);
     expect(lint(adr).map((f) => `${f.rule} ${f.message}`)).toEqual([
       'ADR-07 PRD-0001 (draft) still lists this deprecated ADR',
     ]);
     expect(rules(prd)).toEqual(['PRD-06:warning']);
-    edit(adr, 'superseded_by:', 'superseded_by: ADR-0099');
+    edit(adr, /superseded_by: .*/, 'superseded_by: ADR-0099');
     expect(rules(adr)).toContain('ADR-09:error');
   });
 });
