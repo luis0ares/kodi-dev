@@ -327,9 +327,7 @@ describe('installHarness (files only)', () => {
       'kodi-clarify',
       'kodi-tasks',
       'kodi-build',
-      'kodi-followup',
       'kodi-design',
-      'kodi-autopilot',
       'kodi-cli',
     ]) {
       expect(existsSync(join(dir, '.claude/skills', sk, 'SKILL.md'))).toBe(true);

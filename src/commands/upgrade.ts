@@ -26,6 +26,7 @@ import {
   InitAbort,
   installHarness,
   readExistingConfig,
+  RETIRED_ASSETS,
   renderInstallReport,
   runInit,
   writeState,
@@ -138,6 +139,8 @@ function removePacks(root: string, shipped: string[]): string[] {
   const skills = join(root, '.claude', 'skills');
   const others = existsSync(skills)
     ? readdirSync(skills, { withFileTypes: true })
+        // A skill kodi itself retired is removed by the install that follows.
+        .filter((e) => !RETIRED_ASSETS.includes(`.claude/skills/${e.name}`))
         .filter((e) => e.isDirectory() && !shipped.includes(e.name))
         .map((e) => e.name)
     : [];

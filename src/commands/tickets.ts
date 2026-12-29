@@ -126,7 +126,8 @@ export function registerTicketsCommand(program: Command) {
           ? refs
               .map(
                 (t) =>
-                  `${t.key}  ${t.status.padEnd(12)}  ${t.name}${t.iteration ? `  [${t.iteration}]` : ''}`,
+                  `${t.key}  ${t.status.padEnd(12)}  ${t.hld ?? ''}  ${t.name}` +
+                  (t.iteration ? `  [${t.iteration}]` : ''),
               )
               .join('\n')
           : 'No tickets.';

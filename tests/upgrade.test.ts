@@ -327,6 +327,24 @@ describe('upgrade from kodi 1.x', () => {
     expect(files('docs/kodi-v1/tickets')).toHaveLength(9);
   });
 
+  it('installs the 2.x harness: the new agent in, the retired skills out', async () => {
+    for (const skill of ['kodi-followup', 'kodi-autopilot', 'kodi-security', 'kodi-refactor']) {
+      mkdirSync(join(dir, '.claude/skills', skill), { recursive: true });
+      writeFileSync(join(dir, '.claude/skills', skill, 'SKILL.md'), 'from kodi 1.x\n');
+    }
+    const out = await upgrade();
+    for (const skill of ['kodi-followup', 'kodi-autopilot', 'kodi-security', 'kodi-refactor']) {
+      expect(existsSync(join(dir, '.claude/skills', skill))).toBe(false);
+    }
+    expect(existsSync(join(dir, '.claude/agents/plan-investigator.md'))).toBe(true);
+    expect(existsSync(join(dir, '.claude/skills/kodi-cli/references/lifecycle.md'))).toBe(true);
+    // a retired kodi skill is not one "kodi does not ship" for the human to judge
+    const lines = out.kind === 'upgraded' ? (out.migration ?? []) : [];
+    expect(lines.find((l) => l.startsWith('skills kodi does not ship'))).not.toContain(
+      'kodi-followup',
+    );
+  });
+
   it('ends by strongly recommending /kodi-discover', async () => {
     const out = await upgrade();
     const text = renderMigration(out.kind === 'upgraded' ? (out.migration ?? []) : []);
@@ -351,6 +369,26 @@ describe('the session sees the folders and the version', () => {
     const text = orchestratorBootstrap(artifactPaths({ paths: { hld: 'specs/hld' } }));
     expect(text).toContain('`hld` → `specs/hld/`');
     expect(text).not.toContain('## Version');
+  });
+
+  it('warns that an upgrade across a major version moves the old artifacts', () => {
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), 'provider: local\nkodiVersion: 1.17.0\n');
+    const text = sessionContext(dir, '2.0.0');
+    expect(text).toContain('kodi 1.17.0; kodi 2.0.0 is installed');
+    expect(text).toContain('This is a major upgrade');
+    expect(text).toContain('Strongly recommend `/kodi-discover`');
+    expect(sessionContext(dir, '1.18.0')).not.toContain('major upgrade');
+  });
+
+  it('states the laws and the commands of kodi 2, and none of what left', () => {
+    const text = orchestratorBootstrap();
+    expect(text).toContain('Everything starts from an HLD');
+    expect(text).toContain('The full gate is never run');
+    expect(text).toContain('`hld` → `docs/hld/`');
+    for (const gone of ['kodi-followup', 'kodi-autopilot', 'kodi-security', 'kodi-refactor']) {
+      expect(text).not.toContain(gone);
+    }
   });
 
   it('says when the harness is behind the installed kodi', () => {

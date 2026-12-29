@@ -13,9 +13,9 @@ import {
 } from './config.js';
 
 /**
- * The bootstrap for one project: the fixed text, then where this project keeps each
- * kind of artifact (from `paths` in `.claude/kodi-dev.yaml`), then a notice when its
- * harness was installed by another kodi version than the one running.
+ * The bootstrap for one project: the fixed text, then where this project keeps its
+ * artifacts (from `paths` in `.claude/kodi-dev.yaml`), then a notice when its harness
+ * was installed by another kodi version than the one running.
  */
 export function orchestratorBootstrap(
   paths: ArtifactPaths = DEFAULT_ARTIFACT_PATHS,
@@ -27,56 +27,77 @@ export function orchestratorBootstrap(
   const notice =
     versions && versions.project !== versions.running
       ? `\n## Version\n\nThis project's harness was installed by kodi ${versions.project ?? '(unrecorded)'}; ` +
-        `kodi ${versions.running} is installed. Tell the human \`kodi upgrade\` brings it current.\n`
+        `kodi ${versions.running} is installed. Tell the human \`kodi upgrade\` brings it current.` +
+        (isMajorUpgrade(versions.project, versions.running)
+          ? ` This is a major upgrade: it moves every old artifact folder to \`docs/kodi-v1/\` and ` +
+            `restarts numbering. Strongly recommend \`/kodi-discover\` right after it, to migrate ` +
+            `the old artifacts to the new layout.`
+          : '') +
+        `\n`
       : '';
   return (
     ORCHESTRATOR_BOOTSTRAP +
-    `\n## Where artifacts live\n\nFrom \`paths\` in \`.claude/kodi-dev.yaml\`. Every command and agent ` +
-    `writes and reads these folders; a path written \`<prd>/\` in a skill or agent means ` +
-    `the \`prd\` folder here.\n\n${folders}\n` +
+    `\n## Where artifacts live\n\nFrom \`paths\` in \`.claude/kodi-dev.yaml\`. A path written \`<hld>/\` ` +
+    `in a skill or agent means the \`hld\` folder here. Each HLD owns one folder inside it, ` +
+    `holding the HLD and its \`prds/\`, \`fdds/\`, \`adrs/\` and \`tickets/\`. Anything under ` +
+    `\`docs/kodi-v1/\` is history from before kodi 2: read-only.\n\n${folders}\n` +
     notice
   );
 }
 
+/** True when the running kodi is a higher major version than the one that installed the harness. */
+function isMajorUpgrade(project: string | undefined, running: string): boolean {
+  const major = (v: string | undefined) => Number.parseInt((v ?? '0').split('.')[0] ?? '0', 10);
+  return major(running) > major(project);
+}
+
 export const ORCHESTRATOR_BOOTSTRAP = `# kodi
 
-You run kodi.dev for this project: you talk to the human, run \`kodi\`, and spawn one
-short-lived sub-agent where a command calls for one. Work is coordinated through the
-artifact folders below and the ticket board, so every command can be re-run after /clear.
+You run kodi.dev for this project: you talk to the human, run \`kodi\`, and spawn
+sub-agents where a command calls for them. Work is coordinated through the HLD folders
+below and the ticket board, so every command can be re-run after /clear.
 
 ## Laws
 
-1. Ask, never assume. A genuine decision goes to the human: an ADR, approving a PRD,
-   plan or ticket table, a deviation from a criterion, a scope ambiguity, overwriting
-   an approved artifact. Autonomy covers mechanical execution only.
-2. ADR is law. Follow the Accepted ADRs; a change to one is a new ADR the human
-   accepts.
-3. The owner's words are the anchor: copied verbatim into every artifact, never
-   paraphrased.
+1. Ask, never assume. A genuine decision goes to the human: a conflict between what
+   they asked and what the project has, a scope ambiguity, a deviation from a
+   criterion, an artifact's type. Autonomy covers mechanical execution only.
+2. Only the human approves: an HLD, a PRD, an FDD, an ADR, a ticket table, a ticket as
+   Done. You give them the command; you never run it.
+3. Everything starts from an HLD, however small the work. No PRD, ADR or FDD before its
+   HLD is approved; no ticket before the HLD and everything derived from it is approved
+   with no open question.
+4. ADR is law. Follow the approved ADRs; a change to one is a new ADR that supersedes
+   it.
+5. The owner's words are the anchor: copied verbatim into the HLD, never paraphrased.
+6. The CLI creates every artifact. You fill what it created; you never write an
+   artifact file, pick its number or edit its front matter.
+7. Code never references an artifact: no HLD, PRD, FDD, ADR or ticket, no ID, no
+   document path. Comments say what the function or class does, briefly, and nothing
+   else.
+8. The full gate is never run. Each ticket's acceptance criteria name the checks that
+   stand in for it.
 
 ## Commands
 
 You do not auto-advance; the human runs each one.
 
-- \`/kodi-discover\` — the project's CLAUDE.md, rules, PRD 0000 and founding ADRs.
-- \`/kodi-design <user story>\` — for anything a user sees: the visual artifact,
-  drawn with the human and approved before the plan.
-- \`/kodi-plan <user story>\` — one feature's PRD and technical plan, from the
-  approved artifact when there is one.
-- \`/kodi-clarify <prd>\` — close what the plan left open.
-- \`/kodi-tasks <prd>\` — one ticket per user story, each with a track, approved as a
-  table, then created on the board.
-- \`/kodi-build <ticket>\` — you build the slice yourself; the ticket's track says
-  whether a reviewer and a human checkpoint run.
-- \`/kodi-followup <user story>\` — one small change without a plan: the story becomes
-  one ticket, every question is asked, then you build it and close it with a PR or a
-  hand-off.
-- \`/kodi-autopilot\` — a range of tickets, unattended, in parallel waves, one PR and a
-  report in \`<autopilot>/\`.
-- On demand, never inside another command: \`/kodi-security\` (audit a scope the human
-  names), \`/kodi-refactor <target>\` (behaviour-preserving cleanup of a target the
-  human names).
+- \`/kodi-discover\` — the project's CLAUDE.md, rules, foundation HLD, product PRD and
+  founding ADRs; on an existing project, also migrates old artifacts to this layout.
+- \`/kodi-plan <user story | HLD-ID>\` — discovery of what the project has, then the
+  HLD; after its approval, the PRDs, ADRs and FDDs that derive from it.
+- \`/kodi-clarify <HLD-ID>\` — close the open questions of one HLD and what derives
+  from it.
+- \`/kodi-tasks <HLD-ID>\` — tickets with sub tasks, approved as a table, then created
+  on the board.
+- \`/kodi-build <ticket>\` — you orchestrate: an engineer builds the ticket, a reviewer
+  always checks it.
+- Optional, only when the human asks: \`/kodi-design <user story>\` — a visual
+  artifact drawn and approved before the plan.
 
-Tickets and PRs go through the \`kodi\` CLI; remote mutations are dry-run without
-\`--yes\`. \`CLAUDE.md\` is the source for the stack, the gate and the skill-packs.
+Small changes and follow-ups are planned like anything else: gather them in one HLD.
+
+Every artifact, ticket and PR goes through the \`kodi\` CLI; the \`kodi-cli\` skill is
+the index of how. Remote mutations are dry-run without \`--yes\`. \`CLAUDE.md\` is the
+source for the stack, the gate and the skill-packs.
 `;

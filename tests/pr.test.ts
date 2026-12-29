@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertAzure,
+  assertReadyForReview,
   assertSourcePublished,
   azureCreateArgs,
   azureListArgs,
@@ -469,6 +470,22 @@ describe('pr create hands off its tickets', () => {
   it('reads the PR id az printed', () => {
     expect(prRefFrom('{"pullRequestId": 42, "title": "x"}')).toBe('42');
     expect(prRefFrom('not json')).toBeUndefined();
+  });
+
+  it('refuses to hand off a ticket with a sub task still open', async () => {
+    const ticket = (statuses: unknown[]) => ({
+      get: async (key: string) =>
+        ({ key, subTasks: statuses.map((status, i) => ({ id: `ST-0${i + 1}`, status })) }) as never,
+    });
+    await expect(
+      assertReadyForReview(ticket(['done', { promotedTo: 'TASK-0002' }]), ['TASK-0001']),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertReadyForReview(ticket(['done', 'in progress']), ['TASK-0001']),
+    ).rejects.toThrow(/TASK-0001 cannot be handed off: ST-02 \(in progress\)/);
+    await expect(assertReadyForReview({ get: async () => null }, ['TASK-0009'])).rejects.toThrow(
+      /TASK-0009 not found/,
+    );
   });
 
   it('records the PR on every ticket, and moves only the handed-off ones', async () => {

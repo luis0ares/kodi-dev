@@ -1,31 +1,35 @@
 ---
 name: kodi-design
 description: >-
-  Design one feature's UI as a visual artifact before it is planned: capture the user
-  story verbatim, find the tools and skills this project and session have for drawing
-  it, grill the human on what to build, for whom, which states and which visual
+  Optionally design one feature's UI as a visual artifact before it is planned: capture
+  the user story verbatim, find the tools and skills this project and session have for
+  drawing it, grill the human on what to build, for whom, which states and which visual
   libraries, then build the artifact — a canvas, a Figma file, a static HTML page or
   whatever the environment offers — iterate on it with the human until they approve
-  it, and save it under the design folder for /kodi-plan to plan from. Use whenever
-  the user runs /kodi-design <story>, or says "design this screen first", "mock this
-  up", "draw the artifact", "prototype the UI before we plan", "make the canvas for
-  this feature".
+  it, and save it under the design folder, where /kodi-plan picks it up if it exists.
+  It is never required and no other command asks for it. Use only when the user runs
+  /kodi-design <story>, or says "design this screen first", "mock this up", "draw the
+  artifact", "prototype the UI before we plan", "make the canvas for this feature".
 ---
 
-# /kodi-design <user story> — the artifact first, the plan after
+# /kodi-design <user story> — an optional artifact, before the plan
 
-Folders written `<design>/`, `<prd>/` and so on are the ones `paths` in
-`.claude/kodi-dev.yaml` names; the session context lists them.
+`<design>/` is the `design` path in `.claude/kodi-dev.yaml`; the session context lists
+it.
 
-You do this in the session: you talk to the human and you draw. The approved artifact
-becomes the design's source of truth: `/kodi-plan` plans from it, `/kodi-tasks` cites
-it in each ticket, and the build builds what it shows.
+**This step is optional.** Nothing requires a design artifact, and no other command
+recommends this one. Run it only because the human asked.
+
+You do this in the session: you talk to the human and you draw. When an approved
+artifact exists for a story, it is the source of truth for everything visible:
+`/kodi-plan` plans from it, the tickets name it in their technical notes, and the build
+builds what it shows.
 
 ## 1. The user story is the anchor
 
 Copy the text after the command exactly, typos included. A path → the file's content.
 No story → ask for one sentence: who, wants what, so that what. The story goes
-verbatim into the artifact's entry and, later, into the PRD.
+verbatim into the artifact's entry and, later, into the HLD.
 
 ## 2. Find what to draw with, before asking
 
@@ -47,7 +51,7 @@ one tool fits, the first question in section 3 offers them, the recommended one 
 When nothing fits — no tool beyond HTML is acceptable to the human, or the visual
 system cannot be read from the tree — ask.
 
-## 3. Grill, five questions at most, one at a time
+## 3. Grill, twenty questions at most, one at a time
 
 `AskUserQuestion`, one question per call: the decision and what changes with it, the
 sentence of the story that admits two readings quoted, two to four concrete options,
@@ -62,7 +66,7 @@ the recommended one first with the reason. In priority:
 4. **Where it runs:** breakpoints, the mobile width, density, accessibility needs.
 5. **Tool**, when section 2 left more than one.
 
-A question the tree answers is answered by `Grep`, not asked. Stop at five or when the
+A question the tree answers is answered by `Grep`, not asked. Stop at twenty or when the
 human says so. Record every answer verbatim.
 
 ## 4. Draw it
@@ -108,6 +112,9 @@ the copy is stale until it is saved again and the row updated.
 
 Commit the folder and the README together.
 
+A design artifact is not an HLD, PRD, FDD or ADR: it has no front matter, no ID and no
+status in the kodi CLI. Its status is the row in `<design>/README.md`.
+
 ## 6. Close
 
 ```
@@ -119,6 +126,6 @@ Next:   /kodi-plan <the same story>
 
 ## Not done here
 
-- Writing a PRD, a plan or tickets. This step ends at the approved artifact.
+- Writing an HLD, a PRD or tickets. This step ends at the approved artifact.
 - Approving the artifact for the human, or saving it as Approved before they said so.
 - Inventing a token, component or pattern the visual system lacks without asking.

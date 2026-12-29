@@ -231,6 +231,28 @@ export function prRefFrom(stdout: string): string | undefined {
 }
 
 /**
+ * Refuse to hand off a ticket with a sub task still open: a ticket moves to To review
+ * only when every sub task is done or promoted.
+ */
+export async function assertReadyForReview(
+  provider: Pick<TicketProvider, 'get'>,
+  keys: string[],
+): Promise<void> {
+  for (const key of keys) {
+    const t = await provider.get(key);
+    if (!t) throw new Error(`kodi pr: ticket ${key} not found.`);
+    const open = t.subTasks.filter((s) => typeof s.status === 'string' && s.status !== 'done');
+    if (open.length) {
+      throw new Error(
+        `kodi pr: ${t.key} cannot be handed off: ` +
+          open.map((s) => `${s.id} (${String(s.status)})`).join(', ') +
+          ' — every sub task must be done or promoted.',
+      );
+    }
+  }
+}
+
+/**
  * The hand-off a PR carries: each handed-off ticket records the PR and moves to
  * To review; each linked-only ticket records the PR and stays where it is. Same
  * bookkeeping as `kodi tickets hand-off`, and just as idempotent.
@@ -396,6 +418,8 @@ export function registerPrCommand(program: Command) {
       // The head branch must be ON the remote — checked before anything is
       // rendered or previewed, so a dry-run predicts the real run.
       assertSourcePublished(o.source, findProjectRoot(), undefined, o.remote);
+      // A ticket that cannot be handed off stops the PR before it opens.
+      await assertReadyForReview(resolveProvider(), handOff);
       // Enforce the 4000-char ceiling on the canonical markdown body before we
       // hand anything to az — refuse rather than let the provider reject/truncate.
       assertWithinBodyLimit(renderPrMarkdown(draft));
@@ -447,6 +471,7 @@ export function registerPrCommand(program: Command) {
       assertAzure(o.provider as string | undefined);
       const handOff = (o.ticket as string[]).map(ticketKey);
       const linkOnly = (o.link as string[]).map(ticketKey);
+      await assertReadyForReview(resolveProvider(), handOff);
       // Same body contract as create — the full template is re-validated and re-rendered.
       assertWithinBodyLimit(renderPrMarkdown(draft));
       // On Windows this becomes an `@file` ref (the `.cmd` shim truncates a

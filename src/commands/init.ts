@@ -376,6 +376,12 @@ export const RETIRED_ASSETS = [
   '.claude/skills/kodi.autopilot',
   '.claude/skills/kodi.security',
   '.claude/skills/kodi.refactor',
+  // 2.0.0: every piece of work goes through an HLD, the build always reviews, and the
+  // reviewer checks security and the refactoring a ticket's code needs.
+  '.claude/skills/kodi-followup',
+  '.claude/skills/kodi-autopilot',
+  '.claude/skills/kodi-security',
+  '.claude/skills/kodi-refactor',
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */

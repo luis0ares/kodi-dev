@@ -1,65 +1,87 @@
 ---
 name: kodi-tasks
 description: >-
-  Turn one approved PRD and its plan into work, spec-kit tasks + tasks-to-issues in
-  one pass: the tasks-writer derives one vertical-slice ticket per user story with
-  its T0nn step list, exact files, touch set and proposed track, ordered by dependency
-  each ticket carrying its own regression, closed by a full-gate ticket only when the
-  feature makes a structural change, writes <plan>/NNNN-<slug>.tasks.md, and returns
-  the ticket table with the requirement-to-ticket matrix; the human approves the table,
-  tracks included, and the
-  main-loop creates the tickets on the board through kodi in the current iteration.
-  Use whenever the user runs /kodi-tasks <prd>, or says "create the tickets",
-  "break this into tasks", "put this on the board", "ticket up PRD 0019".
+  Turn one approved planning into work, identified by its HLD ID: it proceeds only when
+  the HLD and every artifact that derives from it (PRDs, ADRs, FDDs) is approved with no
+  open question. The tasks-writer derives as few tickets as the work allows, each split
+  into sub tasks, each with acceptance criteria that name the regression tests, linter,
+  leak checks and project gates that make a full gate unnecessary; a separate ticket
+  exists only when a sub task is not enough. The human approves the table, and the
+  main-loop creates the tickets on the board through kodi in the current iteration. Use
+  whenever the user runs /kodi-tasks <HLD-ID>, or says "create the tickets", "break
+  this into tasks", "put this on the board", "ticket up HLD-0001".
 ---
 
-# /kodi-tasks <prd number or path> — from approved spec to board
+# /kodi-tasks <HLD-ID> — from approved planning to board
 
-Folders written `<prd>/`, `<plan>/`, `<adr>/` and so on are the ones `paths` in
-`.claude/kodi-dev.yaml` names; the session context lists them.
-
-One `tasks-writer` sub-agent derives. You approve with the human and run `kodi`.
-The board is the source the build reads; the tasks file is the readable copy.
+One `tasks-writer` sub-agent derives. You approve with the human and run `kodi`. Read
+the `kodi-cli` skill (`references/tickets.md`) before the first CLI call.
 
 ## 1. Refuse what is not ready
 
-- PRD `status: Draft` → stop: `/kodi-plan` or `/kodi-clarify` finishes it.
-- An open `[NEEDS CLARIFICATION]` in the PRD or the plan → stop: `/kodi-clarify`.
-- An ADR the plan binds still `Proposed` → stop: the human accepts it or the
-  feature waits.
-- Tickets already tracing to this PRD: `kodi tickets list --all-iterations`, grep
-  the PRD path. Any hit → show them and ask whether to delete them first
-  (`kodi tickets delete <key> --yes`, one by one, on the human's yes) or stop.
-  Never create a second set beside a live one.
+No ID, or something that is not an `HLD-NNNN` → stop and show `kodi spec list hld`.
+
+```bash
+kodi spec ready <HLD-ID>
+```
+
+**It must pass.** It fails when the HLD or anything that derives from it, directly or
+through another artifact, is not `approved`, has an open question, or is `deprecated`.
+On a failure, stop and show what it lists, with what settles each:
+
+| It reports | Tell the human |
+|---|---|
+| An artifact in `draft` or `review` | Finish and approve it: `/kodi-plan <HLD-ID>` |
+| `open_questions` above zero | `/kodi-clarify <HLD-ID>` |
+| A `deprecated` artifact | Something went wrong in this planning. No ticket is created until the human decides what replaces it |
+
+Never create tickets over a failed check, and never ask the human to waive it.
+
+**Tickets already derived from this HLD:** `kodi tickets list --all-iterations`, keep
+those in this HLD's folder. Any hit → show them and ask whether to delete them first
+(`kodi tickets delete <key> --yes`, one by one, on the human's yes) or stop. Never
+create a second set beside a live one.
 
 ## 2. Spawn `tasks-writer`
 
 ```
-PRD: <path>   Plan: <path>   ADRs bound: <paths>
+HLD: <ID> <path>
+Artifacts: - <ID> <kind> <type> <path>
+Drafts directory: <path>
 ```
 
-It writes `<plan>/NNNN-<slug>.tasks.md` and returns: the table
-`K | title | side | track | why | covers | deps`; the matrix `R-nnn → K` with
-**Uncovered** and **Orphan**; **Owner's words not served**; one dry-run
-`kodi tickets create` per ticket with `--dep K<n>` placeholders, `--track` and
-`--touch`; and the **Full gate** verdict with its reason.
+The drafts directory is a scratch folder outside the working tree, for example
+`"$(git rev-parse --absolute-git-dir)/kodi-drafts-<HLD-ID>"`. Create it first.
+
+It writes one JSON draft per ticket there and returns: the table
+`K | name | covers | sub tasks | deps | why a ticket`; the matrix requirement → `K` with
+**Uncovered** and **Orphan**; **Owner's words not served**; and the draft paths.
 
 ## 3. Check before the human sees it
 
-An **Uncovered** id, an **Orphan** ticket, a non-empty **Owner's words not served**,
-a missing Full gate verdict, a `recommended` verdict without a closing ticket or a
-closing ticket without one, a story ticket without T0nn steps, without `--touch` or
-without a `Regression:` line, or a ticket without a track is a defect. Send it back once by `SendMessage` with the exact gap. Show the corrected
-result.
+Each of these is a defect. Send it back once by `SendMessage` with the exact gap, and
+show the corrected result:
+
+- an **Uncovered** requirement, an **Orphan** ticket, a non-empty **Owner's words not
+  served**;
+- a ticket with no acceptance criterion, or whose criteria name no regression test, no
+  linter and no other check;
+- a ticket with no sub task;
+- a ticket that could have been a sub task of another: a chain of small tickets, each
+  depending on the one before, is the thing to avoid;
+- a ticket with an empty `derived_from`;
+- anything about a full gate. It is never run, so no ticket asks for it.
+
+**A non-empty "Could not derive" list is not a defect of the writer:** the approved
+artifacts leave something undecided. Stop, show the list, and tell the human the
+artifact has to be completed before tickets exist. Create nothing.
 
 ## 4. Sign-off: the table
 
-Show the table, the matrix, the three lists and the Full gate verdict with its reason
-in the terminal. The human approves the table as a whole or names rows to change — a
-track included, or the verdict: adding a closing full-gate ticket, or dropping one; a change goes back to
-the writer once. The approved track is what `/kodi-build` and `/kodi-autopilot` follow:
-`trivial` builds with the scoped gate only, `standard` adds a reviewer of the diff,
-`risky` adds a human checkpoint before the PR.
+Show the table, the matrix and the lists in the terminal. For every ticket beyond the
+first, the `why a ticket` column says why sub tasks were not enough. The human approves
+the table as a whole or names rows to change: merge two tickets, split one, move a sub
+task. A change goes back to the writer once.
 
 ## 5. Create, in dependency order, in the current iteration
 
@@ -71,33 +93,39 @@ ITERATION=$(kodi tickets iterations | sed -n 's/^\* \(.*\)  (.*$/\1/p')
 Nothing marked current → stop and ask which sprint. Never the backlog. `provider:
 local` → no `--iteration`.
 
-For each command from the writer, in the file's `## Order`: substitute the real keys
-already returned into `--dep`, append `--iteration "$ITERATION" --yes`, run it,
-capture the key it returns. Write the real key next to its `K<n>` in the tasks
-file's `## Order` line. Finish:
+For each draft, in the order the writer gave:
+
+1. Replace each `K<n>` placeholder in the draft's `depends_on` with the real key already
+   returned.
+2. Create it and keep the key it prints:
+
+   ```bash
+   kodi tickets create -f <draft>.json --hld <HLD-ID> --iteration "$ITERATION" --yes
+   ```
+
+With Azure DevOps, each sub task becomes a child work item of the issue on Boards.
+
+Finish:
 
 ```bash
 kodi tickets tree
 ```
 
-Show the tree. Point the human at `/kodi-build <first ready key>`.
+Show the tree and delete the drafts directory. Point the human at
+`/kodi-build <first ready key>`.
 
-## Regression and the full gate
+## No full gate
 
-Each ticket keeps its own regression: its tests, plus the existing suites of the
-modules it touches and of their callers, named on its `Regression:` line and run inside
-the ticket with `kodi gate --scoped`. Nothing is left for a final ticket to catch.
-
-The project's full gate is recommended only for a structural change — a migration that
-alters or drops existing data, auth, sessions or tenancy, a module many features import,
-a dependency or framework upgrade, build or CI — or for a change to code another feature
-owns whose callers could not be listed. Then, and only then, the set ends with a closing
-ticket that depends on every other one and runs the full gate. With or without it, the
-feature-wide criteria (drafted ADRs `Accepted`, no test infrastructure left behind, a
-by-hand walk) sit on the last ticket.
+The full gate is never run in the flow: it can take hours. There is no full-gate
+verdict and no closing ticket for it. What replaces it is in each ticket: acceptance
+criteria that name the regression tests of every module the ticket touches and of their
+callers, the linter, the leak checks and any other gate the project defines, all run
+inside the ticket with `kodi gate --scoped`.
 
 ## Not done here
 
 - `--yes` before the human approved the table.
 - Creating in the backlog, or guessing a sprint name.
-- Rewording an acceptance criterion: it is the PRD's requirement text, verbatim.
+- Rewording an acceptance criterion taken from a requirement: it is that requirement's
+  text, verbatim.
+- Writing a ticket file by hand. The CLI creates it from the draft.
