@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
-import { legacyArtifactPaths, loadBoardConfig } from './config.js';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { artifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
 import {
   changedFiles,
   commandSegments,
   diffBase,
-  invokesFullGate,
   loadGateConfig,
   planChecks,
   renderResults,
@@ -111,27 +110,6 @@ function fingerprint(root: string, files: string[], read: (args: string[]) => st
   return h.digest('hex');
 }
 
-/**
- * PreToolUse Bash: the full gate runs once, in the closing ticket. It passes when
- * KODI_FULL_GATE=1 is in the environment or leads the command; `kodi gate --full
- * --confirm` sets it.
- */
-export function guardGate(input: HookInput, deps: HookDeps = {}): HookResult {
-  const command = input.tool_input?.command;
-  if (!command) return ALLOW;
-  const env = deps.env ?? process.env;
-  if (env.KODI_FULL_GATE === '1' || /^\s*KODI_FULL_GATE=1\s/.test(command)) return ALLOW;
-  const root = rootOf(input, deps.read ?? execRead);
-  const cfg = root ? loadGateConfig(root) : undefined;
-  if (!cfg || !invokesFullGate(command, cfg)) return ALLOW;
-  return {
-    code: 2,
-    stderr:
-      `refused: this is the project's full gate, which only the closing ticket runs ` +
-      `(kodi gate --full --confirm). Check this slice with kodi gate --scoped.`,
-  };
-}
-
 /** Split a shell segment into words, honoring single and double quotes. */
 export function shellWords(segment: string): string[] {
   const words: string[] = [];
@@ -207,38 +185,46 @@ export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
   return ALLOW;
 }
 
-/** The project's artifact folders; an unreadable config reads as the defaults. */
-function configuredPaths(dir: string) {
+/** The project's `hld` folder; an unreadable config reads as the default. */
+function hldFolder(dir: string): string {
   try {
-    return legacyArtifactPaths(loadBoardConfig(dir));
+    return artifactPaths(loadBoardConfig(dir)).hld;
   } catch {
-    return legacyArtifactPaths();
+    return artifactPaths().hld;
   }
 }
 
-/** Whether a document's own header says it is Accepted: YAML frontmatter or a Status line. */
-export function isAccepted(text: string): boolean {
-  const head = text.split('\n').slice(0, 25).join('\n');
-  return /^(?:\*\*)?status(?::\*\*|\*\*:|:)\s*accepted\b/im.test(head);
+/** Whether a document's front matter says it is approved. */
+export function isApproved(text: string): boolean {
+  const block = /^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'));
+  return block !== null && /^status:\s*approved\s*$/m.test(block[1]);
 }
 
-/** PreToolUse Edit|Write: an Accepted ADR, in the configured adr folder, is not edited in place. */
+/**
+ * PreToolUse Edit|Write: an approved ADR is not edited in place. An ADR is a file in
+ * the `adrs/` folder of an HLD folder; its status changes only through the CLI.
+ */
 export function guardAdr(input: HookInput, deps: HookDeps = {}): HookResult {
   const file = input.tool_input?.file_path;
   if (!file) return ALLOW;
   const cwd = input.cwd ?? process.cwd();
   const abs = isAbsolute(file) ? file : resolve(cwd, file);
   const root = repoRoot(cwd, deps.read ?? execRead) ?? cwd;
-  const rel = relative(root, abs);
-  const adr = configuredPaths(root).adr;
-  if (!rel.startsWith(`${adr}/`) || !existsSync(abs)) return ALLOW;
-  if (!isAccepted(readFileSync(abs, 'utf-8'))) return ALLOW;
+  const rel = relative(root, abs).split(sep).join('/');
+  const inAdrs = new RegExp(`^${escapeRegExp(hldFolder(root))}/[^/]+/adrs/[^/]+\\.md$`);
+  if (!inAdrs.test(rel) || !existsSync(abs)) return ALLOW;
+  if (!isApproved(readFileSync(abs, 'utf-8'))) return ALLOW;
   return {
     code: 2,
     stderr:
-      `refused: ${rel} is an Accepted ADR. Changing a decision is a new ADR that supersedes ` +
-      `it, written as Proposed for the human to accept.`,
+      `refused: ${rel} is an approved ADR. Changing a decision is a new ADR ` +
+      `(kodi spec new adr) that the human approves and then puts in its place ` +
+      `(kodi spec supersede).`,
   };
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** PostToolUse Edit|Write: the formatter CLAUDE.md declares for the edited file. Never blocks. */

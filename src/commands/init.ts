@@ -68,7 +68,6 @@ export const KODI_HOOKS: Array<{
   { event: 'SessionStart', matcher: SESSION_MATCHER, hook: { command: HOOK_COMMAND } },
   // Scoped checks can take minutes; the default command timeout would cut them off.
   { event: 'Stop', hook: { command: 'kodi hook stop-gate', timeout: 1800 } },
-  { event: 'PreToolUse', matcher: 'Bash', hook: { command: 'kodi hook guard-gate' } },
   {
     event: 'PreToolUse',
     matcher: 'Bash',
@@ -81,6 +80,9 @@ export const KODI_HOOKS: Array<{
   },
   { event: 'PostToolUse', matcher: EDIT_MATCHER, hook: { command: 'kodi hook format' } },
 ];
+
+/** Hooks an older kodi wired and this one no longer has; every init unwires them. */
+export const RETIRED_HOOKS = ['kodi hook guard-gate'];
 
 /**
  * Re-assert ONE command hook under `event`, with an optional tool `matcher`. Every
@@ -116,12 +118,23 @@ export function mergeSessionStartHook(settings: Record<string, any>): boolean {
 }
 
 /**
- * Re-assert every hook in {@link KODI_HOOKS}. Applying one hook moves its entry last,
+ * Re-assert every hook in {@link KODI_HOOKS}, after unwiring the retired ones. Applying
+ * one hook moves its entry last,
  * so change is judged on the whole block, not per hook: a re-run over an already
  * current block lands every entry back where it was.
  */
 export function mergeHooks(settings: { hooks?: Record<string, HookEntry[]> }): boolean {
   const before = JSON.stringify(settings.hooks ?? {});
+  for (const [event, entries] of Object.entries(settings.hooks ?? {})) {
+    const kept = entries
+      .map((e) => ({
+        ...e,
+        hooks: (e.hooks ?? []).filter((h) => !RETIRED_HOOKS.includes(h.command)),
+      }))
+      .filter((e) => e.hooks.length > 0);
+    if (kept.length) settings.hooks![event] = kept;
+    else delete settings.hooks![event];
+  }
   for (const h of KODI_HOOKS) applyHook(settings, h.event, h.hook, h.matcher);
   return JSON.stringify(settings.hooks) !== before;
 }

@@ -19,7 +19,6 @@ import {
   LEGACY_ARTIFACT_PATHS,
   legacyArtifactPaths,
 } from '../src/config.js';
-import { guardAdr } from '../src/hooks.js';
 import type { Prompter } from '../src/prompt.js';
 import { version } from '../package.json';
 
@@ -206,19 +205,5 @@ describe('the session sees the folders and the version', () => {
     expect(sessionContext(dir, '1.8.0')).toContain('kodi 1.6.1; kodi 1.8.0 is installed');
     writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), 'provider: local\nkodiVersion: 1.8.0\n');
     expect(sessionContext(dir, '1.8.0')).not.toContain('## Version');
-  });
-});
-
-describe('guard-adr follows the configured folder', () => {
-  it('guards the adr folder the config names, and not docs/adr', () => {
-    mkdirSync(join(dir, '.claude'));
-    writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), 'provider: local\npaths:\n  adr: arch\n');
-    for (const d of ['arch', 'docs/adr']) {
-      mkdirSync(join(dir, d), { recursive: true });
-      writeFileSync(join(dir, d, '0001.md'), '**Status:** Accepted\n');
-    }
-    const edit = (p: string) => ({ cwd: dir, tool_input: { file_path: join(dir, p) } });
-    expect(guardAdr(edit('arch/0001.md'), { read: () => dir }).code).toBe(2);
-    expect(guardAdr(edit('docs/adr/0001.md'), { read: () => dir }).code).toBe(0);
   });
 });

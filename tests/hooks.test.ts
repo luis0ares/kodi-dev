@@ -5,9 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   formatFile,
   guardAdr,
-  guardGate,
   guardPush,
-  isAccepted,
+  isApproved,
   parsePushes,
   stopGate,
 } from '../src/hooks.js';
@@ -73,25 +72,6 @@ describe('stop-gate', () => {
   });
 });
 
-describe('guard-gate', () => {
-  const bash = (command: string) => ({ cwd: dir, tool_input: { command } });
-
-  it('refuses the full gate and a heavy command', () => {
-    expect(guardGate(bash('make ci'), { env: {} }).code).toBe(2);
-    expect(guardGate(bash('cd backend && make gate-backend'), { env: {} }).code).toBe(2);
-  });
-
-  it('lets the closing ticket run it with KODI_FULL_GATE set', () => {
-    expect(guardGate(bash('make ci'), { env: { KODI_FULL_GATE: '1' } }).code).toBe(0);
-    expect(guardGate(bash('KODI_FULL_GATE=1 make ci'), { env: {} }).code).toBe(0);
-  });
-
-  it('lets everything else through', () => {
-    expect(guardGate(bash('pytest -q tests/test_a.py'), { env: {} }).code).toBe(0);
-    expect(guardGate(bash('kodi gate --scoped'), { env: {} }).code).toBe(0);
-  });
-});
-
 describe('guard-push', () => {
   const bash = (command: string) => ({ cwd: dir, tool_input: { command } });
 
@@ -127,39 +107,59 @@ describe('guard-push', () => {
 
 describe('guard-adr', () => {
   const edit = (file_path: string) => ({ cwd: dir, tool_input: { file_path } });
+  const adrs = () => join(dir, 'docs', 'hld', '0001-billing', 'adrs');
+  const adr = (status: string) => `---\nid: ADR-0001\nstatus: ${status}\n---\n\n# Ledger\n`;
 
   beforeEach(() => {
-    mkdirSync(join(dir, 'docs', 'adr'), { recursive: true });
-    writeFileSync(
-      join(dir, 'docs', 'adr', '0001-a.md'),
-      '# ADR 0001\n\n**Status:** Accepted · **Date:** 2026-01-01\n',
-    );
-    writeFileSync(
-      join(dir, 'docs', 'adr', '0002-b.md'),
-      '---\nstatus: Proposed\n---\n# ADR 0002\n',
-    );
+    mkdirSync(adrs(), { recursive: true });
+    writeFileSync(join(adrs(), 'adr-0001-ledger.md'), adr('approved'));
+    writeFileSync(join(adrs(), 'adr-0002-queue.md'), adr('review'));
   });
 
-  it('refuses an edit to an Accepted ADR', () => {
-    const res = guardAdr(edit(join(dir, 'docs', 'adr', '0001-a.md')));
+  it('refuses an edit to an approved ADR, and says how a decision changes', () => {
+    const res = guardAdr(edit(join(adrs(), 'adr-0001-ledger.md')));
     expect(res.code).toBe(2);
-    expect(res.stderr).toContain('docs/adr/0001-a.md');
+    expect(res.stderr).toContain(
+      'docs/hld/0001-billing/adrs/adr-0001-ledger.md is an approved ADR',
+    );
+    expect(res.stderr).toContain('kodi spec supersede');
+    expect(guardAdr({ cwd: adrs(), tool_input: { file_path: 'adr-0001-ledger.md' } }).code).toBe(2);
   });
 
-  it('allows a Proposed ADR, a new ADR and any other file', () => {
-    expect(guardAdr(edit(join(dir, 'docs', 'adr', '0002-b.md'))).code).toBe(0);
-    expect(guardAdr(edit(join(dir, 'docs', 'adr', '0003-new.md'))).code).toBe(0);
+  it('allows an ADR not yet approved, a new ADR and any other file', () => {
+    expect(guardAdr(edit(join(adrs(), 'adr-0002-queue.md'))).code).toBe(0);
+    expect(guardAdr(edit(join(adrs(), 'adr-0003-new.md'))).code).toBe(0);
     expect(guardAdr(edit(join(dir, 'CLAUDE.md'))).code).toBe(0);
   });
 
+  it('guards ADRs only: an approved PRD or HLD beside them is not its business', () => {
+    const folder = join(dir, 'docs', 'hld', '0001-billing');
+    mkdirSync(join(folder, 'prds'));
+    writeFileSync(join(folder, 'prds', 'prd-0001-invoices.md'), adr('approved'));
+    writeFileSync(join(folder, 'hld-0001-billing.md'), adr('approved'));
+    expect(guardAdr(edit(join(folder, 'prds', 'prd-0001-invoices.md'))).code).toBe(0);
+    expect(guardAdr(edit(join(folder, 'hld-0001-billing.md'))).code).toBe(0);
+  });
+
+  it('follows the hld folder the config names', () => {
+    mkdirSync(join(dir, '.claude'), { recursive: true });
+    writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), 'provider: local\npaths:\n  hld: specs\n');
+    mkdirSync(join(dir, 'specs', '0001-billing', 'adrs'), { recursive: true });
+    const moved = join(dir, 'specs', '0001-billing', 'adrs', 'adr-0001-ledger.md');
+    writeFileSync(moved, adr('approved'));
+    expect(guardAdr(edit(moved)).code).toBe(2);
+    expect(guardAdr(edit(join(adrs(), 'adr-0001-ledger.md'))).code).toBe(0);
+  });
+
   it.each([
-    ['---\nstatus: Accepted\n---\n', true],
-    ['**Status:** Accepted · **Date:** x', true],
-    ['Status: accepted', true],
-    ['**Status:** Proposed', false],
-    ['# Accepted decisions\n', false],
-  ])('reads %j as accepted: %s', (text, accepted) => {
-    expect(isAccepted(text)).toBe(accepted);
+    ['---\nstatus: approved\n---\n', true],
+    ['---\nid: ADR-0001\nstatus: approved\nauthor: A <a@b.co>\n---\n# T\n', true],
+    ['---\nstatus: review\n---\n', false],
+    ['---\nstatus: deprecated\n---\n', false],
+    ['# T\n\nstatus: approved\n', false],
+    ['---\nname: x\n---\n\nstatus: approved\n', false],
+  ])('reads %j as approved: %s', (text, approved) => {
+    expect(isApproved(text)).toBe(approved);
   });
 });
 

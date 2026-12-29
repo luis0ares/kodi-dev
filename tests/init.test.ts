@@ -146,7 +146,6 @@ describe('hooks merge', () => {
     expect(wired.map(([event, matcher, h]) => `${event} ${matcher ?? '-'} ${h.command}`)).toEqual([
       'SessionStart startup|resume|clear|compact kodi hook session-start',
       'Stop - kodi hook stop-gate',
-      'PreToolUse Bash kodi hook guard-gate',
       'PreToolUse Bash kodi hook guard-push',
       'PreToolUse Edit|Write|MultiEdit kodi hook guard-adr',
       'PostToolUse Edit|Write|MultiEdit kodi hook format',
@@ -171,6 +170,22 @@ describe('hooks merge', () => {
     mergeHooks(settings);
     expect(mergeHooks(settings)).toBe(false);
     expect(settings.hooks.PreToolUse[0].hooks[0].command).toBe('mine');
+  });
+
+  it('unwires the full-gate guard an older kodi installed', () => {
+    const settings: Record<string, any> = {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'kodi hook guard-gate' }] },
+        ],
+      },
+    };
+    expect(mergeHooks(settings)).toBe(true);
+    const commands = Object.values(settings.hooks).flatMap((entries) =>
+      (entries as any[]).flatMap((e) => e.hooks.map((h: any) => h.command)),
+    );
+    expect(commands).not.toContain('kodi hook guard-gate');
+    expect(commands).toContain('kodi hook guard-push');
   });
 });
 
