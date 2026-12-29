@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { slugForStatus } from './providers/status-index.js';
-import type { TicketStatus } from './templates/ticket.js';
+import type { TicketStatus } from './templates/legacy-ticket.js';
 
 export const PROVIDERS = ['local', 'azure'] as const;
 export type ProviderName = (typeof PROVIDERS)[number];

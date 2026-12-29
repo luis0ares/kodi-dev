@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import spawn from 'cross-spawn';
 import { AzureTicketProvider, descriptionHtml } from '../src/providers/azure.js';
-import { TicketSchema, type StoredTicket } from '../src/templates/ticket.js';
+import { TicketSchema, type StoredTicket } from '../src/templates/legacy-ticket.js';
 
 // The provider shells out through src/exec.ts, which spawns via cross-spawn — mock
 // that and the whole `az` conversation becomes assertable argv.

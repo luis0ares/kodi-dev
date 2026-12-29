@@ -21,7 +21,7 @@ import {
   type StoredTicket,
   type Ticket,
   type TicketStatus,
-} from '../templates/ticket.js';
+} from '../templates/legacy-ticket.js';
 import {
   composeFile,
   emptyDocument,

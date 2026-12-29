@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerTicketsCommand } from '../src/commands/tickets.js';
 import { LegacyDataError, LocalTicketProvider } from '../src/providers/local.js';
 import { emptyDocument, save, slugForStatus } from '../src/providers/status-index.js';
-import { TICKET_STATUSES, TicketSchema } from '../src/templates/ticket.js';
+import { TICKET_STATUSES, TicketSchema } from '../src/templates/legacy-ticket.js';
 
 // KODI-006 clean-start guard (ADR-0001 §2.6/§2.7, data-model §5).
 // Conventions mirror tests/local-provider.test.ts: real mkdtemp fixtures on disk,

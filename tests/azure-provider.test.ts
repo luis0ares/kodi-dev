@@ -25,7 +25,7 @@ import {
   updateArgs,
   updateFieldsArgs,
 } from '../src/providers/azure.js';
-import { TicketSchema, type StoredTicket } from '../src/templates/ticket.js';
+import { TicketSchema, type StoredTicket } from '../src/templates/legacy-ticket.js';
 import { azFileArg } from '../src/tmpfile.js';
 
 function stored(over: Record<string, unknown> = {}): StoredTicket {

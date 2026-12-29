@@ -6,7 +6,7 @@ import { execMutate, execRead } from '../exec.js';
 import { DEFAULT_REMOTE, remoteBranchExists } from '../git.js';
 import { resolveProvider } from '../providers/index.js';
 import type { TicketProvider } from '../providers/types.js';
-import { canonicalizeTicketKey } from '../templates/ticket.js';
+import { canonicalizeTicketKey } from '../templates/legacy-ticket.js';
 import { azFileArg } from '../tmpfile.js';
 import {
   assertWithinBodyLimit,

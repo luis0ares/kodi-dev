@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TicketRef } from '../src/providers/types.js';
-import type { TicketStatus } from '../src/templates/ticket.js';
+import type { TicketStatus } from '../src/templates/legacy-ticket.js';
 import { renderProcedure, TRACK_PROCEDURES } from '../src/track.js';
 import { planWaves, resolveRange, touchOverlaps } from '../src/waves.js';
 

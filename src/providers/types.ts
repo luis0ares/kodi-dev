@@ -1,4 +1,9 @@
-import type { Ticket, StoredTicket, TicketStatus, TicketTrack } from '../templates/ticket.js';
+import type {
+  Ticket,
+  StoredTicket,
+  TicketStatus,
+  TicketTrack,
+} from '../templates/legacy-ticket.js';
 
 export interface TicketRef {
   key: string;

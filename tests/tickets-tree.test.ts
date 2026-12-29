@@ -5,7 +5,7 @@ import {
   TREE_HEADING,
   type TreeNode,
 } from '../src/commands/tickets.js';
-import type { TicketStatus } from '../src/templates/ticket.js';
+import type { TicketStatus } from '../src/templates/legacy-ticket.js';
 import type { TicketRef } from '../src/providers/types.js';
 
 function ref(

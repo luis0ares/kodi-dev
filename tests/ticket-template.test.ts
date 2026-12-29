@@ -5,7 +5,7 @@ import {
   slugify,
   TicketSchema,
   type StoredTicket,
-} from '../src/templates/ticket.js';
+} from '../src/templates/legacy-ticket.js';
 
 describe('ticket template', () => {
   it('applies defaults and validates a minimal draft', () => {

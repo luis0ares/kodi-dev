@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readyFromActive } from '../src/providers/ready.js';
 import type { TicketRef } from '../src/providers/types.js';
-import type { TicketStatus } from '../src/templates/ticket.js';
+import type { TicketStatus } from '../src/templates/legacy-ticket.js';
 
 function ref(key: string, status: TicketStatus, dependencies: string[] = []): TicketRef {
   return {

@@ -9,7 +9,11 @@ import {
   slugForStatus,
   type StatusIndexEntry,
 } from '../src/providers/status-index.js';
-import { TICKET_STATUSES, TicketSchema, type TicketStatus } from '../src/templates/ticket.js';
+import {
+  TICKET_STATUSES,
+  TicketSchema,
+  type TicketStatus,
+} from '../src/templates/legacy-ticket.js';
 
 // KODI-007 capstone: the local provider's status.yaml + per-status-folder model,
 // exercised on a real mkdtemp disk with the invariants I1–I5 (data-model §5) named

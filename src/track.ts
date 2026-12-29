@@ -1,4 +1,4 @@
-import type { TicketTrack } from './templates/ticket.js';
+import type { TicketTrack } from './templates/legacy-ticket.js';
 
 /**
  * What a ticket's track asks of its build. The build reads this instead of judging the

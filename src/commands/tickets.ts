@@ -17,7 +17,7 @@ import {
   TICKET_TRACKS,
   type Ticket,
   type TicketStatus,
-} from '../templates/ticket.js';
+} from '../templates/legacy-ticket.js';
 import { renderProcedure, TRACK_PROCEDURES } from '../track.js';
 import { planWaves, renderWaves } from '../waves.js';
 

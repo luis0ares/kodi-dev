@@ -17,7 +17,7 @@ import {
   upsert,
   type StatusIndexDocument,
 } from '../src/providers/status-index.js';
-import { TICKET_STATUSES, type TicketStatus } from '../src/templates/ticket.js';
+import { TICKET_STATUSES, type TicketStatus } from '../src/templates/legacy-ticket.js';
 
 let dir: string;
 let statusYaml: string;

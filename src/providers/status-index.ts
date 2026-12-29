@@ -9,7 +9,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { TICKET_STATUSES, type TicketStatus } from '../templates/ticket.js';
+import { TICKET_STATUSES, type TicketStatus } from '../templates/legacy-ticket.js';
 
 /**
  * Internal status-index module — the single code path that owns the
