@@ -80,3 +80,35 @@ export interface DocumentsModel {
   hlds: Planning[];
   error?: string;
 }
+
+/** One block of a document's body. */
+export type ArtifactBlock =
+  | { type: 'heading'; level: number; text: string }
+  | { type: 'table'; header: string[]; rows: string[][] }
+  | { type: 'bullets'; items: string[] }
+  | { type: 'ordered'; items: string[] }
+  | { type: 'code'; lang: string; code: string }
+  | { type: 'text'; text: string };
+
+/** One line of a document's front matter. `id` is set on a value that names a document. */
+export interface FrontMatterLine {
+  key: string;
+  values: Array<{ text: string; id?: string }>;
+}
+
+/** One document whole, as the sheet shows it. */
+export interface ArtifactView {
+  id: string;
+  kind: string;
+  type: string;
+  name: string;
+  status: string;
+  openQuestions: number;
+  frontMatter: FrontMatterLine[];
+  sections: Array<{ heading: string; blocks: ArtifactBlock[] }>;
+  /** Every document ID of the project: an ID the body names is a link when it is here. */
+  known: string[];
+}
+
+/** What loading one document gives: the document, or why it could not be read. */
+export type ArtifactResult = { artifact: ArtifactView } | { error: string };

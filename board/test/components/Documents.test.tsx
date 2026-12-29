@@ -11,7 +11,11 @@ import { Documents } from '@/app/components/Documents';
 import { LoadError, Nav } from '@/app/components/Nav';
 import type { DocumentNode, DocumentsModel } from '@/lib/tickets/types';
 
-vi.mock('@/app/actions/board', () => ({ getDocuments: vi.fn(), getBoard: vi.fn() }));
+vi.mock('@/app/actions/board', () => ({
+  getDocuments: vi.fn(),
+  getBoard: vi.fn(),
+  getArtifact: vi.fn(),
+}));
 import { getDocuments } from '@/app/actions/board';
 import { LiveDocuments } from '@/app/components/LiveDocuments';
 
@@ -61,7 +65,16 @@ const MODEL: DocumentsModel = {
       }),
       tickets: 3,
     },
-    { ...node({ id: 'HLD-0002', name: 'Billing', type: 'module', status: 'draft', openQuestions: 3 }), tickets: 0 },
+    {
+      ...node({
+        id: 'HLD-0002',
+        name: 'Billing',
+        type: 'module',
+        status: 'draft',
+        openQuestions: 3,
+      }),
+      tickets: 0,
+    },
   ],
 };
 
@@ -94,16 +107,16 @@ afterEach(() => {
 
 describe('Documents', () => {
   it('draws one section per HLD, with what derives from it nested by derivation', () => {
-    render(<Documents model={MODEL} />);
+    render(<Documents model={MODEL} onOpen={() => {}} />);
     const first = screen.getByRole('region', { name: /HLD-0001/ });
     const second = screen.getByRole('region', { name: /HLD-0002/ });
 
     // HLD → PRD → FDD → ADR, and a second ADR straight under the HLD
     const top = within(first).getAllByRole('list')[0];
     const topItems = Array.from(top.children) as HTMLElement[];
-    expect(topItems.map((li) => within(li).getAllByText(/^[A-Z]{3}-\d{4}$/)[0].textContent)).toEqual(
-      ['PRD-0001', 'ADR-0002'],
-    );
+    expect(
+      topItems.map((li) => within(li).getAllByText(/^[A-Z]{3}-\d{4}$/)[0].textContent),
+    ).toEqual(['PRD-0001', 'ADR-0002']);
     const fdd = within(topItems[0]).getByText('FDD-0001').closest('li') as HTMLElement;
     expect(within(fdd).getByText('ADR-0001')).toBeInTheDocument();
     expect(within(topItems[1]).queryByText('ADR-0001')).toBeNull();
@@ -112,30 +125,52 @@ describe('Documents', () => {
   });
 
   it('shows the type, the status and the open questions of every document', () => {
-    render(<Documents model={MODEL} />);
-    const adr = screen.getByText('ADR-0001').closest('div') as HTMLElement;
+    render(<Documents model={MODEL} onOpen={() => {}} />);
+    const adr = screen.getByText('ADR-0001').closest('button') as HTMLElement;
     expect(within(adr).getByText('Queue')).toBeInTheDocument();
     expect(within(adr).getByText('lightweight')).toBeInTheDocument();
     expect(within(adr).getByText('draft').className).toContain('badge-neutral');
     expect(within(adr).getByText('OQ 2').className).toContain('badge-warning');
     expect(within(adr).getByText('also from HLD-0001')).toBeInTheDocument();
 
-    const hld = screen.getByText('HLD-0001').closest('div') as HTMLElement;
+    const hld = screen.getByText('HLD-0001').closest('button') as HTMLElement;
     expect(within(hld).getByText('approved').className).toContain('badge-success');
     expect(within(hld).getByText('OQ 0').className).toContain('badge-ghost');
     expect(screen.getByText('3 tickets')).toBeInTheDocument();
     expect(screen.getByText('0 tickets')).toBeInTheDocument();
   });
 
+  it('keeps the ticket count on the line of its HLD', () => {
+    render(<Documents model={MODEL} onOpen={() => {}} />);
+    const header = screen.getByRole('button', { name: /^Open HLD-0001/ }).parentElement!;
+    expect(header.className).not.toContain('flex-wrap');
+    expect(screen.getByRole('button', { name: /^Open HLD-0001/ }).className).toContain('flex-1');
+    expect(screen.getByRole('button', { name: /^Open HLD-0001/ }).className).not.toContain(
+      'w-full',
+    );
+    expect(within(header).getByText('3 tickets').className).toContain('shrink-0');
+  });
+
+  it('opens a document when its line is clicked', () => {
+    const onOpen = vi.fn();
+    render(<Documents model={MODEL} onOpen={onOpen} />);
+    screen.getByRole('button', { name: /^Open FDD-0001/ }).click();
+    screen.getByRole('button', { name: /^Open HLD-0001/ }).click();
+    expect(onOpen.mock.calls).toEqual([['FDD-0001'], ['HLD-0001']]);
+  });
+
   it('says so when the project has no HLD yet', () => {
-    render(<Documents model={{ hlds: [] }} />);
+    render(<Documents model={{ hlds: [] }} onOpen={() => {}} />);
     expect(screen.getByText('No HLD yet')).toBeInTheDocument();
   });
 
   it('renders names as text, never as markup', () => {
     const hostile = '<img src=x onerror=alert(1)>';
     const { container } = render(
-      <Documents model={{ hlds: [{ ...node({ id: 'HLD-0001', name: hostile }), tickets: 0 }] }} />,
+      <Documents
+        model={{ hlds: [{ ...node({ id: 'HLD-0001', name: hostile }), tickets: 0 }] }}
+        onOpen={() => {}}
+      />,
     );
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText(hostile)).toBeInTheDocument();

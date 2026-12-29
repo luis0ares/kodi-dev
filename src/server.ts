@@ -25,7 +25,7 @@ import {
 } from './artifacts.js';
 import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
 import { Board, boardProject, isBoardPath } from './board.js';
-import { boardModel, documentsModel } from './board-data.js';
+import { artifactModel, boardModel, documentsModel } from './board-data.js';
 import { execRead } from './exec.js';
 import { isNewerVersion } from './update-check.js';
 
@@ -343,8 +343,11 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
       return;
     }
 
-    // What the board draws: the tickets and the documents of one project, as JSON.
-    const data = /^\/__kodi\/projects\/([^/]+)\/(board|documents)\.json$/.exec(path);
+    // What the board draws: the tickets and the documents of one project, and one
+    // document whole, as JSON.
+    const data = /^\/__kodi\/projects\/([^/]+)\/(board|documents|documents\/([^/]+))\.json$/.exec(
+      path,
+    );
     if (data) {
       const name = segment(data[1]);
       const root = name === undefined ? undefined : registry[name];
@@ -356,9 +359,18 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
         res
           .writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           .end(JSON.stringify(body));
+      const artifact = data[3] === undefined ? undefined : segment(data[3]);
       Promise.resolve()
-        .then((): unknown => (data[2] === 'board' ? boardModel(root) : documentsModel(root)))
-        .then((body) => json(body))
+        .then((): unknown => {
+          if (data[2] === 'board') return boardModel(root);
+          if (data[2] === 'documents') return documentsModel(root);
+          return artifactModel(root, artifact ?? '');
+        })
+        .then((body) =>
+          body === undefined
+            ? json({ error: `no document "${artifact ?? data[3]}" in this project` }, 404)
+            : json(body),
+        )
         .catch((e) => json({ error: e instanceof Error ? e.message : String(e) }, 500));
       return;
     }

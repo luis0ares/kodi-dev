@@ -10,7 +10,8 @@ import {
   type SpecArtifact,
 } from './spec/artifacts.js';
 import { chainOf } from './spec/chain.js';
-import { hldRoot } from './spec/store.js';
+import { hldRoot, parseId } from './spec/store.js';
+import { readBlocks, splitFrontMatter, type Block } from './templates/markdown.js';
 import { TICKET_STATUSES, type TicketStatus } from './templates/ticket.js';
 
 /**
@@ -165,5 +166,83 @@ export function documentsModel(root: string): DocumentsModel {
             .length,
         };
       }),
+  };
+}
+
+/** One block of an artifact's body, as the board draws it. */
+export type ArtifactBlock = Block;
+
+/** One line of an artifact's front matter: its key and each of its values. */
+export interface FrontMatterLine {
+  key: string;
+  /** Each value; `id` is set when the value names a document of the project. */
+  values: Array<{ text: string; id?: string }>;
+}
+
+/** One document whole, as the board's sheet shows it. */
+export interface ArtifactView {
+  id: string;
+  kind: string;
+  type: string;
+  name: string;
+  status: string;
+  openQuestions: number;
+  frontMatter: FrontMatterLine[];
+  /** The `##` sections of the body, Skeleton included, each with its blocks. */
+  sections: Array<{ heading: string; blocks: ArtifactBlock[] }>;
+  /** Every document ID of the project, so the board can link the ones the body names. */
+  known: string[];
+}
+
+/** A front matter value as the lines of text the board shows. */
+function frontMatterValues(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => String(v));
+  if (value === null || value === undefined || value === '') return [];
+  if (typeof value === 'object') {
+    return Object.entries(value).map(([k, v]) => `${k}: ${String(v)}`);
+  }
+  return [String(value)];
+}
+
+/**
+ * One HLD, PRD, FDD or ADR of the project at `root`, for the board's sheet: its front
+ * matter line by line, each value that names another document marked with its ID, and
+ * its body cut into sections of blocks. Undefined when the ID names no document.
+ */
+export function artifactModel(root: string, ref: string): ArtifactView | undefined {
+  const parsed = parseId(ref);
+  if (!parsed || parsed.kind === 'ticket') return undefined;
+  const index = loadIndex(hldRoot(root));
+  const a = index.get(parsed.id);
+  if (!a) return undefined;
+  const known = index.all.filter((x) => x.kind !== 'ticket').map((x) => x.id);
+  const isKnown = new Set(known);
+  const frontMatter = Object.entries(a.frontMatter).map(([key, value]): FrontMatterLine => ({
+    key,
+    values: frontMatterValues(value).map((text) =>
+      key !== 'id' && isKnown.has(text) ? { text, id: text } : { text },
+    ),
+  }));
+  const body = splitFrontMatter(a.text)?.body ?? a.text;
+  const sections: ArtifactView['sections'] = [];
+  for (const block of readBlocks(body)) {
+    if (block.type === 'heading' && block.level === 1) continue;
+    if (block.type === 'heading' && block.level === 2) {
+      sections.push({ heading: block.text, blocks: [] });
+      continue;
+    }
+    sections[sections.length - 1]?.blocks.push(block);
+  }
+  return {
+    id: a.id,
+    kind: a.kind,
+    type: typeOf(a),
+    name: nameOf(a),
+    status: statusOf(a),
+    openQuestions:
+      typeof a.frontMatter.open_questions === 'number' ? a.frontMatter.open_questions : 0,
+    frontMatter,
+    sections,
+    known,
   };
 }

@@ -58,7 +58,9 @@ layout: a 1.x project is moved to the new one by `kodi upgrade` (see [Upgrading 
   in waves approved before anything is created. Documents only, never tickets.
 - **The board shows documents too.** `/<project>/documents` draws each HLD as a tree of
   what derives from it, with type, status and open questions; `/<project>/tickets` shows
-  sub tasks. Both read the HLD folders, on either provider.
+  sub tasks. Both read the HLD folders, on either provider. A document opens whole in a
+  sheet: every ID in its front matter or body is a link, each step is an entry of the
+  browser's history (`?doc=<ID>`), and its Mermaid diagrams are drawn.
 - **`kodi-cli` is an index** over on-demand references, one per kind of artifact.
 
 ### New commands

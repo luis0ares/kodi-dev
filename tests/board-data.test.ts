@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { boardModel, documentsModel } from '../src/board-data.js';
+import { artifactModel, boardModel, documentsModel } from '../src/board-data.js';
 import { LocalTicketProvider } from '../src/providers/local.js';
 import { createKodiServer, registerProject } from '../src/server.js';
 import { artifactPathIn } from '../src/spec/store.js';
@@ -160,6 +160,37 @@ describe('the documents of a project', () => {
   });
 });
 
+describe('one document whole', () => {
+  it('lists the front matter line by line, marking each value that names a document', () => {
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    p.write(prd, p.read(prd).replace('related_adrs: []', `related_adrs:\n  - ${adr}`));
+    const view = artifactModel(p.dir, prd)!;
+    expect(view).toMatchObject({ id: prd, kind: 'prd', type: 'feature', name: 'Opt-in' });
+    const line = (key: string) => view.frontMatter.find((l) => l.key === key)?.values;
+    expect(line('id')).toEqual([{ text: prd }]);
+    expect(line('derived_from')).toEqual([{ text: hld, id: hld }]);
+    expect(line('related_adrs')).toEqual([{ text: adr, id: adr }]);
+    expect(line('superseded_by')).toEqual([]);
+    expect(line('status')).toEqual([{ text: 'approved' }]);
+    expect(view.known.sort()).toEqual([adr, hld, prd].sort());
+  });
+
+  it('cuts the body into its sections, the title left out', () => {
+    const view = artifactModel(p.dir, prd)!;
+    expect(view.sections[0].heading).toBe('Skeleton');
+    expect(view.sections.map((s) => s.heading)).toContain('1. Overview');
+    const overview = view.sections.find((s) => s.heading === '1. Overview')!;
+    expect(overview.blocks[0]).toMatchObject({ type: 'table', header: ['Item', 'Description'] });
+  });
+
+  it('is undefined for an ID that names no document, or names a ticket', async () => {
+    expect(artifactModel(p.dir, 'PRD-0099')).toBeUndefined();
+    expect(artifactModel(p.dir, '../../etc/passwd')).toBeUndefined();
+    await new LocalTicketProvider(p.dir).create(ticketDraft(), { hld, author: AUTHOR });
+    expect(artifactModel(p.dir, 'TASK-0001')).toBeUndefined();
+  });
+});
+
 describe('the kodi server hands both to the board as JSON', () => {
   let server: http.Server;
   let port: number;
@@ -217,6 +248,21 @@ describe('the kodi server hands both to the board as JSON', () => {
     const documents = await get(`/__kodi/projects/${slug}/documents.json`);
     expect(documents.status).toBe(200);
     expect(documents.body.hlds.map((h: { id: string }) => h.id)).toEqual([hld]);
+  });
+
+  it('serves one document whole, and 404 for one it does not have', async () => {
+    const slug = Object.keys(
+      JSON.parse(readFileSync(join(home, 'projects.json'), 'utf-8')).projects,
+    )[0];
+    const one = await get(`/__kodi/projects/${slug}/documents/${prd}.json`);
+    expect(one.status).toBe(200);
+    expect(one.body).toMatchObject({ id: prd, name: 'Opt-in', status: 'approved' });
+    const missing = await get(`/__kodi/projects/${slug}/documents/PRD-0099.json`);
+    expect(missing).toEqual({
+      status: 404,
+      body: { error: 'no document "PRD-0099" in this project' },
+    });
+    expect((await get(`/__kodi/projects/${slug}/documents/..%2F..%2Fetc.json`)).status).toBe(404);
   });
 
   it('is 404 for a project it does not know, and answers only on its own address', async () => {

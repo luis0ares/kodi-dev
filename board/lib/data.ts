@@ -10,6 +10,9 @@
 import { serverUrl } from './projects';
 import {
   TICKET_STATUSES,
+  type ArtifactBlock,
+  type ArtifactResult,
+  type ArtifactView,
   type BoardModel,
   type BoardTicket,
   type DocumentNode,
@@ -127,15 +130,92 @@ export function toDocumentsModel(raw: unknown): DocumentsModel {
   };
 }
 
+const ID_RE = /^(?:HLD|PRD|FDD|ADR)-\d{4}$/;
+/** A document body is cut at this many blocks, and a table at this many rows. */
+const MAX_BLOCKS = 2000;
+const MAX_ROWS = 500;
+
+function toBlock(raw: unknown): ArtifactBlock | null {
+  const r = record(raw);
+  switch (r.type) {
+    case 'heading':
+      return {
+        type: 'heading',
+        level: typeof r.level === 'number' ? r.level : 3,
+        text: text(r.text),
+      };
+    case 'table':
+      // One string per cell, so a column never shifts.
+      return {
+        type: 'table',
+        header: list(r.header).map(text),
+        rows: list(r.rows)
+          .slice(0, MAX_ROWS)
+          .map((row) => list(row).map(text)),
+      };
+    case 'bullets':
+    case 'ordered':
+      return { type: r.type, items: texts(r.items) };
+    case 'code':
+      return { type: 'code', lang: text(r.lang), code: text(r.code) };
+    case 'text':
+      return { type: 'text', text: text(r.text) };
+    default:
+      return null;
+  }
+}
+
+/** One document of a server answer, rebuilt field by field; null when it names none. */
+export function toArtifactView(raw: unknown): ArtifactView | null {
+  const r = record(raw);
+  const id = text(r.id);
+  if (!ID_RE.test(id)) return null;
+  const known = texts(r.known).filter((k) => ID_RE.test(k));
+  return {
+    id,
+    kind: text(r.kind),
+    type: text(r.type),
+    name: text(r.name) || id,
+    status: text(r.status),
+    openQuestions: typeof r.openQuestions === 'number' ? r.openQuestions : 0,
+    frontMatter: list(r.frontMatter).map((line) => {
+      const l = record(line);
+      return {
+        key: text(l.key),
+        values: list(l.values).map((v) => {
+          const value = record(v);
+          const linked = text(value.id);
+          return {
+            text: text(value.text),
+            ...(ID_RE.test(linked) && known.includes(linked) ? { id: linked } : {}),
+          };
+        }),
+      };
+    }),
+    sections: list(r.sections).map((section) => {
+      const sec = record(section);
+      return {
+        heading: text(sec.heading),
+        blocks: list(sec.blocks)
+          .slice(0, MAX_BLOCKS)
+          .map(toBlock)
+          .filter((b): b is ArtifactBlock => b !== null),
+      };
+    }),
+    known,
+  };
+}
+
 /** Ask the kodi server for one piece of a project's data. */
-async function ask(project: string, what: 'board' | 'documents'): Promise<unknown> {
+async function ask(project: string, what: string): Promise<unknown> {
   const base = serverUrl();
   if (base === null) throw new Error('the board was started without its kodi server');
   const res = await fetch(`${base}/__kodi/projects/${encodeURIComponent(project)}/${what}.json`, {
     cache: 'no-store',
   });
   const body: unknown = await res.json();
-  if (!res.ok) throw new Error(text(record(body).error) || `the kodi server answered ${res.status}`);
+  if (!res.ok)
+    throw new Error(text(record(body).error) || `the kodi server answered ${res.status}`);
   return body;
 }
 
@@ -154,5 +234,15 @@ export async function loadDocuments(project: string): Promise<DocumentsModel> {
     return toDocumentsModel(await ask(project, 'documents'));
   } catch (e) {
     return { hlds: [], error: reason(e) };
+  }
+}
+
+export async function loadArtifact(project: string, id: string): Promise<ArtifactResult> {
+  if (!ID_RE.test(id)) return { error: `"${id}" is not a document ID` };
+  try {
+    const artifact = toArtifactView(await ask(project, `documents/${id}`));
+    return artifact ? { artifact } : { error: `${id} could not be read` };
+  } catch (e) {
+    return { error: reason(e) };
   }
 }

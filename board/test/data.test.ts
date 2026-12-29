@@ -2,7 +2,15 @@
 // fixed column order, and never an exception.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyBoard, loadBoard, loadDocuments, toBoardModel, toDocumentsModel } from '@/lib/data';
+import {
+  emptyBoard,
+  loadArtifact,
+  loadBoard,
+  loadDocuments,
+  toArtifactView,
+  toBoardModel,
+  toDocumentsModel,
+} from '@/lib/data';
 
 const ORIGINAL_URL = process.env.KODI_SERVER_URL;
 
@@ -62,8 +70,9 @@ describe('toBoardModel', () => {
   });
 
   it('keeps every field the model names', () => {
-    expect(toBoardModel({ columns: [{ status: 'Pending', tickets: [TICKET] }] }).columns[0].tickets[0])
-      .toEqual(TICKET);
+    expect(
+      toBoardModel({ columns: [{ status: 'Pending', tickets: [TICKET] }] }).columns[0].tickets[0],
+    ).toEqual(TICKET);
   });
 
   it('takes the status from the column, and drops what the model does not name', () => {
@@ -85,13 +94,17 @@ describe('toBoardModel', () => {
       expect(toBoardModel(raw)).toEqual(emptyBoard());
     }
     const [ticket] = toBoardModel({
-      columns: [{ status: 'Pending', tickets: [{ key: 'TASK-0001', dependsOn: [1, 'TASK-0002'] }, {}] }],
+      columns: [
+        { status: 'Pending', tickets: [{ key: 'TASK-0001', dependsOn: [1, 'TASK-0002'] }, {}] },
+      ],
     }).columns[0].tickets;
     expect(ticket).toMatchObject({ key: 'TASK-0001', name: 'TASK-0001', dependsOn: ['TASK-0002'] });
   });
 
   it('carries the reason statuses could not be read', () => {
-    expect(toBoardModel({ columns: [], error: 'az: not logged in' }).error).toBe('az: not logged in');
+    expect(toBoardModel({ columns: [], error: 'az: not logged in' }).error).toBe(
+      'az: not logged in',
+    );
   });
 });
 
@@ -118,7 +131,10 @@ describe('toDocumentsModel', () => {
 
   it('drops a node without an ID and fields the model does not name', () => {
     const model = toDocumentsModel({
-      hlds: [{ ...node('HLD-0001', [{ name: 'no id' }, node('PRD-0001')]), path: '/etc/passwd' }, {}],
+      hlds: [
+        { ...node('HLD-0001', [{ name: 'no id' }, node('PRD-0001')]), path: '/etc/passwd' },
+        {},
+      ],
     });
     expect(model.hlds).toHaveLength(1);
     expect(model.hlds[0].children.map((c) => c.id)).toEqual(['PRD-0001']);
@@ -139,7 +155,75 @@ describe('toDocumentsModel', () => {
   });
 });
 
+describe('toArtifactView', () => {
+  const RAW = {
+    id: 'PRD-0001',
+    kind: 'prd',
+    type: 'feature',
+    name: 'Opt-in',
+    status: 'approved',
+    openQuestions: 1,
+    frontMatter: [
+      { key: 'derived_from', values: [{ text: 'HLD-0001', id: 'HLD-0001' }] },
+      { key: 'related_adrs', values: [{ text: 'ADR-0009', id: 'ADR-0009' }] },
+      { key: 'author', values: [{ text: 'Ana', id: 'javascript:alert(1)' }] },
+    ],
+    sections: [
+      {
+        heading: '1. Overview',
+        blocks: [
+          { type: 'table', header: ['a', 7], rows: [['x', null]] },
+          { type: 'html', html: '<script>' },
+          { type: 'bullets', items: ['one'] },
+        ],
+      },
+    ],
+    known: ['HLD-0001', 'PRD-0001', 'not an id'],
+  };
+
+  it('keeps a link only on a value naming a known document ID', () => {
+    const view = toArtifactView(RAW)!;
+    expect(view.frontMatter.map((l) => l.values)).toEqual([
+      [{ text: 'HLD-0001', id: 'HLD-0001' }],
+      [{ text: 'ADR-0009' }],
+      [{ text: 'Ana' }],
+    ]);
+    expect(view.known).toEqual(['HLD-0001', 'PRD-0001']);
+  });
+
+  it('rebuilds the blocks field by field and drops a kind it does not know', () => {
+    expect(toArtifactView(RAW)!.sections[0].blocks).toEqual([
+      { type: 'table', header: ['a', ''], rows: [['x', '']] },
+      { type: 'bullets', items: ['one'] },
+    ]);
+  });
+
+  it('refuses an answer that names no document', () => {
+    expect(toArtifactView({ ...RAW, id: '../etc' })).toBeNull();
+    expect(toArtifactView(null)).toBeNull();
+  });
+});
+
 describe('loading from the kodi server', () => {
+  it('asks for one document by ID, and only for an ID', async () => {
+    const fetchMock = answer({ id: 'HLD-0001', name: 'Foundation', known: ['HLD-0001'] });
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await loadArtifact('shop', 'HLD-0001');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:41000/__kodi/projects/shop/documents/HLD-0001.json',
+      { cache: 'no-store' },
+    );
+    expect('artifact' in result && result.artifact.name).toBe('Foundation');
+    expect(await loadArtifact('shop', '../board')).toEqual({
+      error: '"../board" is not a document ID',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', answer({ error: 'no document "HLD-0009" in this project' }, 404));
+    expect(await loadArtifact('shop', 'HLD-0009')).toEqual({
+      error: 'no document "HLD-0009" in this project',
+    });
+  });
+
   it('asks the server that owns the board for the project', async () => {
     const fetchMock = answer({ columns: [{ status: 'Pending', tickets: [TICKET] }] });
     vi.stubGlobal('fetch', fetchMock);
