@@ -47,8 +47,19 @@ beforeAll(async () => {
   const root = join(mkdtempSync(join(tmpdir(), 'kodi-board-')), 'shop');
   mkdirSync(join(root, '.claude'), { recursive: true });
   writeFileSync(join(root, '.claude', 'kodi-dev.yaml'), 'provider: local\n');
-  mkdirSync(join(root, 'docs', 'tickets'), { recursive: true });
-  writeFileSync(join(root, 'docs', 'tickets', 'status.yaml'), 'tickets: []\n');
+  const folder = join(root, 'docs', 'hld', '0001-checkout');
+  mkdirSync(join(folder, 'tickets'), { recursive: true });
+  writeFileSync(
+    join(folder, 'hld-0001-checkout.md'),
+    '---\nid: HLD-0001\nslug: checkout\nname: Checkout\nartifact: hld\ntype: feature\n' +
+      'status: approved\nopen_questions: 0\n---\n\n# Checkout\n',
+  );
+  writeFileSync(
+    join(folder, 'tickets', 'task-0001-cart-total.md'),
+    '---\nid: TASK-0001\nslug: cart-total\nname: Cart total\nartifact: ticket\ntype: task\n' +
+      'status: In progress\nopen_questions: 0\nderived_from: []\nrelated_adrs: []\n' +
+      'depends_on: []\n---\n\n# Cart total\n',
+  );
   registerProject(root);
   board = new Board(home);
   server = createKodiServer('9.9.9', board);
@@ -71,6 +82,20 @@ describe('the board on the kodi server', () => {
     expect((await get(asset!)).status).toBe(200);
   }, 30_000);
 
+  it('draws the tickets the kodi server reads from the HLD folders', async () => {
+    const page = await get('/shop/tickets');
+    expect(page.body).toContain('TASK-0001');
+    expect(page.body).toContain('Cart total');
+  }, 30_000);
+
+  it('serves /<project>/documents, with each HLD', async () => {
+    const page = await get('/shop/documents');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('HLD-0001');
+    expect(page.body).toContain('Checkout');
+    expect(page.body).toMatch(/1(?:<!-- -->)? ticket/);
+  }, 30_000);
+
   it("streams the project's changes at /<project>/tickets/events", async () => {
     const events = await get('/shop/tickets/events');
     expect(events.status).toBe(200);
@@ -79,6 +104,7 @@ describe('the board on the kodi server', () => {
 
   it('is 404 for a project kodi does not know', async () => {
     expect((await get('/nobody/tickets')).status).toBe(404);
+    expect((await get('/nobody/documents')).status).toBe(404);
   }, 30_000);
 
   it('stops the board when the server stops', async () => {

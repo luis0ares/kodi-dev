@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kodi server states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#4f46e5}
+</style>
+</helmet>
+<div style="width: 1200px; height: 900px; box-sizing: border-box; padding: 40px; background: #f4f4f5; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 13px; color: #18181b; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+
+<section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #71717a">Empty · Tickets</div>
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Tickets</h1>
+<div style="flex: 1 1 auto; border: 1px dashed #d4d4d8; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" stroke-width="1.6"><rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="10" y="4" width="5" height="10" rx="1.5"></rect><rect x="17" y="4" width="4" height="13" rx="1.5"></rect></svg>
+<div style="font-weight: 600">No tickets yet</div>
+<div style="color: #71717a; max-width: 320px">Tickets are created from an HLD once it and everything derived from it is approved.</div>
+<code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 6px; padding: 6px 10px">/kodi-tasks HLD-0003</code>
+</div>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #71717a">Loading · Documents</div>
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Documents</h1>
+<div role="status" aria-label="Loading documents" style="border: 1px solid #e4e4e7; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; gap: 10px; align-items: center; padding: 12px; border-bottom: 1px solid #e4e4e7"><div style="width: 64px; height: 10px; border-radius: 4px; background: #ececef"></div><div style="width: 180px; height: 12px; border-radius: 4px; background: #e4e4e7"></div><div style="margin-left: auto; width: 70px; height: 10px; border-radius: 4px; background: #ececef"></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 9px 12px 9px 40px"><div style="width: 64px; height: 10px; border-radius: 4px; background: #ececef"></div><div style="width: 220px; height: 10px; border-radius: 4px; background: #f0f0f2"></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 9px 12px 9px 40px"><div style="width: 64px; height: 10px; border-radius: 4px; background: #ececef"></div><div style="width: 160px; height: 10px; border-radius: 4px; background: #f0f0f2"></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 12px; border-top: 1px solid #e4e4e7"><div style="width: 64px; height: 10px; border-radius: 4px; background: #ececef"></div><div style="width: 200px; height: 12px; border-radius: 4px; background: #e4e4e7"></div></div>
+</div>
+<p style="margin: 0; color: #71717a">Shown only on the first load. A live update keeps the page as it is and swaps the rows that changed.</p>
+</section>
+
+<section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #71717a">Error · Tickets, remote board unreachable</div>
+<div role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex: 0 0 auto; margin-top: 1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+<div><b>Azure DevOps could not be reached.</b> Showing the tickets as the files hold them; statuses may be out of date. <span style="text-decoration: underline; cursor: pointer">Try again</span></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="border: 1px solid #e4e4e7; border-radius: 9px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px"><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #71717a">TASK-0003</span><span style="font-weight: 500">Remember email on sign-in</span><span style="font-size: 11px; color: #a1a1aa">status unknown</span></div>
+<div style="border: 1px solid #e4e4e7; border-radius: 9px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px"><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #71717a">TASK-0004</span><span style="font-weight: 500">Two-phase staff login</span><span style="font-size: 11px; color: #a1a1aa">status unknown</span></div>
+</div>
+<div role="alert" style="padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b">The kodi server is not running. Start it with <code style="font-family: 'JetBrains Mono', ui-monospace, monospace">kodi server</code>.</div>
+</section>
+
+<section style="background: #111113; border: 1px solid #232328; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px; color: #ededef">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8b8b94">Error · Sheet, dark theme</div>
+<div style="display: flex; align-items: center; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #232328">
+<span style="width: 26px; height: 26px; border: 1px solid #232328; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center">←</span>
+<span style="width: 26px; height: 26px; border: 1px solid #232328; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; opacity: .35">→</span>
+<span style="font-size: 11px; color: #8b8b94; margin-left: 6px">2 / 2</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #8b8b94; padding: 2px 6px">PRD-0006</span><span style="color: #5c5c66">›</span><span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; padding: 2px 6px; border-radius: 5px; background: #ededef; color: #09090b">ADR-0099</span>
+</div>
+<div role="alert" style="padding: 12px 14px; border-radius: 8px; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); color: #fcd34d">
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; margin-bottom: 4px">ADR-0099</div>
+No document "ADR-0099" in this project. It may have been renamed; go back to the document that linked it.
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-weight: 600">13. Diagrams</div>
+<pre style="margin: 0; padding: 10px 12px; border-radius: 8px; background: #18181c; border: 1px solid #232328; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #c4c4cc; white-space: pre-wrap">flowchart LR
+  Staff --> SignIn[Sign-in form
+  SignIn --> Session</pre>
+<div style="font-size: 12px; color: #f59e0b">This diagram could not be drawn: Parse error on line 2, expecting ']'</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

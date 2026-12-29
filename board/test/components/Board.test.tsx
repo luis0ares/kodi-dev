@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-// Board-level component tests: the four fixed columns + order (R-012), per-column
-// live count + status color (§4), the in-column vs board-level empty registers
-// (§7 registers 1 & 2), and the read-only invariant (R-014 — no mutation surface,
+// Board-level component tests: the four fixed columns + order, per-column
+// live count + status color, the in-column vs board-level empty registers
+// (registers 1 & 2), and the read-only invariant (no mutation surface,
 // disclosure buttons are the only interactive controls).
 
 import '@testing-library/jest-dom/vitest';
@@ -14,14 +14,14 @@ import { ORDERED_LABELS, boardWith, emptyBoardModel, makeTicket } from './fixtur
 
 afterEach(cleanup);
 
-/** The count `badge` inside a column section (the tinted §2.2 accent). */
-function badgeIn(section: HTMLElement): HTMLElement {
-  const badge = section.querySelector('.badge');
-  if (!badge) throw new Error('column has no count badge');
-  return badge as HTMLElement;
+/** The live count beside a column's heading. */
+function countIn(section: HTMLElement): HTMLElement {
+  const count = section.querySelector('[data-column-count]');
+  if (!count) throw new Error('column has no count');
+  return count as HTMLElement;
 }
 
-describe('Board — four fixed columns in enum order (R-012)', () => {
+describe('Board — four fixed columns in enum order', () => {
   it('renders all four verbatim status labels, always, in fixed order', () => {
     // Some columns populated, some empty — order must NOT follow the data.
     const model = boardWith(
@@ -35,7 +35,7 @@ describe('Board — four fixed columns in enum order (R-012)', () => {
     expect(headings.map((h) => h.textContent)).toEqual([...ORDERED_LABELS]);
   });
 
-  it('renders every column even when empty, with a live count badge', () => {
+  it('renders every column even when empty, with a live count', () => {
     const model = boardWith(
       makeTicket({ key: 'KODI-001', status: 'Pending' }),
       makeTicket({ key: 'KODI-002', status: 'Pending' }),
@@ -50,7 +50,7 @@ describe('Board — four fixed columns in enum order (R-012)', () => {
     sections.forEach((section, i) => {
       const heading = within(section).getByRole('heading', { level: 2 });
       expect(heading).toHaveTextContent(ORDERED_LABELS[i]);
-      expect(badgeIn(section)).toHaveTextContent(expectedCounts[i]);
+      expect(countIn(section)).toHaveTextContent(expectedCounts[i]);
     });
   });
 
@@ -66,38 +66,36 @@ describe('Board — four fixed columns in enum order (R-012)', () => {
   });
 });
 
-describe('Board — status → color mapping on the count badge (§4)', () => {
-  it('tints each column badge and top edge with its status color', () => {
+describe('Board — status → color of each column', () => {
+  it('heads each column with the colored dot of its status', () => {
     render(<Board model={emptyBoardModel()} />);
     const sections = screen.getAllByRole('group');
 
-    const badgeColors = ['badge-neutral', 'badge-info', 'badge-warning', 'badge-success'];
-    const topColors = ['border-t-neutral', 'border-t-info', 'border-t-warning', 'border-t-success'];
-
     sections.forEach((section, i) => {
-      expect(badgeIn(section)).toHaveClass(badgeColors[i]);
-      expect(section).toHaveClass(topColors[i]);
+      const dot = section.querySelector('.kd-status');
+      expect(dot).toHaveAttribute('data-status', ORDERED_LABELS[i]);
+      expect(dot).toHaveAttribute('title', ORDERED_LABELS[i]);
     });
   });
 
-  it('uses no reserved-`primary` btn/badge anywhere on the board (§4)', () => {
+  it('uses no reserved-`primary` btn/badge anywhere on the board', () => {
     const { container } = render(
-      boardTree(makeTicket({ key: 'KODI-001', prUrl: 'https://example.com/pr/1' })),
+      boardTree(makeTicket({ key: 'KODI-001', pr: 'https://example.com/pr/1' })),
     );
     expect(container.querySelector('.btn-primary')).toBeNull();
     expect(container.querySelector('.badge-primary')).toBeNull();
   });
 });
 
-describe('Board — empty-board register (§7 register 2) is distinct from register 1', () => {
-  it('shows the board-level "No tickets yet." hint naming `kodi tickets create`', () => {
+describe('Board — empty-board register is distinct from register 1', () => {
+  it('shows the board-level "No tickets yet." hint naming `/kodi-tasks`', () => {
     render(<Board model={emptyBoardModel()} />);
 
-    // KODI-014 adds an always-present polite announcer (also role="status"), so the
+    // The board has an always-present polite announcer (also role="status"), so the
     // empty-board hint is no longer the ONLY status region — select it by its content.
     const hint = screen.getByText('No tickets yet.').closest('[role="status"]') as HTMLElement;
     expect(hint).toHaveTextContent('No tickets yet.');
-    expect(hint).toHaveTextContent('kodi tickets create');
+    expect(hint).toHaveTextContent('/kodi-tasks creates them from an approved HLD');
     // Informational, NOT error-styled — must not look like register 4.
     expect(hint.className).not.toContain('alert-error');
     // Register 1 placeholders still render in each of the four empty columns.
@@ -108,7 +106,7 @@ describe('Board — empty-board register (§7 register 2) is distinct from regis
     render(<Board model={boardWith(makeTicket({ key: 'KODI-001', status: 'Done' }))} />);
     expect(screen.queryByText('No tickets yet.')).toBeNull();
     // The board-level hint is absent; the ONLY remaining status region is the
-    // always-present KODI-014 announcer (§5.3), which is sr-only and empty at rest.
+    // always-present announcer, which is sr-only and empty at rest.
     const statuses = screen.getAllByRole('status');
     expect(statuses).toHaveLength(1);
     expect(statuses[0]).toHaveClass('sr-only');
@@ -116,10 +114,10 @@ describe('Board — empty-board register (§7 register 2) is distinct from regis
   });
 });
 
-describe('Board — read-only (R-014): no mutation surface', () => {
+describe('Board — read-only: no mutation surface', () => {
   it('renders no form and no mutation inputs; opening a card modal surfaces none', async () => {
     const model = boardWith(
-      makeTicket({ key: 'KODI-001', status: 'Pending', prUrl: 'https://example.com/pr/1' }),
+      makeTicket({ key: 'KODI-001', status: 'Pending', pr: 'https://example.com/pr/1' }),
       makeTicket({ key: 'KODI-002', status: 'Done' }),
     );
     const { container } = render(<Board model={model} />);

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-// live-update-ux — the KODI-014 live-update UX polish suite.
+// live-update-ux — the live-update UX polish suite.
 //
-// This slice sits ON TOP of the KODI-013 SSE transport: a move is detected by
+// This slice sits ON TOP of the SSE transport: a move is detected by
 // ticket.key, the landed card runs a FLIP + a one-shot arrival highlight, and a
 // SINGLE polite ARIA-live region announces the move. This file drives the REAL
 // integrated live path (LiveBoard + a fake EventSource + a mocked getBoard) so the
@@ -98,16 +98,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// --- Column addressing (fixed R-012 enum order), identical to LiveBoard.test.tsx.
+// --- Column addressing (fixed enum order), identical to LiveBoard.test.tsx.
 const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
 function column(label: keyof typeof COL): HTMLElement {
-  return screen.getAllByRole('group')[COL[label]];
+  return screen.getByRole('group', { name: label });
 }
 
 /** The single visually-hidden polite live region (the board announcer). */
 function liveRegion(container: HTMLElement): HTMLElement {
   const nodes = container.querySelectorAll<HTMLElement>('[aria-live="polite"]');
-  expect(nodes).toHaveLength(1); // §5.3 — exactly ONE region for the whole board
+  expect(nodes).toHaveLength(1); // exactly ONE region for the whole board
   return nodes[0];
 }
 
@@ -144,16 +144,16 @@ async function expireArrival(): Promise<void> {
 
 /** Render the live wrapper and hand back the container for node lookups. */
 function renderLive(initial: BoardModel) {
-  return render(<LiveBoard initialModel={initial} />);
+  return render(<LiveBoard initialModel={initial} project="shop" />);
 }
 
 // ---------------------------------------------------------------------------
 // 1. MOVE → TRANSITION BY KEY
 // ---------------------------------------------------------------------------
-describe('KODI-014 — move is tracked by ticket.key (transition, not recreate)', () => {
+describe('live update — move is tracked by ticket.key (transition, not recreate)', () => {
   it('re-parents the SAME keyed element to the new column and marks it arriving', async () => {
-    const mover = makeTicket({ key: 'KODI-042', title: 'Wire it up', status: 'Pending' });
-    const stayer = makeTicket({ key: 'KODI-007', title: 'Stays put', status: 'Done' });
+    const mover = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
+    const stayer = makeTicket({ key: 'KODI-007', name: 'Stays put', status: 'Done' });
     getBoardMock.mockResolvedValue(boardWith({ ...mover, status: 'Done' }, stayer));
 
     const { container } = renderLive(boardWith(mover, stayer));
@@ -181,7 +181,7 @@ describe('KODI-014 — move is tracked by ticket.key (transition, not recreate)'
 // ---------------------------------------------------------------------------
 // 2. LIVE COLUMN COUNTS
 // ---------------------------------------------------------------------------
-describe('KODI-014 — column count badges track the move', () => {
+describe('live update — column count badges track the move', () => {
   it('decrements the source column and increments the destination', async () => {
     const mover = makeTicket({ key: 'KODI-042', status: 'Pending' });
     getBoardMock.mockResolvedValue(boardWith({ ...mover, status: 'Done' }));
@@ -202,7 +202,7 @@ describe('KODI-014 — column count badges track the move', () => {
 // ---------------------------------------------------------------------------
 // 3. ONE-SHOT ARRIVAL HIGHLIGHT (self-decays, no persistence, no alerting)
 // ---------------------------------------------------------------------------
-describe('KODI-014 — arrival highlight is a self-decaying one-shot', () => {
+describe('live update — arrival highlight is a self-decaying one-shot', () => {
   it('applies kodi-arriving + the NEW column status tint, then removes it after ~2s', async () => {
     const mover = makeTicket({ key: 'KODI-042', status: 'Pending' });
     getBoardMock.mockResolvedValue(boardWith({ ...mover, status: 'Done' }));
@@ -253,7 +253,7 @@ describe('KODI-014 — arrival highlight is a self-decaying one-shot', () => {
 // ---------------------------------------------------------------------------
 // 4. REDUCED-MOTION SWAP (static tint path, no JS FLIP transform)
 // ---------------------------------------------------------------------------
-describe('KODI-014 — prefers-reduced-motion honored', () => {
+describe('live update — prefers-reduced-motion honored', () => {
   it('still marks arriving + announces, but applies NO inline FLIP transform', async () => {
     // Report reduce:true for the media query the Board probes.
     window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -308,7 +308,7 @@ describe('KODI-014 — prefers-reduced-motion honored', () => {
 // ---------------------------------------------------------------------------
 // 5. ARIA LIVE REGION (single, polite, terse, combined for multi-move)
 // ---------------------------------------------------------------------------
-describe('KODI-014 — single polite ARIA-live announcer (§5.3)', () => {
+describe('live update — single polite ARIA-live announcer', () => {
   it('is silent on initial render (nothing has moved yet)', () => {
     getBoardMock.mockResolvedValue(boardWith());
     const { container } = renderLive(
@@ -374,9 +374,9 @@ describe('KODI-014 — single polite ARIA-live announcer (§5.3)', () => {
 // ---------------------------------------------------------------------------
 // 6. THE OPEN DETAIL MODAL SURVIVES A MOVE, and coexists with the arrival highlight
 // ---------------------------------------------------------------------------
-describe('KODI-014 — the open detail modal survives a move (KODI-010 unregressed)', () => {
+describe('live update — the open detail modal survives a move', () => {
   it('keeps the dialog open across the move AND shows the arrival highlight together', async () => {
-    const mover = makeTicket({ key: 'KODI-042', title: 'Wire it up', status: 'Pending' });
+    const mover = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
     getBoardMock.mockResolvedValue(boardWith({ ...mover, status: 'Done' }));
 
     const { container } = renderLive(boardWith(mover));
@@ -400,7 +400,7 @@ describe('KODI-014 — the open detail modal survives a move (KODI-010 unregress
 // ---------------------------------------------------------------------------
 // 7. matchMedia guard robustness (a missing API can't break the SSE render path)
 // ---------------------------------------------------------------------------
-describe('KODI-014 — prefersReducedMotion() is SSR/test-safe', () => {
+describe('live update — prefersReducedMotion() is SSR/test-safe', () => {
   it('returns false and does NOT throw when window.matchMedia is absent', () => {
     // jsdom default: no matchMedia. Prove the probe degrades gracefully.
     expect('matchMedia' in window).toBe(false);

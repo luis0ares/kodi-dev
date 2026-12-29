@@ -1,12 +1,12 @@
 import { Command } from 'commander';
-import { registerAddCommand } from './commands/add.js';
 import { registerArtifactsCommand } from './commands/artifacts.js';
 import { registerGateCommand } from './commands/gate.js';
 import { registerHookCommand } from './commands/hook.js';
 import { registerInitCommand } from './commands/init.js';
 import { registerPrCommand } from './commands/pr.js';
 import { registerServerCommand } from './commands/server.js';
-import { registerGuardCommand, registerTicketsCommand } from './commands/tickets.js';
+import { registerSpecCommand } from './commands/spec.js';
+import { registerTicketsCommand } from './commands/tickets.js';
 import { registerUpdateCommand } from './commands/update.js';
 import { registerUpgradeCommand } from './commands/upgrade.js';
 import { checkForUpdate } from './update-check.js';
@@ -20,15 +20,14 @@ program
   .description(description)
   .version(version, '-v, --version', 'output the current version');
 
+registerSpecCommand(program);
 registerTicketsCommand(program);
-registerGuardCommand(program);
 registerPrCommand(program);
 registerArtifactsCommand(program, version);
 registerServerCommand(program, version);
 registerGateCommand(program);
 registerHookCommand(program);
 registerInitCommand(program);
-registerAddCommand(program);
 registerUpdateCommand(program, name, version);
 registerUpgradeCommand(program, name, version);
 

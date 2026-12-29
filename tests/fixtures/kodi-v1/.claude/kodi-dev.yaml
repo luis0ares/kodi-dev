@@ -1,0 +1,12 @@
+provider: local
+kodiVersion: 1.17.0
+prefix: KODI
+paths:
+  design: docs/artifacts
+  prd: docs/prd
+  plan: docs/plan
+  adr: docs/adr
+  tickets: docs/tickets
+  autopilot: docs/autopilot
+  security: docs/security
+  diagrams: docs/diagrams

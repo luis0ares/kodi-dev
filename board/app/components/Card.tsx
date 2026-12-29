@@ -1,64 +1,73 @@
-// Card — the ticket scan unit (design-system §2.3, research §2). The card face is
-// now a single click target that shows ONLY the ticket identity (key + title) and
-// the driver/dependency TAGS; every heavier §7 field is read in the Board-level
-// TicketModal opened by `onOpen` (progressive disclosure via a dialog, not an inline
-// collapse). The trigger is a native <button> (button semantics, keyboard-operable),
-// and opening is VIEW-STATE only — no mutation, no disk write (R-014).
+// Card — the ticket scan unit. The card face is a single click target that shows the
+// ticket's identity (key + name), its HLD, how far its sub tasks are (a bar), and the
+// tickets it waits for. Everything heavier is read in the Board-level
+// TicketModal opened by `onOpen`. The trigger is a native <button> (button semantics,
+// keyboard-operable), and opening is view-state only — no mutation, no disk write.
 //
-// §7 fields ONLY. Absence renders NOTHING (§3): no "—"/"None"/placeholder for any
-// absent optional field. All strings render as TEXT NODES (React auto-escape) —
-// no dangerouslySetInnerHTML, no markdown-to-HTML (security req 1).
+// Absence renders NOTHING: no "—"/"None" placeholder for an absent field. All strings
+// render as TEXT NODES (React auto-escape) — no dangerouslySetInnerHTML, no
+// markdown-to-HTML.
 
 import type { BoardTicket } from '@/lib/tickets/types';
-import { STATUS_ARRIVE, STATUS_LEFT, hasText } from './ui';
+import { STATUS_ARRIVE } from './ui';
 
 interface CardProps {
   ticket: BoardTicket;
   /**
-   * One-shot arrival highlight (§5.2 / design-system §2.3 Card contract). EPHEMERAL
-   * UI state only — a brief settle/pulse tint in the new column's status color that
-   * auto-expires (~2s) via a Board timer. Never a persistent model flag.
+   * One-shot arrival highlight. EPHEMERAL UI state only — a brief settle/pulse tint in
+   * the new column's status color that auto-expires (~2s) via a Board timer. Never a
+   * persistent model flag.
    */
   arriving: boolean;
   /** Open the detail modal for this ticket (Board owns the selection state). */
   onOpen: (ticket: BoardTicket) => void;
 }
 
+/** A sub task counts as settled when it is done or was promoted to its own ticket. */
+export function settledSubTasks(ticket: BoardTicket): number {
+  return ticket.subTasks.filter((s) => s.status === 'done' || s.status.startsWith('promoted to '))
+    .length;
+}
+
 export function Card({ ticket, arriving, onOpen }: CardProps) {
-  const depCount = ticket.dependencies.length;
-  const hasSec = hasText(ticket.drivers.security);
-  // ADR/PRD chips were dropped from the card face (they read as noise on every
-  // card); the full driver references still live in the detail modal. The face
-  // keeps only the dependency count and the security chip.
-  const hasMeta = depCount > 0 || hasSec;
+  const subTasks = ticket.subTasks.length;
+  const settled = settledSubTasks(ticket);
 
   return (
-    // Thin LEFT status edge (accent only, §2.2), lighter card surface over the slate
-    // column. `data-ticket-key` is the STABLE handle Board's FLIP (§5.2) measures by:
-    // a live move re-parents this element across column DOM subtrees, so the animation
-    // is keyed to the ticket, not to a held (stale) node ref. When `arriving`, the
-    // one-shot tint classes fire; `motion-reduce:animate-none` drops the pulse motion
-    // under reduced motion while globals.css keeps the static tint (§5.6).
+    // `data-ticket-key` is the STABLE handle Board's FLIP measures by: a live move
+    // re-parents this element across column DOM subtrees, so the animation is keyed to
+    // the ticket, not to a held (stale) node ref. When `arriving`, the one-shot tint
+    // classes fire; `motion-reduce:animate-none` drops the pulse motion under reduced
+    // motion while globals.css keeps the static tint.
     <article
       data-ticket-key={ticket.key}
-      className={`card card-sm border-l-4 bg-base-100 shadow-sm ${STATUS_LEFT[ticket.status]} ${
+      className={`rounded-box border border-base-300 bg-base-100 hover:border-base-content/30 ${
         arriving ? `kodi-arriving ${STATUS_ARRIVE[ticket.status]} motion-reduce:animate-none` : ''
       }`}
     >
       <button
         type="button"
         onClick={() => onOpen(ticket)}
-        className="flex w-full cursor-pointer flex-col gap-2 p-3 text-left"
+        aria-label={`${ticket.key} ${ticket.name}`}
+        className="flex w-full cursor-pointer flex-col gap-2 px-3 py-2.5 text-left"
       >
-        <span className="flex items-baseline gap-2">
-          <span className="font-mono text-xs break-words opacity-70">{ticket.key}</span>
-          <span className="font-semibold break-words">{ticket.title}</span>
+        <span className="flex items-center gap-2 font-mono text-xs opacity-60">
+          <span className="break-words">{ticket.key}</span>
+          {ticket.hld && <span className="ml-auto">{ticket.hld}</span>}
         </span>
+        <span className="font-medium break-words">{ticket.name}</span>
 
-        {hasMeta && (
-          <span className="flex flex-wrap gap-1">
-            {depCount > 0 && <span className="badge badge-sm badge-ghost">{depCount} deps</span>}
-            {hasSec && <span className="badge badge-sm badge-outline">SEC</span>}
+        {subTasks > 0 && (
+          <span className="flex items-center gap-2" title={`${settled} of ${subTasks} sub tasks settled`}>
+            <progress className="progress progress-primary h-1 flex-1" value={settled} max={subTasks} />
+            <span className="text-xs opacity-60">
+              {settled}/{subTasks}
+            </span>
+          </span>
+        )}
+        {ticket.dependsOn.length > 0 && (
+          <span className="text-xs opacity-60">
+            after <span className="font-mono">{ticket.dependsOn.join(', ')}</span>
           </span>
         )}
       </button>

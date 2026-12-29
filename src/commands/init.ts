@@ -22,7 +22,6 @@ import {
   type ArtifactKind,
   type ArtifactPaths,
   type BoardConfig,
-  type ProviderName,
 } from '../config.js';
 import { DEFAULT_COLUMNS } from '../providers/azure.js';
 import {
@@ -69,7 +68,6 @@ export const KODI_HOOKS: Array<{
   { event: 'SessionStart', matcher: SESSION_MATCHER, hook: { command: HOOK_COMMAND } },
   // Scoped checks can take minutes; the default command timeout would cut them off.
   { event: 'Stop', hook: { command: 'kodi hook stop-gate', timeout: 1800 } },
-  { event: 'PreToolUse', matcher: 'Bash', hook: { command: 'kodi hook guard-gate' } },
   {
     event: 'PreToolUse',
     matcher: 'Bash',
@@ -82,6 +80,9 @@ export const KODI_HOOKS: Array<{
   },
   { event: 'PostToolUse', matcher: EDIT_MATCHER, hook: { command: 'kodi hook format' } },
 ];
+
+/** Hooks an older kodi wired and this one no longer has; every init unwires them. */
+export const RETIRED_HOOKS = ['kodi hook guard-gate'];
 
 /**
  * Re-assert ONE command hook under `event`, with an optional tool `matcher`. Every
@@ -117,12 +118,23 @@ export function mergeSessionStartHook(settings: Record<string, any>): boolean {
 }
 
 /**
- * Re-assert every hook in {@link KODI_HOOKS}. Applying one hook moves its entry last,
+ * Re-assert every hook in {@link KODI_HOOKS}, after unwiring the retired ones. Applying
+ * one hook moves its entry last,
  * so change is judged on the whole block, not per hook: a re-run over an already
  * current block lands every entry back where it was.
  */
 export function mergeHooks(settings: { hooks?: Record<string, HookEntry[]> }): boolean {
   const before = JSON.stringify(settings.hooks ?? {});
+  for (const [event, entries] of Object.entries(settings.hooks ?? {})) {
+    const kept = entries
+      .map((e) => ({
+        ...e,
+        hooks: (e.hooks ?? []).filter((h) => !RETIRED_HOOKS.includes(h.command)),
+      }))
+      .filter((e) => e.hooks.length > 0);
+    if (kept.length) settings.hooks![event] = kept;
+    else delete settings.hooks![event];
+  }
   for (const h of KODI_HOOKS) applyHook(settings, h.event, h.hook, h.matcher);
   return JSON.stringify(settings.hooks) !== before;
 }
@@ -364,6 +376,12 @@ export const RETIRED_ASSETS = [
   '.claude/skills/kodi.autopilot',
   '.claude/skills/kodi.security',
   '.claude/skills/kodi.refactor',
+  // 2.0.0: every piece of work goes through an HLD, the build always reviews, and the
+  // reviewer checks security and the refactoring a ticket's code needs.
+  '.claude/skills/kodi-followup',
+  '.claude/skills/kodi-autopilot',
+  '.claude/skills/kodi-security',
+  '.claude/skills/kodi-refactor',
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */
@@ -380,12 +398,6 @@ function pruneRetiredAssets(root: string): string[] {
 
 export interface InstallOptions {
   assetsDir?: string;
-  /**
-   * The configured board provider. The tickets folder is the LOCAL provider's ticket
-   * store; the azure board keeps its tickets on the remote, so it is not scaffolded
-   * for azure. Defaults to `local`.
-   */
-  provider?: ProviderName;
   /** The artifact folders to scaffold; a kind left out takes its default. */
   paths?: Partial<ArtifactPaths>;
 }
@@ -431,14 +443,8 @@ export function installHarness(root: string, opts: InstallOptions = {}): string[
     ...pruneRetiredAssets(root),
   );
 
-  // The tickets folder is the local provider's store; an azure board keeps its
-  // tickets on the remote. Autopilot reports are created by the first run.
-  const provider = opts.provider ?? 'local';
   const paths = artifactPaths({ paths: opts.paths });
-  for (const kind of ARTIFACT_KINDS) {
-    if (kind === 'autopilot' || (kind === 'tickets' && provider !== 'local')) continue;
-    mkdirSync(join(root, paths[kind]), { recursive: true });
-  }
+  for (const kind of ARTIFACT_KINDS) mkdirSync(join(root, paths[kind]), { recursive: true });
 
   return changed;
 }
@@ -664,11 +670,10 @@ export async function configureBoard(
 /**
  * Ask where each kind of artifact is written, one folder at a time, each prefilled
  * with what the project already uses or the default. A folder given as a flag is not
- * asked. The tickets folder is asked only for the local board, which stores them.
+ * asked.
  */
 export async function askArtifactPaths(
   prompter: Prompter,
-  provider: ProviderName,
   current: Partial<ArtifactPaths> = {},
   given: Partial<ArtifactPaths> = {},
 ): Promise<ArtifactPaths> {
@@ -676,7 +681,6 @@ export async function askArtifactPaths(
   const out = { ...base };
   for (const kind of ARTIFACT_KINDS) {
     if (given[kind]) out[kind] = given[kind]!;
-    else if (kind === 'tickets' && provider !== 'local') continue;
     else {
       const answer = await prompter.input(`Folder for ${ARTIFACT_DESCRIPTIONS[kind]}`, base[kind]);
       out[kind] = answer.trim() || base[kind];
@@ -714,8 +718,8 @@ export function readExistingConfig(root: string): BoardConfig | undefined {
 /**
  * The whole of `kodi init` after its flags are read: configure the board, ask the
  * folders, install the harness, write the config with the version that installed it.
- * Settings init does not ask about (`worktreesDir`, `sourceBranch`, an old `prefix`)
- * are carried over from the existing config. Returns the report lines.
+ * Settings init does not ask about (`worktreesDir`, `sourceBranch`) are carried over
+ * from the existing config. Returns the report lines.
  */
 export async function runInit(
   root: string,
@@ -732,17 +736,15 @@ export async function runInit(
   const existing = readExistingConfig(root);
   const { kodiVersion: _v, paths: _p, ...existingBoard } = existing ?? { provider: 'local' };
   const board = opts.keepBoard && existing ? existingBoard : await configureBoard(prompter, opts);
-  const paths = await askArtifactPaths(prompter, board.provider, existing?.paths, opts.paths);
+  const paths = await askArtifactPaths(prompter, existing?.paths, opts.paths);
   const config: BoardConfig = {
     ...board,
     kodiVersion: opts.kodiVersion ?? KODI_VERSION,
     paths,
-    ...(existing?.prefix && board.provider === 'local' ? { prefix: existing.prefix } : {}),
     ...(existing?.worktreesDir ? { worktreesDir: existing.worktreesDir } : {}),
     ...(existing?.sourceBranch ? { sourceBranch: existing.sourceBranch } : {}),
   };
   const changed = installHarness(root, {
-    provider: config.provider,
     paths,
     assetsDir: opts.assetsDir,
   });

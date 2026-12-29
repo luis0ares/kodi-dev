@@ -1,7 +1,7 @@
 /**
  * Minimal Markdown → HTML converter. Azure DevOps stores rich-text fields
  * (System.Description) as HTML — raw Markdown renders as literal characters. This
- * covers the ticket body shape (headings, lists, checkboxes, bold, code,
+ * covers the ticket body shape (headings, lists, checkboxes, tables, bold, code,
  * paragraphs) and passes HTML comments through untouched so the canonical
  * `<!-- kodi:ticket … -->` marker survives the round-trip.
  */
@@ -19,6 +19,13 @@ function inline(s: string): string {
 export function mdToHtml(md: string): string {
   const out: string[] = [];
   let list: 'ul' | null = null;
+  let table = false;
+  const closeTable = () => {
+    if (table) {
+      out.push('</table>');
+      table = false;
+    }
+  };
   const closeList = () => {
     if (list) {
       out.push('</ul>');
@@ -37,8 +44,26 @@ export function mdToHtml(md: string): string {
     }
     if (line.trim() === '') {
       closeList();
+      closeTable();
       continue;
     }
+    if (line.trim().startsWith('|')) {
+      closeList();
+      const cells = line
+        .trim()
+        .replace(/^\||\|$/g, '')
+        .split(/(?<!\\)\|/)
+        .map((c) => c.trim().replace(/\\\|/g, '|'));
+      // The separator row under a table header carries no content.
+      if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+      if (!table) {
+        out.push('<table>');
+        table = true;
+        out.push(`<tr>${cells.map((c) => `<th>${inline(c)}</th>`).join('')}</tr>`);
+      } else out.push(`<tr>${cells.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`);
+      continue;
+    }
+    closeTable();
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
       closeList();
@@ -68,5 +93,6 @@ export function mdToHtml(md: string): string {
     out.push(`<p>${inline(line)}</p>`);
   }
   closeList();
+  closeTable();
   return out.join('\n');
 }

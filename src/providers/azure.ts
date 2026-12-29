@@ -1,34 +1,30 @@
 import type { ColumnMap } from '../config.js';
 import { execRead, execMutate } from '../exec.js';
 import { mdToHtml } from '../html.js';
+import { splitFrontMatter } from '../templates/markdown.js';
+import { renderArtifact } from '../templates/render.js';
+import type { SubTaskStatus, TicketStatus } from '../templates/ticket.js';
 import { azFileArg } from '../tmpfile.js';
-import {
-  renderTicketMarkdown,
-  slugify,
-  TicketSchema,
-  type StoredTicket,
-  type Ticket,
-  type TicketStatus,
-} from '../templates/ticket.js';
 import {
   backlogIterationName,
   listTeamIterations,
   type AzureIteration,
 } from './azure-discovery.js';
-import { readyFromActive } from './ready.js';
-import type {
-  Iteration,
-  ListOptions,
-  ReadyResult,
-  StartProvenance,
-  TicketProvider,
-  TicketRef,
-} from './types.js';
+import {
+  FileTicketProvider,
+  subTaskRows,
+  type BoardState,
+  type SubTaskRow,
+  type TicketFile,
+} from './base.js';
+import type { Iteration, ListOptions, SubTaskState, TicketView } from './types.js';
 
 /**
- * Azure DevOps Boards ticket provider. Tickets are ALWAYS created as Issue
- * work-items; the canonical ticket record rides base64-encoded inside a <pre> in
- * the description (Azure strips HTML comments) so it round-trips losslessly.
+ * Azure DevOps Boards ticket provider. The ticket is a file in the folder of its HLD,
+ * as on every provider, and an Issue work item on Boards mirrors it: the issue's
+ * title and description follow the file, and each sub task is a child Task of the
+ * issue. The file wins on content; Boards alone holds the status of the ticket and
+ * of each sub task, so the file carries none.
  *
  * `kodi init` lets the user map each status to a real BOARD COLUMN. The visible
  * `System.BoardColumn` field is a read-only computed mirror (Azure rejects writes
@@ -41,10 +37,6 @@ import type {
  * card sitting in the column it was already in. All `az` calls are proxied here;
  * mutations respect dry-run.
  */
-
-// Azure sanitizes rich-text descriptions and STRIPS HTML comments, so the
-// canonical record is stored base64-encoded inside a <pre> (which survives).
-const MARKER_RE = /kodi:ticket:([A-Za-z0-9+/=]+)/;
 
 /**
  * The per-board hidden field that POSITIONS a card within its column, e.g.
@@ -87,13 +79,13 @@ export interface IterationFilter {
  * `[System.TeamProject]` because `az boards query` does NOT honour `--project` —
  * it runs the WIQL across the whole ORGANIZATION, so without this filter a
  * multi-project org would leak every other project's Issues into `tickets list`.
- * Every field `parseWorkItem` needs is selected (Description carries the base64
- * marker) so the query batch-fetches all rows — ONE `az` call regardless of board
- * size, never a per-item `work-item show` (an N+1 that hung large boards).
+ * Every field a listing needs is selected, so the query batch-fetches all rows — ONE
+ * `az` call regardless of board size, never a per-item `work-item show` (an N+1 that
+ * hung large boards). `ids` narrows it to the work items the ticket files name.
  *
  * `excludeState` drops the Done column SERVER-SIDE, which is the whole point of a
- * not-done listing: descriptions are the bulk of the payload, so filtering after
- * the fetch would still transfer (and buffer) every finished ticket. Filtering on
+ * not-done listing: filtering after the fetch would still transfer (and buffer)
+ * every finished ticket. Filtering on
  * `System.State` rather than `System.BoardColumn` is deliberate — the board-column
  * mirror is empty for a card not yet placed, and in WIQL a `<>` comparison drops
  * empty-valued rows, which would silently hide brand-new tickets. Columns sharing
@@ -110,6 +102,7 @@ export function listWiql(
   project?: string,
   excludeState?: string,
   iteration?: IterationFilter,
+  ids?: number[],
 ): string {
   const scope = project ? ` AND [System.TeamProject] = '${wiqlLiteral(project)}'` : '';
   const notDone = excludeState ? ` AND [System.State] <> '${wiqlLiteral(excludeState)}'` : '';
@@ -121,10 +114,11 @@ export function listWiql(
         return ` AND (${under} OR ${unscheduled})`;
       })()
     : '';
+  const only = ids ? ` AND [System.Id] IN (${ids.join(', ')})` : '';
   return (
     'SELECT [System.Id], [System.Title], [System.State], [System.BoardColumn], ' +
-    '[System.Description], [System.IterationPath] ' +
-    `FROM WorkItems WHERE [System.WorkItemType] = 'Issue'${scope}${notDone}${iterationClause} ORDER BY [System.Id]`
+    '[System.IterationPath] ' +
+    `FROM WorkItems WHERE [System.WorkItemType] = 'Issue'${scope}${only}${notDone}${iterationClause} ORDER BY [System.Id]`
   );
 }
 
@@ -206,43 +200,6 @@ export function statusFromColumn(column: string, cols: ColumnMap): TicketStatus 
   return undefined;
 }
 
-/** Build the HTML description (human body + base64 canonical marker in a <pre>). */
-export function descriptionHtml(t: StoredTicket): string {
-  const canonical = Buffer.from(JSON.stringify({ ...t, key: undefined })).toString('base64');
-  return `${mdToHtml(renderTicketMarkdown(t))}\n<pre>kodi:ticket:${canonical}</pre>`;
-}
-
-/** Reconstruct a stored ticket from a work-item's id, state, and description. */
-export function parseWorkItem(
-  fields: Record<string, any>,
-  id: number,
-  cols: ColumnMap = DEFAULT_COLUMNS,
-): (StoredTicket & { iteration?: string }) | null {
-  const desc: string = fields['System.Description'] ?? '';
-  const m = MARKER_RE.exec(desc);
-  if (!m) return null;
-  let json: string;
-  try {
-    json = Buffer.from(m[1], 'base64').toString('utf-8');
-  } catch {
-    return null;
-  }
-  const parsed = TicketSchema.safeParse(JSON.parse(json));
-  if (!parsed.success) return null;
-  // Prefer the BOARD COLUMN (specific — distinguishes columns that share a state)
-  // and fall back to the raw state for items not yet placed on the board.
-  const column: string = fields['System.BoardColumn'] ?? fields['System.State'] ?? '';
-  const status = statusFromColumn(column, cols) ?? parsed.data.status;
-  const iteration = scheduledIterationName(fields['System.IterationPath']);
-  return {
-    ...parsed.data,
-    key: String(id),
-    slug: parsed.data.slug ?? slugify(parsed.data.title),
-    status,
-    ...(iteration ? { iteration } : {}),
-  };
-}
-
 /**
  * `descriptionArg` comes from {@link azFileArg}: the inline HTML everywhere, an
  * `@<file>` reference on Windows only — where an inline multi-line value is
@@ -254,6 +211,7 @@ export function createArgs(
   title: string,
   descriptionArg: string,
   state: string,
+  type: 'Issue' | 'Task' = 'Issue',
 ): string[] {
   const args = [
     'az',
@@ -263,7 +221,7 @@ export function createArgs(
     '--title',
     title,
     '--type',
-    'Issue',
+    type,
     '--fields',
     `System.State=${state}`,
     '--description',
@@ -341,7 +299,68 @@ export function updateFieldsArgs(id: string, fields: string[]): string[] {
   return args;
 }
 
-export class AzureTicketProvider implements TicketProvider {
+/** The state of a child Task for each sub task status, in the Basic process kodi drives. */
+export const SUB_TASK_STATES: Record<SubTaskStatus, string> = {
+  todo: 'To Do',
+  'in progress': 'Doing',
+  done: 'Done',
+};
+
+/** The sub task status a child Task's state stands for; an unknown state reads as todo. */
+export function subTaskStatusFromState(state: string): SubTaskStatus {
+  const hit = (Object.keys(SUB_TASK_STATES) as SubTaskStatus[]).find(
+    (k) => SUB_TASK_STATES[k] === state,
+  );
+  return hit ?? 'todo';
+}
+
+/** The title of the child Task of one sub task. */
+export function subTaskTitle(row: Pick<SubTaskRow, 'id' | 'subTask'>): string {
+  return `${row.id} — ${row.subTask}`;
+}
+
+/** The link type Boards gives a work item towards one that must finish before it. */
+const PREDECESSOR = 'System.LinkTypes.Dependency-Reverse';
+
+/**
+ * `az boards work-item relation add | remove`: link `id` to `target`. `parent` makes
+ * `id` a child of `target`; `predecessor` says `target` must finish before `id`.
+ */
+export function relationArgs(
+  action: 'add' | 'remove',
+  id: string,
+  type: 'parent' | 'predecessor',
+  target: string,
+): string[] {
+  return [
+    'az',
+    'boards',
+    'work-item',
+    'relation',
+    action,
+    '--id',
+    id,
+    '--relation-type',
+    type,
+    '--target-id',
+    target,
+    ...(action === 'remove' ? ['--yes'] : []),
+    '--output',
+    'json',
+  ];
+}
+
+/** `az boards work-item relation add`: make `child` a child of `parent`. */
+export function parentArgs(child: string, parent: string): string[] {
+  return relationArgs('add', child, 'parent', parent);
+}
+
+/** The WIQL that reads the state of a set of work items in one query. */
+export function statesWiql(ids: number[]): string {
+  return `SELECT [System.Id], [System.State] FROM WorkItems WHERE [System.Id] IN (${ids.join(', ')})`;
+}
+
+export class AzureTicketProvider extends FileTicketProvider {
   readonly name = 'azure';
   private readonly columns: ColumnMap;
   private readonly columnStates?: Record<string, string>;
@@ -359,6 +378,7 @@ export class AzureTicketProvider implements TicketProvider {
       team?: string;
     },
   ) {
+    super('azure', opts.cwd, opts.dryRun);
     this.columns = opts.columns ?? DEFAULT_COLUMNS;
     this.columnStates = opts.columnStates;
   }
@@ -427,27 +447,68 @@ export class AzureTicketProvider implements TicketProvider {
     return a;
   }
 
-  async nextId(): Promise<string> {
-    return '(assigned by azure on create)';
+  /** The work items Boards says must finish before `id`: its Predecessor links. */
+  private predecessorsOf(id: number): number[] {
+    const out = execRead([
+      'az',
+      'boards',
+      'work-item',
+      'show',
+      '--id',
+      String(id),
+      '--expand',
+      'relations',
+      '--output',
+      'json',
+      ...this.orgArgs(),
+    ]);
+    const relations: Array<{ rel?: string; url?: string }> = JSON.parse(out).relations ?? [];
+    return relations
+      .filter((r) => r.rel === PREDECESSOR)
+      .map((r) =>
+        Number(
+          String(r.url ?? '')
+            .split('/')
+            .pop(),
+        ),
+      )
+      .filter((n) => Number.isInteger(n));
   }
 
-  async create(input: Ticket): Promise<StoredTicket> {
-    const slug = input.slug ?? slugify(input.title);
-    const draft: StoredTicket = { ...input, key: '(pending)', slug };
-    // Inline HTML, except on Windows where azFileArg swaps in an `@file` ref
-    // because the `.cmd` shim truncates a multi-line argv value.
-    const descriptionArg = azFileArg(descriptionHtml(draft), 'kodi-wi-');
-    const res = execMutate(
-      createArgs(this.coords(), input.title, descriptionArg, this.stateFor(input.status)),
-      this.opts.dryRun,
-    );
-    if (!res.ran) return { ...draft, key: '(dry-run)' };
-    const id = String(JSON.parse(res.stdout).id);
-    return { ...draft, key: id };
+  /**
+   * Make the Predecessor links of a ticket's issue say what `depends_on` says: one
+   * link to the issue of each ticket it depends on, and no other. Boards is not read
+   * for a ticket that has, and had, no dependency.
+   */
+  private syncDependencies(file: TicketFile, before: TicketFile | undefined, created: boolean) {
+    const depsOf = (f?: TicketFile) =>
+      (f?.doc.frontMatter.depends_on as string[] | undefined) ?? [];
+    if (!depsOf(file).length && !depsOf(before).length) return;
+    const others = this.files();
+    const wanted = depsOf(file).flatMap((key) => {
+      const dep = others.find((f) => f.key === key);
+      const id = dep ? this.workItemOf(dep) : undefined;
+      return id ? [id] : [];
+    });
+    const issue = this.workItemOf(file);
+    const current = created || issue === undefined ? [] : this.predecessorsOf(issue);
+    const self = issue === undefined ? '<new issue>' : String(issue);
+    for (const id of wanted.filter((w) => !current.includes(w))) {
+      execMutate(
+        [...relationArgs('add', self, 'predecessor', String(id)), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
+    for (const id of current.filter((c) => !wanted.includes(c))) {
+      execMutate(
+        [...relationArgs('remove', self, 'predecessor', String(id)), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
   }
 
-  /** Fetch a work item's raw id + fields (the fields carry both the canonical
-   * marker AND the hidden Kanban column field a move needs). */
+  /** Fetch a work item's raw id + fields (the fields carry the hidden Kanban
+   * column field a move needs). */
   private showRaw(key: string): { id: number; fields: Record<string, unknown> } {
     const out = execRead([
       'az',
@@ -462,11 +523,6 @@ export class AzureTicketProvider implements TicketProvider {
     ]);
     const wi = JSON.parse(out);
     return { id: wi.id, fields: wi.fields ?? {} };
-  }
-
-  async get(key: string): Promise<(StoredTicket & { iteration?: string }) | null> {
-    const { id, fields } = this.showRaw(key);
-    return parseWorkItem(fields, id, this.columns);
   }
 
   /** The `System.State` the Done column maps to — what a listing filters out. */
@@ -530,10 +586,25 @@ export class AzureTicketProvider implements TicketProvider {
     }
   }
 
-  async list(opts?: ListOptions): Promise<TicketRef[]> {
-    const iteration = opts?.allIterations
+  /**
+   * Where each ticket stands, read from Boards in one query over the issues the
+   * files name. A ticket whose issue the query leaves out — Done, or scheduled in
+   * another iteration — is not part of the listing.
+   */
+  protected async boardStates(
+    files: TicketFile[],
+    opts: ListOptions = {},
+  ): Promise<Map<string, BoardState>> {
+    const byWorkItem = new Map<number, string>();
+    for (const f of files) {
+      const id = this.workItemOf(f);
+      if (id) byWorkItem.set(id, f.key);
+    }
+    const states = new Map<string, BoardState>();
+    if (!byWorkItem.size) return states;
+    const iteration = opts.allIterations
       ? undefined
-      : opts?.iteration
+      : opts.iteration
         ? { path: this.resolveIteration(opts.iteration).path }
         : this.defaultIterationFilter();
     const out = execRead([
@@ -541,60 +612,246 @@ export class AzureTicketProvider implements TicketProvider {
       'boards',
       'query',
       '--wiql',
-      listWiql(this.opts.project, opts?.includeDone ? undefined : this.doneState(), iteration),
+      listWiql(this.opts.project, opts.includeDone ? undefined : this.doneState(), iteration, [
+        ...byWorkItem.keys(),
+      ]),
       '--output',
       'json',
       ...this.scopeArgs(),
     ]);
-    const rows = parseQueryOutput(out);
-    const refs: TicketRef[] = [];
-    for (const row of rows) {
-      const id = row.id ?? row.fields?.['System.Id'];
-      if (id == null) continue;
-      const t = parseWorkItem(row.fields ?? {}, Number(id), this.columns);
-      if (!t) continue;
-      // Second pass on the COLUMN: when several columns share the Done state the
-      // server-side state filter is too coarse, and the column is the truth.
-      if (!opts?.includeDone && t.status === 'Done') continue;
-      refs.push(toRef(t));
+    for (const row of parseQueryOutput(out)) {
+      const id = Number(row.id ?? row.fields?.['System.Id']);
+      const key = byWorkItem.get(id);
+      if (!key) continue;
+      const fields = row.fields ?? {};
+      // Prefer the BOARD COLUMN (specific — distinguishes columns that share a state)
+      // and fall back to the raw state for items not yet placed on the board.
+      const column: string = fields['System.BoardColumn'] ?? fields['System.State'] ?? '';
+      const status =
+        statusFromColumn(column, this.columns) ??
+        statusFromColumn(fields['System.State'] ?? '', this.columns) ??
+        'Pending';
+      const iterationName = scheduledIterationName(fields['System.IterationPath']);
+      states.set(key, { status, ...(iterationName ? { iteration: iterationName } : {}) });
     }
-    return refs;
+    return states;
   }
 
-  async listReady(): Promise<ReadyResult> {
-    return readyFromActive(await this.list());
+  /** The status of each sub task, read from the state of its child Task. */
+  protected async subTaskStates(file: TicketFile): Promise<SubTaskState[]> {
+    const ids = subTaskRows(file.doc).flatMap((r) =>
+      typeof r.workItem === 'number' ? [r.workItem] : [],
+    );
+    return this.subTaskStatesFrom(file, this.statesOf(ids));
   }
 
-  async setStatus(key: string, status: TicketStatus, assignedTo?: string): Promise<StoredTicket> {
-    const { id, fields } = this.showRaw(key);
-    const current = parseWorkItem(fields, id, this.columns);
-    if (!current) throw new Error(`work-item ${key} not found`);
-    // Move by state AND the card's own Kanban column field, so a hand-off reaches
-    // the mapped column even when several columns share the target state.
-    execMutate(this.moveArgs(key, status, kanbanColumnField(fields), assignedTo), this.opts.dryRun);
-    return { ...current, status };
+  /** The `System.State` of each work item in `ids`, read in one query. */
+  private statesOf(ids: number[]): Map<number, string> {
+    const states = new Map<number, string>();
+    if (ids.length) {
+      const out = execRead([
+        'az',
+        'boards',
+        'query',
+        '--wiql',
+        statesWiql(ids),
+        '--output',
+        'json',
+        ...this.scopeArgs(),
+      ]);
+      for (const row of parseQueryOutput(out)) {
+        states.set(Number(row.id ?? row.fields?.['System.Id']), row.fields?.['System.State'] ?? '');
+      }
+    }
+    return states;
   }
 
-  async start(key: string, _p: StartProvenance): Promise<StoredTicket> {
-    // Assign the work item to whoever is running `start`, so it doesn't land on
-    // the board unowned. Best-effort — see `signedInUser`.
-    return this.setStatus(key, 'In progress', this.signedInUser());
+  private subTaskStatesFrom(file: TicketFile, states: Map<number, string>): SubTaskState[] {
+    return subTaskRows(file.doc).map((r) =>
+      typeof r.workItem === 'number'
+        ? subTaskStatusFromState(states.get(r.workItem) ?? '')
+        : typeof r.workItem === 'object'
+          ? r.workItem
+          : 'todo',
+    );
   }
 
-  async amend(key: string, patch: Partial<Ticket>): Promise<StoredTicket> {
-    const current = await this.get(key);
-    if (!current) throw new Error(`work-item ${key} not found`);
-    const merged: StoredTicket = { ...current, ...patch, key, slug: current.slug };
-    const args = updateArgs(key, descriptionHtml(merged), patch.title);
-    execMutate([...args, ...this.orgArgs()], this.opts.dryRun);
-    return merged;
+  /** The sub task statuses of many tickets, from the state of every child Task in one query. */
+  protected async allSubTaskStates(files: TicketFile[]): Promise<Map<string, SubTaskState[]>> {
+    const ids = files.flatMap((f) =>
+      subTaskRows(f.doc).flatMap((r) => (typeof r.workItem === 'number' ? [r.workItem] : [])),
+    );
+    const states = this.statesOf(ids);
+    return new Map(files.map((f) => [f.key, this.subTaskStatesFrom(f, states)]));
   }
 
-  async delete(key: string): Promise<void> {
-    execMutate(
-      ['az', 'boards', 'work-item', 'delete', '--id', key, '--yes', ...this.scopeArgs()],
+  /** The ticket's Markdown body as the HTML Boards stores in a description. */
+  private descriptionOf(file: TicketFile): string {
+    const text = renderArtifact(file.doc, this.def, this.def.frontMatterFields);
+    return mdToHtml(splitFrontMatter(text)?.body ?? text);
+  }
+
+  private createWorkItem(
+    type: 'Issue' | 'Task',
+    title: string,
+    html: string,
+    state: string,
+  ): number | undefined {
+    // Inline HTML, except on Windows where azFileArg swaps in an `@file` ref
+    // because the `.cmd` shim truncates a multi-line argv value.
+    const res = execMutate(
+      createArgs(this.coords(), title, azFileArg(html, 'kodi-wi-'), state, type),
       this.opts.dryRun,
     );
+    return res.ran ? Number(JSON.parse(res.stdout).id) : undefined;
+  }
+
+  private deleteWorkItem(id: number): void {
+    execMutate(
+      ['az', 'boards', 'work-item', 'delete', '--id', String(id), '--yes', ...this.scopeArgs()],
+      this.opts.dryRun,
+    );
+  }
+
+  /**
+   * Make Boards follow the file: create the issue the first time, a child Task for
+   * each new sub task (in the iteration the issue is scheduled in), drop the child of
+   * a sub task that is gone or was promoted, link the issue to the issues of the
+   * tickets it depends on, and write the issue's title and description from the file
+   * as it now is.
+   */
+  protected async publish(file: TicketFile, before?: TicketFile): Promise<void> {
+    const fm = file.doc.frontMatter;
+    const name = String(fm.name ?? '');
+    let issue = this.workItemOf(file);
+    const created = issue === undefined;
+    if (issue === undefined) {
+      issue = this.createWorkItem(
+        'Issue',
+        name,
+        this.descriptionOf(file),
+        this.stateFor('Pending'),
+      );
+      if (issue !== undefined) fm.azure = { ...(fm.azure as object | undefined), work_item: issue };
+    }
+    const parent = issue === undefined ? '<new issue>' : String(issue);
+
+    const rows = subTaskRows(file.doc);
+    const old = before ? subTaskRows(before.doc) : [];
+    let changed = created ? rows.length > 0 : true;
+    // A sub task added to a scheduled ticket joins the same iteration. A new ticket
+    // has none yet: scheduling it afterwards carries its sub tasks along.
+    const adding = rows.some((r) => r.workItem === undefined);
+    const iteration =
+      !created && adding && issue !== undefined
+        ? (this.showRaw(String(issue)).fields['System.IterationPath'] as string | undefined)
+        : undefined;
+    for (const row of rows) {
+      const was = old.find((r) => r.id === row.id);
+      if (row.workItem === undefined) {
+        const child = this.createWorkItem(
+          'Task',
+          subTaskTitle(row),
+          mdToHtml(row.notes ?? ''),
+          SUB_TASK_STATES.todo,
+        );
+        execMutate(
+          [
+            ...parentArgs(child === undefined ? '<new task>' : String(child), parent),
+            ...this.orgArgs(),
+          ],
+          this.opts.dryRun,
+        );
+        if (child !== undefined) {
+          row.workItem = child;
+          if (iteration) {
+            execMutate(
+              [
+                ...updateFieldsArgs(String(child), [`System.IterationPath=${iteration}`]),
+                ...this.orgArgs(),
+              ],
+              this.opts.dryRun,
+            );
+          }
+        }
+        changed = true;
+      } else if (typeof row.workItem === 'number' && was && was.subTask !== row.subTask) {
+        execMutate(
+          [
+            ...updateFieldsArgs(String(row.workItem), [`System.Title=${subTaskTitle(row)}`]),
+            ...this.orgArgs(),
+          ],
+          this.opts.dryRun,
+        );
+      }
+    }
+    for (const was of old) {
+      const now = rows.find((r) => r.id === was.id);
+      if (typeof was.workItem === 'number' && typeof now?.workItem !== 'number') {
+        this.deleteWorkItem(was.workItem);
+      }
+    }
+    this.syncDependencies(file, before, created);
+    // The description shows the Sub Tasks table, so it is written once the numbers exist.
+    if (changed && issue !== undefined) {
+      execMutate(
+        [...updateArgs(String(issue), this.descriptionOf(file), name), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
+  }
+
+  private mustWorkItem(file: TicketFile): string {
+    const id = this.workItemOf(file);
+    if (!id)
+      throw new Error(`${file.key} names no work item (azure.work_item) in its front matter`);
+    return String(id);
+  }
+
+  protected async writeStatus(
+    file: TicketFile,
+    status: TicketStatus,
+    assign: boolean,
+  ): Promise<void> {
+    const id = this.mustWorkItem(file);
+    // Move by state AND the card's own Kanban column field, so a hand-off reaches
+    // the mapped column even when several columns share the target state. Starting
+    // a ticket also assigns it to whoever runs it, so it does not sit unowned.
+    const { fields } = this.showRaw(id);
+    execMutate(
+      this.moveArgs(
+        id,
+        status,
+        kanbanColumnField(fields),
+        assign ? this.signedInUser() : undefined,
+      ),
+      this.opts.dryRun,
+    );
+  }
+
+  protected async writeSubTaskStatus(
+    file: TicketFile,
+    row: SubTaskRow,
+    status: SubTaskStatus,
+  ): Promise<void> {
+    if (typeof row.workItem !== 'number') {
+      throw new Error(`${file.key} ${row.id} names no child work item`);
+    }
+    execMutate(
+      [
+        ...updateFieldsArgs(String(row.workItem), [`System.State=${SUB_TASK_STATES[status]}`]),
+        ...this.orgArgs(),
+      ],
+      this.opts.dryRun,
+    );
+  }
+
+  protected async unpublish(file: TicketFile): Promise<void> {
+    for (const row of subTaskRows(file.doc)) {
+      if (typeof row.workItem === 'number') this.deleteWorkItem(row.workItem);
+    }
+    const id = this.workItemOf(file);
+    if (id) this.deleteWorkItem(id);
   }
 
   async listIterations(): Promise<Iteration[]> {
@@ -617,30 +874,23 @@ export class AzureTicketProvider implements TicketProvider {
     }));
   }
 
-  async setIteration(
-    key: string,
-    iteration: string,
-  ): Promise<StoredTicket & { iteration?: string }> {
+  async setIteration(key: string, iteration: string): Promise<TicketView> {
     const resolved = this.resolveIteration(iteration);
-    const current = await this.get(key);
-    if (!current) throw new Error(`work-item ${key} not found`);
-    execMutate(
-      [...updateFieldsArgs(key, [`System.IterationPath=${resolved.path}`]), ...this.orgArgs()],
-      this.opts.dryRun,
-    );
-    return { ...current, iteration: leafIterationName(resolved.path) };
+    const file = this.must(key);
+    // The issue and each of its child Tasks: a sprint board shows them together.
+    const ids = [
+      this.mustWorkItem(file),
+      ...subTaskRows(file.doc).flatMap((r) =>
+        typeof r.workItem === 'number' ? [String(r.workItem)] : [],
+      ),
+    ];
+    for (const id of ids) {
+      execMutate(
+        [...updateFieldsArgs(id, [`System.IterationPath=${resolved.path}`]), ...this.orgArgs()],
+        this.opts.dryRun,
+      );
+    }
+    const view = await this.get(file.key);
+    return { ...view!, iteration: leafIterationName(resolved.path) };
   }
-}
-
-function toRef(t: StoredTicket & { iteration?: string }): TicketRef {
-  return {
-    key: t.key,
-    title: t.title,
-    status: t.status,
-    slug: t.slug,
-    dependencies: t.dependencies,
-    track: t.track,
-    touch: t.touch,
-    ...(t.iteration ? { iteration: t.iteration } : {}),
-  };
 }

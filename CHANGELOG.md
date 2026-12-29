@@ -1,0 +1,136 @@
+# Changelog
+
+Versions before 2.0.0 are described by their commits (`git log`, one `X.Y.Z: …` commit
+per release).
+
+## 2.0.0
+
+**Every change in this release is breaking.** There is no compatibility with the 1.x
+layout: a 1.x project is moved to the new one by `kodi upgrade` (see [Upgrading from
+1.x](#upgrading-from-1x)).
+
+### What changed
+
+- **The HLD replaces the plan.** Every piece of work starts from an HLD (High-Level
+  Design), however small. No PRD, ADR or FDD is created before its HLD is approved, and
+  an HLD cannot be approved with an open question.
+- **The CLI creates every artifact.** `kodi spec new` writes the file, its number, its
+  front matter and the skeleton of its type; an agent only fills the body and never
+  touches the front matter.
+- **Artifacts have types, and the types are enforced.** PRD: `feature`, `module`, `epic`,
+  `product`, `enhancement`, `integration`, `general`. ADR: `full`, `lightweight`. HLD:
+  `feature`, `module`. The **FDD** (Functional Design Document) is new — `feature`,
+  `module`, `integration`, `general` — and always derives from a PRD.
+- **Statuses drive the flow.** `draft`, `review`, `approved`, `deprecated` (an HLD:
+  `draft`, `approved`). An agent moves a document to `review`, and may name the
+  replacement of an `approved` PRD, FDD or ADR (`superseded_by`); the old one becomes
+  `deprecated` when the replacement is approved. Only a human sets `approved`, with
+  `--human` and `KODI_HUMAN=1`.
+- **`open_questions` is in every front matter**, kept by `kodi spec lint --fix`.
+- **One folder per HLD.** `paths` holds only `design` and `hld`. Each HLD folder holds
+  the HLD and its `prds/`, `fdds/`, `adrs/` and `tickets/`. IDs are global per kind and
+  start at `0001`: `HLD-NNNN`, `PRD-NNNN`, `FDD-NNNN`, `ADR-NNNN`, `TASK-NNNN`.
+- **Tickets carry sub tasks.** A ticket is a file in its HLD folder, created only from a
+  JSON draft (`kodi tickets create -f draft.json --hld HLD-NNNN`), with its content in
+  the body. Work is split into sub tasks inside one ticket; a sub task is promoted to a
+  ticket only when it is too big to be one, and the original ticket then depends on it.
+  Tickets exist only when the HLD and everything derived from it is approved with no
+  open question (`kodi spec ready`).
+- **Azure DevOps mirrors the ticket file.** The file holds the content and no status; an
+  Issue on Boards mirrors it and each sub task is a child Task. Boards alone holds every
+  status; the file wins on content. What only Azure DevOps knows sits under `azure:` in
+  the front matter (`work_item`, `pr`).
+- **The build uses sub-agents again.** The session orchestrates one `engineer` (and a
+  second one for a sub task that can run in parallel) and a `reviewer` that **always**
+  runs: acceptance criteria, regression tests, security, linters and the refactoring the
+  ticket's code needs. One ticket, one branch.
+- **The full gate is never run in the flow.** Each ticket's acceptance criteria name the
+  checks that stand in for it. `kodi gate --full` stays for a human to run by hand.
+- **Code never references an artifact.** No PRD, ADR, ticket, ID or document path in
+  comments, names or messages; the `reviewer` removes the ones it finds.
+- **`/kodi-plan`** starts with a brownfield discovery (`plan-investigator`, new), settles
+  every conflict with the human, and asks up to twenty questions (was five), as do
+  `/kodi-clarify` and `/kodi-design`. `/kodi-clarify` and `/kodi-tasks` take the HLD ID.
+- **`/kodi-discover`** works in two passes (HLDs, then what derives from them) and, on a
+  project upgraded from 1.x, migrates the old artifacts.
+- **`/kodi-reconciliate`** is new: it moves existing documentation (`docs/kodi-v1/`, or
+  wherever the human says it lives) into several small HLDs and what derives from them,
+  in waves approved before anything is created. Documents only, never tickets.
+- **The board shows documents too.** `/<project>/documents` draws each HLD as a tree of
+  what derives from it, with type, status and open questions; `/<project>/tickets` shows
+  sub tasks. Both read the HLD folders, on either provider. A document opens whole in a
+  sheet: every ID in its front matter or body is a link, each step is an entry of the
+  browser's history (`?doc=<ID>`), and its Mermaid diagrams are drawn.
+- **One shell for every page of the kodi server.** Projects, artifacts, a canvas,
+  tickets and documents share a sidebar per project (a project switcher, the three pages
+  with their counts, collapse) and a light and a dark theme with a button to switch; the
+  theme follows the system until it is picked, and the pick is kept per browser.
+  Dragging a canvas no longer selects text, and nothing scrolls under a sheet or a modal.
+- **`kodi-cli` is an index** over on-demand references, one per kind of artifact.
+
+### New commands
+
+| Command                                                           | What it does                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `kodi spec new <hld\|prd\|fdd\|adr> --type … --name … [--from …]` | create a document from the template of its type, in `draft`      |
+| `kodi spec next-id`, `list`, `get`                                | read the documents                                               |
+| `kodi spec lint [ID] [--fix]`                                     | check a document; `--fix` rewrites only what the CLI owns        |
+| `kodi spec set-status <ID> <status> [--human]`                    | move a document through its statuses                             |
+| `kodi spec link`, `supersede`, `index`                            | change links, replace an ADR, rewrite an HLD's Derived Artifacts |
+| `kodi spec ready <HLD-ID>`                                        | whether tickets can be created from an HLD                       |
+| `kodi spec context <ticket>`                                      | the ticket, and only what it cites of other artifacts            |
+| `kodi tickets subtask add \| set \| promote`                      | the sub tasks of a ticket                                        |
+
+### Removed
+
+| Gone                                                                       | Instead                                                                       |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| The plan (`docs/plan`, `NNNN-<slug>.tasks.md`)                             | the HLD                                                                       |
+| `/kodi-followup`                                                           | every change goes through an HLD; gather follow-ups in one                    |
+| `/kodi-autopilot`, `kodi tickets waves`, `--autopilot`, `--wave`           | sub tasks keep the ticket tree small; parallelism is between sub tasks        |
+| `/kodi-security`, `docs/security`, the ticket field `drivers.security`     | the `reviewer` checks security on every ticket's diff; a finding blocks it    |
+| `/kodi-refactor`                                                           | the `reviewer` asks for the refactoring a ticket's code needs; more is an HLD |
+| `kodi guard`, the ticket field `track`                                     | every ticket follows the same procedure, with the reviewer always             |
+| The ticket field `touch`                                                   | —                                                                             |
+| `kodi tickets start --no-branch`                                           | one ticket, one branch; what was bundled is sub tasks                         |
+| `kodi tickets create -t/-s/--ac/…`, `amend -s/--ac/…`                      | a JSON draft: `create -f`, `amend -f`                                         |
+| `kodi gate --full --confirm`, `KODI_FULL_GATE`, the `guard-gate` hook      | `kodi gate --full`, by hand                                                   |
+| `kodi add`, `.claude/kodi/packs.yaml`                                      | skills are installed apart from kodi                                          |
+| `paths.prd`, `plan`, `adr`, `tickets`, `autopilot`, `security`, `diagrams` | `paths.hld`                                                                   |
+| `docs/tickets/{pending,in-progress,to-review,done}/`, `status.yaml`        | `tickets/` in the HLD folder; the status is in the file (local) or on Boards  |
+| Ticket keys `1`, `KODI-001`; the `prefix` config field                     | `TASK-NNNN`                                                                   |
+| Branches `slice/kodi-<id>`, worktrees `slice-kodi-<id>`                    | `slice/<key>`, `slice-<key>`, key in lower case (`slice/task-0012`)           |
+| Requirement and story IDs `R-nnn`, `US1`                                   | `FR-NN`, `NFR-NN`, `US-NN`                                                    |
+| ADR statuses `Proposed`, `Accepted`                                        | `draft`, `review`, `approved`, `deprecated`                                   |
+
+### Upgrading from 1.x
+
+```bash
+kodi upgrade
+```
+
+1. **Commit or stash first.** The upgrade moves folders in your working tree.
+2. `kodi upgrade` moves every 1.x artifact folder — `prd`, `plan`, `adr`, `tickets`,
+   `autopilot`, `security`, `diagrams`, wherever `paths` put them — to
+   `docs/kodi-v1/<kind>/`. A `docs/kodi-v1/` that already exists is merged into; a file
+   whose name is taken there keeps both.
+3. It runs **even with tickets still open**. They move with the rest, and the report
+   says how many.
+4. `paths` in `.claude/kodi-dev.yaml` keeps only `design` and `hld`, and the `prefix`
+   field is dropped. **Numbering restarts:** the first new artifact of each kind is
+   `0001`. Nothing under `docs/kodi-v1/` counts, and old numbers are not references.
+5. Nothing inside a moved file is rewritten — links between old files stay as they
+   were — and nothing on Azure DevOps Boards is touched.
+6. `.claude/kodi/packs.yaml` and the `kodi-pack` blocks of `CLAUDE.md` are removed. The
+   skills kodi does not ship stay in `.claude/skills/` and are listed: delete the ones a
+   skill pack installed.
+7. The harness is reinstalled: the 2.x skills and agents in, the retired skills and the
+   `guard-gate` hook out.
+8. **Run `/kodi-discover` next. It is strongly recommended.** It maps `docs/kodi-v1/`,
+   proposes where each old artifact goes, and migrates them into HLD folders: HLDs
+   first, then the PRDs, FDDs and ADRs that derive from them. Tickets that were still
+   open are listed as open work.
+
+Work in flight under 1.x has no automatic path: a slice branch `slice/kodi-<id>` keeps
+working as a git branch, but its ticket is now history under `docs/kodi-v1/tickets/`.
+Finish and merge it, or plan what is left in an HLD.

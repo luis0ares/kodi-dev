@@ -37,9 +37,9 @@ const CheckSchema = z.object({
 export type GateCheck = z.infer<typeof CheckSchema>;
 
 export const GateConfigSchema = z.object({
-  /** The project's full gate — what the closing ticket runs, and nothing else does. */
+  /** The project's full gate. A human runs it by hand; nothing in the flow does. */
   full: z.string().min(1).optional(),
-  /** More commands that count as the full gate for the guard (a side's whole suite). */
+  /** Read so a block written for kodi 1.x still parses; nothing uses it. */
   heavy: z.array(z.string().min(1)).default([]),
   scoped: z.array(CheckSchema).default([]),
   format: z.array(CheckSchema).default([]),
@@ -311,12 +311,4 @@ export function commandSegments(command: string): string[] {
         .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, ''),
     )
     .filter(Boolean);
-}
-
-/** Whether a shell command invokes the full gate, or a command declared as heavy as it. */
-export function invokesFullGate(command: string, cfg: GateConfig): boolean {
-  const full = [cfg.full, ...cfg.heavy].filter((c): c is string => Boolean(c));
-  return commandSegments(command).some((seg) =>
-    full.some((f) => seg === f || seg.startsWith(`${f} `)),
-  );
 }

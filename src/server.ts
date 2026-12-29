@@ -24,8 +24,10 @@ import {
   renderProjects,
 } from './artifacts.js';
 import { artifactPaths, loadBoardConfig, stateFilePath } from './config.js';
-import { Board, isBoardPath } from './board.js';
+import { Board, boardProject, isBoardPath } from './board.js';
+import { artifactModel, boardModel, documentsModel } from './board-data.js';
 import { execRead } from './exec.js';
+import { projectsSummary } from './shell.js';
 import { isNewerVersion } from './update-check.js';
 
 /**
@@ -206,11 +208,22 @@ function sendFile(
 
 /** kodi's canvas runtime and viewer, shipped in the package's `assets/canvas/`. */
 const CANVAS_ASSETS = fileURLToPath(new URL('../assets/canvas/', import.meta.url));
+/** The shell every page shares, shipped in the package's `assets/shell/`. */
+const SHELL_ASSETS = fileURLToPath(new URL('../assets/shell/', import.meta.url));
 
 function sendAsset(res: http.ServerResponse, name: 'support.js' | 'viewer.js'): void {
   res
     .writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' })
     .end(readFileSync(join(CANVAS_ASSETS, name)));
+}
+
+function sendShell(res: http.ServerResponse, name: 'shell.css' | 'shell.js'): void {
+  res
+    .writeHead(200, {
+      'content-type': name.endsWith('.css') ? TYPES['.css'] : TYPES['.js'],
+      'cache-control': 'no-store',
+    })
+    .end(readFileSync(join(SHELL_ASSETS, name)));
 }
 
 /**
@@ -279,15 +292,6 @@ function segment(s: string): string | undefined {
 }
 
 /** The kodi server. Not listening yet: the caller binds it to 127.0.0.1. */
-/** True when the project keeps its tickets on the local board (the `local` provider). */
-function hasLocalBoard(root: string): boolean {
-  try {
-    return loadBoardConfig(root).provider === 'local';
-  } catch {
-    return false;
-  }
-}
-
 export function createKodiServer(version: string, board = new Board(kodiHome())): http.Server {
   const server = http.createServer((req, res) => {
     const addr = server.address();
@@ -299,11 +303,13 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
     }
     const url = new URL(req.url ?? '/', 'http://kodi');
     const path = url.pathname;
-    // The board: `/<project>/tickets…` and its assets, its server actions included.
+    // The board: `/<project>/tickets…`, `/<project>/documents…` and its assets, its
+    // server actions included.
     if (isBoardPath(path)) {
+      board.serverUrl = `http://127.0.0.1:${port}`;
       // A project kodi does not know is the server's 404: the board would stream its
       // not-found page with a 200, its loading screen having started the answer.
-      const project = /^\/([^/]+)\/tickets/.exec(path)?.[1];
+      const project = boardProject(path);
       const name = project === undefined ? undefined : segment(project);
       const known =
         project === undefined || (name !== undefined && Object.hasOwn(readRegistry(), name));
@@ -328,24 +334,59 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
       sendAsset(res, 'viewer.js');
       return;
     }
+    if (path === '/__kodi/shell.css' || path === '/__kodi/shell.js') {
+      sendShell(res, path === '/__kodi/shell.css' ? 'shell.css' : 'shell.js');
+      return;
+    }
     if (path === '/favicon.ico') {
       res.writeHead(204).end();
       return;
     }
     const registry = readRegistry();
+    const projects = () => projectsSummary(registry, (root) => designFolder(root).dir);
     if (path === '/') {
-      const projects = Object.entries(registry)
-        .filter(([, root]) => existsSync(root))
-        .map(([slug, root]) => ({
-          slug,
-          root,
-          artifacts: listArtifacts(designFolder(root).dir).length,
-          tickets: hasLocalBoard(root),
-        }))
-        .sort((a, b) => a.slug.localeCompare(b.slug));
       res
         .writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' })
-        .end(renderProjects(projects, address));
+        .end(renderProjects(projects(), address));
+      return;
+    }
+    // Every project with what it holds, for the board's sidebar.
+    if (path === '/__kodi/projects.json') {
+      res
+        .writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        .end(JSON.stringify({ projects: projects(), address }));
+      return;
+    }
+
+    // What the board draws: the tickets and the documents of one project, and one
+    // document whole, as JSON.
+    const data = /^\/__kodi\/projects\/([^/]+)\/(board|documents|documents\/([^/]+))\.json$/.exec(
+      path,
+    );
+    if (data) {
+      const name = segment(data[1]);
+      const root = name === undefined ? undefined : registry[name];
+      if (root === undefined || !Object.hasOwn(registry, name!) || !existsSync(root)) {
+        notFound(res, `no project "${data[1]}" on this kodi server`);
+        return;
+      }
+      const json = (body: unknown, status = 200) =>
+        res
+          .writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          .end(JSON.stringify(body));
+      const artifact = data[3] === undefined ? undefined : segment(data[3]);
+      Promise.resolve()
+        .then((): unknown => {
+          if (data[2] === 'board') return boardModel(root);
+          if (data[2] === 'documents') return documentsModel(root);
+          return artifactModel(root, artifact ?? '');
+        })
+        .then((body) =>
+          body === undefined
+            ? json({ error: `no document "${artifact ?? data[3]}" in this project` }, 404)
+            : json(body),
+        )
+        .catch((e) => json({ error: e instanceof Error ? e.message : String(e) }, 500));
       return;
     }
 
@@ -363,9 +404,9 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
     if (!rawSlug) {
       const html = renderGallery(listArtifacts(folder.dir), {
         project,
-        tickets: hasLocalBoard(root),
         designRel: folder.rel,
         address,
+        projects: projects(),
       });
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html);
       return;
@@ -410,6 +451,8 @@ export function createKodiServer(version: string, board = new Board(kodiHome()))
         project,
         artifact,
         embed: query.get('embed') === '1',
+        projects: projects(),
+        address,
       });
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' }).end(html);
       return;

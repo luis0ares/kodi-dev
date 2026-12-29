@@ -1,0 +1,31 @@
+version: 1
+columns:
+  - Pending
+  - In progress
+  - To review
+  - Done
+tickets:
+  KODI-001:
+    column: In progress
+    file: in-progress/KODI-001-0004-audit-logs-table-audit-log-helper-grant-model.md
+  KODI-002:
+    column: To review
+    file: to-review/KODI-002-0004-mutation-audit-patient-patient-sub-resources.md
+  KODI-003:
+    column: Pending
+    file: pending/KODI-003-0004-mutation-audit-clinical-child-records.md
+  KODI-004:
+    column: Pending
+    file: pending/KODI-004-0004-platform-only-audit-read-route-ui.md
+  KODI-005:
+    column: Pending
+    file: pending/KODI-005-0004-24-month-audit-retention-purge-logic.md
+  KODI-006:
+    column: Pending
+    file: pending/KODI-006-0005-e2e-audit-coverage.md
+  KODI-007:
+    column: Done
+    file: done/KODI-007-0003-schema-baseline-groundwork.md
+  KODI-008:
+    column: Pending
+    file: pending/KODI-008-0004-audit-config-toggle.md

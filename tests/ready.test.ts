@@ -6,12 +6,11 @@ import type { TicketStatus } from '../src/templates/ticket.js';
 function ref(key: string, status: TicketStatus, dependencies: string[] = []): TicketRef {
   return {
     key,
-    title: `T ${key}`,
+    name: `T ${key}`,
     status,
     slug: `t-${key.toLowerCase()}`,
-    dependencies,
-    track: 'standard',
-    touch: [],
+    dependsOn: dependencies,
+    subTasks: [],
   };
 }
 

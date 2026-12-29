@@ -1,17 +1,42 @@
-import type { Ticket, StoredTicket, TicketStatus, TicketTrack } from '../templates/ticket.js';
+import type { SubTaskStatus, TicketStatus } from '../templates/ticket.js';
 
+/** Where a sub task stands: one of its statuses, or the ticket it was promoted to. */
+export type SubTaskState = SubTaskStatus | { promotedTo: string };
+
+export interface SubTaskRef {
+  id: string;
+  subTask: string;
+  status: SubTaskState;
+  notes?: string;
+  /** The child work item on Boards that carries the status (azure only). */
+  workItem?: number;
+}
+
+/** One ticket as a listing shows it. */
 export interface TicketRef {
   key: string;
-  title: string;
+  name: string;
   status: TicketStatus;
   slug: string;
-  dependencies: string[];
-  track: TicketTrack;
-  /** Paths the slice touches; empty when unknown. */
-  touch: string[];
-  /** Provider-native iteration/sprint name, when the provider supports iterations
-   * (azure) and the ticket has one assigned. Always undefined for local. */
+  /** Tickets that must be Done before this one starts. */
+  dependsOn: string[];
+  /** The HLD whose folder holds the ticket. */
+  hld?: string;
+  subTasks: SubTaskRef[];
+  /** The issue on Boards that mirrors the ticket (azure only). */
+  workItem?: number;
+  /** The pull request recorded on the ticket, once there is one. */
+  pr?: string;
+  /** The iteration/sprint the issue is scheduled in (azure only). */
   iteration?: string;
+}
+
+/** One ticket whole: what a listing shows, plus the file and what it holds. */
+export interface TicketView extends TicketRef {
+  path: string;
+  frontMatter: Record<string, unknown>;
+  skeleton: Record<string, string>;
+  sections: Record<string, unknown>;
 }
 
 /**
@@ -32,11 +57,8 @@ export interface Iteration {
  * Scope of a listing. Done is EXCLUDED by default — the Done column is the only
  * one that grows without bound, and nothing that reads a listing renders it:
  * `tickets list` shows open work, `tree` drops Done nodes outright, and readiness
- * treats an invisible dependency as satisfied. Paying for it on every call is
- * what made remote boards fail — a real Azure board spends 87 of its 118 issues
- * (and 1.06 MB of the 1.33 MB payload) on Done, past the spawn buffer.
- * Done tickets are fetched ON DEMAND instead: `tickets list --all`, or a targeted
- * `get` (which never filters).
+ * treats an invisible dependency as satisfied. Done tickets are fetched ON DEMAND
+ * instead: `tickets list --all`, or a targeted `get` (which never filters).
  */
 export interface ListOptions {
   includeDone?: boolean;
@@ -56,38 +78,55 @@ export interface ReadyResult {
   blocked: Array<{ ticket: TicketRef; blockedBy: string[] }>;
 }
 
-export interface StartProvenance {
-  branch?: string;
-  branchedFrom?: string;
-  startedBy?: string;
+/** What `create` needs besides the draft. */
+export interface CreateOptions {
+  /** The approved HLD the ticket is created under. */
+  hld: string;
+  /** `Full Name <email>` of who creates it. */
+  author: string;
 }
 
 /**
- * The logical ticket interface. Every provider (local markdown, Azure Boards)
- * implements the SAME operations; callers never assume where tickets live. The
- * remote provider proxies `az` internally.
+ * The logical ticket interface. A ticket is a file in the folder of its HLD, on
+ * every provider. With the local provider the file also holds the status of the
+ * ticket and of its sub tasks; with Azure DevOps the file holds none, an issue on
+ * Boards mirrors it, and Boards is where every status is read and written.
  */
 export interface TicketProvider {
   readonly name: string;
-  /** Compute the next `PREFIX-NNN` key. */
-  nextId(prefix?: string): Promise<string>;
-  create(input: Ticket): Promise<StoredTicket>;
-  get(key: string): Promise<(StoredTicket & { iteration?: string }) | null>;
+  /** The key the next ticket gets (`TASK-NNNN`). */
+  nextId(): Promise<string>;
+  /** Create a ticket from a JSON draft, once its HLD is ready for tickets. */
+  create(draft: unknown, opts: CreateOptions): Promise<TicketView>;
+  get(key: string): Promise<TicketView | null>;
   /** Board listing; Done is excluded unless {@link ListOptions.includeDone}. */
   list(opts?: ListOptions): Promise<TicketRef[]>;
+  /** Every ticket whole, with where it and each of its sub tasks stands: what a board shows. */
+  listViews(opts?: ListOptions): Promise<TicketView[]>;
+  /** Every ticket as its file alone describes it, for when a remote board cannot be reached. */
+  fileViews(): TicketView[];
   listReady(): Promise<ReadyResult>;
-  setStatus(key: string, status: TicketStatus): Promise<StoredTicket>;
-  start(key: string, provenance: StartProvenance): Promise<StoredTicket>;
-  /** Patch a ticket's editable fields (summary, criteria, deps, prUrl, …). */
-  amend(key: string, patch: Partial<Ticket>): Promise<StoredTicket>;
+  /** Move a ticket, checking what the status it moves to requires. */
+  setStatus(key: string, status: TicketStatus): Promise<TicketView>;
+  /** Move a ticket to In progress and, on azure, assign it to whoever runs it. */
+  start(key: string): Promise<TicketView>;
+  /** Replace a ticket's content from a JSON draft; sub tasks keep their status by ID. */
+  amend(key: string, draft: unknown): Promise<TicketView>;
+  /** Add dependencies to a ticket. */
+  addDependencies(key: string, deps: string[]): Promise<TicketView>;
+  /** Record a pull request on a ticket. */
+  linkPr(key: string, pr: string): Promise<TicketView>;
   delete(key: string): Promise<void>;
+  addSubTask(key: string, text: string): Promise<TicketView>;
+  setSubTask(key: string, subTask: string, status: SubTaskStatus): Promise<TicketView>;
+  /**
+   * Turn a sub task into a ticket of its own. The original ticket then depends on
+   * the new one. Returns the new ticket.
+   */
+  promoteSubTask(key: string, subTask: string, author: string): Promise<TicketView>;
   /** List every iteration/sprint (azure only). Throws on the local provider, or
-   * on azure when iterations aren't configured at all (no team) — this is always
-   * an explicit ask. */
+   * on azure when iterations aren't configured at all (no team). */
   listIterations(): Promise<Iteration[]>;
-  /** Assign a ticket to a named iteration (azure only) — board-native
-   * metadata, deliberately outside `create`/`amend`'s `Ticket` patch so it
-   * never rides inside the portable marker (see status's identical rule:
-   * the board's real value always wins over anything embedded there). */
-  setIteration(key: string, iteration: string): Promise<StoredTicket & { iteration?: string }>;
+  /** Schedule a ticket's issue into a named iteration (azure only). */
+  setIteration(key: string, iteration: string): Promise<TicketView>;
 }

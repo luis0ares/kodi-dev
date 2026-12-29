@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Command } from 'commander';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerGateCommand } from '../src/commands/gate.js';
 import {
   changedFiles,
   commandSegments,
   globToRegExp,
-  invokesFullGate,
   loadGateConfig,
   planChecks,
   renderResults,
@@ -124,22 +125,40 @@ describe('globs', () => {
   });
 });
 
-describe('full gate detection', () => {
-  const cfg = { full: 'make ci', heavy: ['make gate-backend'], scoped: [], format: [] };
-
-  it.each([
-    ['make ci', true],
-    ['cd x && make ci 2>&1 | tail', true],
-    ['FOO=1 make gate-backend', true],
-    ['G=$(git rev-parse --git-dir); (make ci; echo $? > x) > y 2>&1', true],
-    ['make cider', false],
-    ['make gate-frontend', false],
-    ['kodi gate --scoped', false],
-  ])('%s → %s', (command, hit) => {
-    expect(invokesFullGate(command, cfg)).toBe(hit);
-  });
-
+describe('shell commands', () => {
   it('splits on shell separators', () => {
     expect(commandSegments('a && b; c | d')).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('kodi gate --full', () => {
+  let dir: string;
+  let cwd: string;
+  beforeEach(() => {
+    cwd = process.cwd();
+    dir = gitRepo('# Project\n\n```kodi-gate\nfull: echo ran > full.txt\n```\n');
+    process.chdir(dir);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.chdir(cwd);
+    process.exitCode = 0;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const gate = (...args: string[]) => {
+    const program = new Command().exitOverride();
+    registerGateCommand(program);
+    return program.parseAsync(['node', 'kodi', 'gate', ...args]);
+  };
+
+  it('runs the full gate for whoever asks by hand: no confirmation, no reserved ticket', async () => {
+    await gate('--full');
+    expect(execFileSync('cat', [join(dir, 'full.txt')], { encoding: 'utf-8' })).toBe('ran\n');
+  });
+
+  it('no longer takes --confirm', async () => {
+    await expect(gate('--full', '--confirm')).rejects.toThrow(/unknown option/);
   });
 });

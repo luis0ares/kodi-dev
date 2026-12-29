@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 // The two non-happy render registers that live in their own Next segment files
-// (§7): the loading skeleton (register 5) and the read-error register (register
+//: the loading skeleton (register 5) and the read-error register (register
 // 4). Assert each is present, correctly styled, and — for the error register —
 // that the raw exception message / fs path is NEVER echoed into the UI
 // (security req 4: generic copy only).
@@ -19,7 +19,7 @@ afterEach(cleanup);
 // { error, reset } props Next injects at runtime.
 const ErrorScreen = asComponent<{ error: Error; reset: () => void }>(ErrorDefault);
 
-describe('Loading register (§7 register 5) — skeleton frames, not a spinner', () => {
+describe('Loading register — skeleton frames, not a spinner', () => {
   it('renders five skeleton column frames and no spinner', () => {
     const { container } = render(<Loading />);
 
@@ -35,7 +35,7 @@ describe('Loading register (§7 register 5) — skeleton frames, not a spinner',
   });
 });
 
-describe('Read-error register (§7 register 4) — problem-styled, no leaked details', () => {
+describe('Read-error register — problem-styled, no leaked details', () => {
   it('renders the generic problem-styled alert copy', () => {
     render(<ErrorScreen error={new Error('boom')} reset={() => {}} />);
 

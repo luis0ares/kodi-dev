@@ -1,8 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { slugForStatus } from './providers/status-index.js';
-import type { TicketStatus } from './templates/ticket.js';
 
 export const PROVIDERS = ['local', 'azure'] as const;
 export type ProviderName = (typeof PROVIDERS)[number];
@@ -25,8 +23,23 @@ export interface ColumnMap {
  * here, in one place, rather than in CLAUDE.md or any agent: the CLI, the hooks and
  * every agent read them from this file.
  */
-export const ARTIFACT_KINDS = [
-  'design',
+export const ARTIFACT_KINDS = ['design', 'hld'] as const;
+export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+export type ArtifactPaths = Record<ArtifactKind, string>;
+
+/** What each folder holds, as `kodi init` asks for it. */
+export const ARTIFACT_DESCRIPTIONS: Record<ArtifactKind, string> = {
+  design: 'approved design artifacts: canvases, frames, HTML prototypes',
+  hld: 'one folder per HLD, holding the HLD and its PRDs, FDDs, ADRs and tickets',
+};
+
+export const DEFAULT_ARTIFACT_PATHS: ArtifactPaths = {
+  design: 'docs/artifacts',
+  hld: 'docs/hld',
+};
+
+/** The folders a kodi 1.x project kept its artifacts in, one per kind. */
+export const LEGACY_ARTIFACT_KINDS = [
   'prd',
   'plan',
   'adr',
@@ -35,23 +48,10 @@ export const ARTIFACT_KINDS = [
   'security',
   'diagrams',
 ] as const;
-export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
-export type ArtifactPaths = Record<ArtifactKind, string>;
+export type LegacyArtifactKind = (typeof LEGACY_ARTIFACT_KINDS)[number];
+export type LegacyArtifactPaths = Record<LegacyArtifactKind, string>;
 
-/** What each folder holds, as `kodi init` asks for it. */
-export const ARTIFACT_DESCRIPTIONS: Record<ArtifactKind, string> = {
-  design: 'approved design artifacts: canvases, frames, HTML prototypes',
-  prd: 'PRDs, the product vision (PRD 0000) included',
-  plan: 'technical plans and their tasks files',
-  adr: 'architecture decision records',
-  tickets: 'tickets on the local board',
-  autopilot: 'autopilot run reports',
-  security: 'security audit reports',
-  diagrams: 'diagrams',
-};
-
-export const DEFAULT_ARTIFACT_PATHS: ArtifactPaths = {
-  design: 'docs/artifacts',
+export const LEGACY_ARTIFACT_PATHS: LegacyArtifactPaths = {
   prd: 'docs/prd',
   plan: 'docs/plan',
   adr: 'docs/adr',
@@ -61,12 +61,27 @@ export const DEFAULT_ARTIFACT_PATHS: ArtifactPaths = {
   diagrams: 'docs/diagrams',
 };
 
+/** A configured folder without its trailing slash or leading `./`. */
+function cleanPath(p: string): string {
+  return p.replace(/\/+$/, '').replace(/^\.\//, '');
+}
+
 /** The configured folders, with the default for any kind the file does not set. */
 export function artifactPaths(cfg: Pick<BoardConfig, 'paths'> = {}): ArtifactPaths {
   const out = { ...DEFAULT_ARTIFACT_PATHS };
   for (const kind of ARTIFACT_KINDS) {
     const p = cfg.paths?.[kind];
-    if (p) out[kind] = p.replace(/\/+$/, '').replace(/^\.\//, '');
+    if (p) out[kind] = cleanPath(p);
+  }
+  return out;
+}
+
+/** The 1.x folders of a project: what its config still names, else the 1.x default. */
+export function legacyArtifactPaths(cfg: Pick<BoardConfig, 'paths'> = {}): LegacyArtifactPaths {
+  const out = { ...LEGACY_ARTIFACT_PATHS };
+  for (const kind of LEGACY_ARTIFACT_KINDS) {
+    const p = cfg.paths?.[kind];
+    if (p) out[kind] = cleanPath(p);
   }
   return out;
 }
@@ -78,13 +93,11 @@ export interface BoardConfig {
    * `kodi init` and `kodi upgrade`. Absent on a project an older kodi set up.
    */
   kodiVersion?: string;
-  /** Where each kind of artifact is written. A kind left out takes its default. */
-  paths?: Partial<ArtifactPaths>;
   /**
-   * A local ticket key prefix (`KODI` → `KODI-001`), kept only for projects created
-   * before 1.8.0. A new project has none, and its local keys are bare numbers.
+   * Where each kind of artifact is written. A kind left out takes its default. A
+   * project not yet upgraded from kodi 1.x may still name its old folders here.
    */
-  prefix?: string;
+  paths?: Partial<ArtifactPaths> & Partial<LegacyArtifactPaths>;
   /** Azure org URL (e.g. https://dev.azure.com/org). */
   organization?: string;
   /** Azure project name. */
@@ -117,7 +130,7 @@ export interface BoardConfig {
    */
   worktreesDir?: string;
   /**
-   * The branch `kodi tickets start` bases a NEW `slice/kodi-<id>` branch (or
+   * The branch `kodi tickets start` bases a NEW `slice/<key>` branch (or
    * worktree) on. Unset means "the current active branch" — the default git
    * behavior of branching from whatever is checked out. Set this to always cut
    * slices from a fixed integration branch (e.g. `develop`) regardless of what
@@ -189,34 +202,4 @@ export function writeBoardConfig(root: string, config: BoardConfig): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, stringifyYaml(config), 'utf-8');
   return path;
-}
-
-/**
- * Local provider storage paths, under the folder `paths.tickets` names (default
- * `docs/tickets/`).
- *
- * The status-index model (ADR-0001 §2.2) is the source of truth: `statusYaml`
- * is the authoritative index and `folderFor` resolves one folder per status via
- * the frozen slug map. The two-folder `backlog`/`done` split has been retired
- * (ADR-0001 §2.2). The generated `tickets.md` index has been retired
- * (ADR-0001 §2.5): `status.yaml` is the sole authoritative index.
- */
-export function localPaths(cwd = process.cwd()) {
-  const projectRoot = findProjectRoot(cwd);
-  let configured: BoardConfig = { ...DEFAULTS };
-  try {
-    configured = loadBoardConfig(projectRoot);
-  } catch {
-    /* an unsupported provider still has a ticket folder to name */
-  }
-  const root = join(projectRoot, artifactPaths(configured).tickets);
-  return {
-    root,
-    /** Absolute path to the authoritative `status.yaml` index (data-model §2). */
-    statusYaml: join(root, 'status.yaml'),
-    /** Absolute on-disk folder a ticket in `status` is filed under (data-model §3). */
-    folderFor(status: TicketStatus): string {
-      return join(root, slugForStatus(status));
-    },
-  };
 }

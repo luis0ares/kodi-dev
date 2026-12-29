@@ -1,151 +1,105 @@
 import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { Command } from 'commander';
-import {
-  artifactPaths,
-  DEFAULT_WORKTREES_DIR,
-  findProjectRoot,
-  loadBoardConfig,
-} from '../config.js';
-import { DEFAULT_REMOTE, startAutopilotGit, startSliceGit, startWaveGit } from '../git.js';
-import { LegacyDataError, type LegacyDataReport } from '../providers/local.js';
+import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
+import { DEFAULT_REMOTE, startSliceGit } from '../git.js';
+import { assertHuman, HUMAN_ENV } from '../human.js';
 import { resolveProvider } from '../providers/index.js';
-import type { TicketProvider, TicketRef } from '../providers/types.js';
+import type { SubTaskState, TicketRef, TicketView } from '../providers/types.js';
+import { Refused } from '../spec/lifecycle.js';
 import {
-  canonicalizeTicketKey,
-  TicketSchema,
+  SUB_TASK_STATUSES,
   TICKET_STATUSES,
-  TICKET_TRACKS,
-  type Ticket,
+  type SubTaskStatus,
   type TicketStatus,
 } from '../templates/ticket.js';
-import { renderProcedure, TRACK_PROCEDURES } from '../track.js';
-import { planWaves, renderWaves } from '../waves.js';
+import { gitAuthor } from './spec.js';
 
 function out(data: unknown, json: boolean, human: () => string) {
   if (json) process.stdout.write(JSON.stringify(data) + '\n');
   else process.stdout.write(human() + '\n');
 }
 
-/** Build a ticket draft from a JSON file or from repeatable flags. Dependency
- * keys are canonicalized (e.g. `KODI-1` → `KODI-001`) so hand-typed refs resolve
- * against the generated keys instead of silently blocking. */
-function draftFromOptions(o: Record<string, unknown>): Ticket {
-  const draft = o.file
-    ? TicketSchema.parse(JSON.parse(readFileSync(String(o.file), 'utf-8')))
-    : TicketSchema.parse({
-        title: o.title,
-        summary: o.summary,
-        acceptanceCriteria: o.ac ?? [],
-        nonGoals: o.nonGoal ?? [],
-        dependencies: o.dep ?? [],
-        track: o.track,
-        touch: o.touch ?? [],
-        drivers: {
-          prd: o.prd,
-          adr: o.adr ?? [],
-          security: o.security,
-        },
-        notes: o.notes,
-      });
-  draft.dependencies = draft.dependencies.map(canonicalizeTicketKey);
-  return draft;
+/** Run a command body; a refusal prints its reason and exits 1 instead of a stack. */
+async function guarded(run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    process.stderr.write(`${e.message}\n`);
+    process.exitCode = 1;
+  }
 }
 
-/**
- * Best-effort advisory: warn (never block) on any declared dependency key that
- * matches no existing ticket — the typo that would otherwise keep a ticket
- * blocked forever with no signal. Runs only when deps are declared, so dep-less
- * commands pay no extra provider round-trip, and swallows a listing failure so
- * the advisory can never turn a valid mutation into an error.
- */
-async function warnUnknownDependencies(
-  provider: Pick<TicketProvider, 'list' | 'get'>,
-  deps: string[],
-): Promise<void> {
-  if (!deps.length) return;
-  let known: Set<string>;
+/** A JSON draft read from disk, as `create -f` and `amend -f` take it. */
+function readDraft(path: string): unknown {
   try {
-    known = new Set((await provider.list()).map((t) => t.key));
-  } catch {
-    return;
+    return JSON.parse(readFileSync(path, 'utf-8'));
+  } catch (e) {
+    throw new Refused(`cannot read the draft ${path}: ${e instanceof Error ? e.message : e}`);
   }
-  for (const d of deps) {
-    if (known.has(d)) continue;
-    // The listing stops at the Done column, so "not listed" is not yet proof of a
-    // typo — a dependency on finished work is the normal case. Confirm with one
-    // targeted read (only for keys the listing did not already vouch for) rather
-    // than warning about every satisfied dependency. A lookup that THROWS counts
-    // as unknown: `az boards work-item show` exits non-zero for an id that does
-    // not exist, and the listing above already proved the provider is reachable.
-    let exists = false;
-    try {
-      exists = (await provider.get(d)) !== null;
-    } catch {
-      exists = false;
-    }
-    if (exists) continue;
-    process.stderr.write(
-      `warning: dependency ${d} matches no existing ticket (typo, or not created yet?)\n`,
-    );
-  }
+}
+
+const subTaskLabel = (state: SubTaskState) =>
+  typeof state === 'string' ? state : `promoted to ${state.promotedTo}`;
+
+/** One ticket for a human: where it is, where it stands, and its sub tasks. */
+function renderTicket(t: TicketView, projectRoot: string): string {
+  return [
+    `${t.key}  (${t.status})  ${t.name}`,
+    relative(projectRoot, t.path),
+    ...(t.hld ? [`hld: ${t.hld}`] : []),
+    ...(t.workItem ? [`work item: ${t.workItem}`] : []),
+    ...(t.iteration ? [`iteration: ${t.iteration}`] : []),
+    ...(t.pr ? [`pr: ${t.pr}`] : []),
+    `depends on: ${t.dependsOn.join(', ') || '(none)'}`,
+    ...(t.subTasks.length
+      ? [
+          'sub tasks:',
+          ...t.subTasks.map((s) => `  ${s.id}  ${subTaskLabel(s.status).padEnd(12)}  ${s.subTask}`),
+        ]
+      : ['sub tasks: (none)']),
+  ].join('\n');
 }
 
 export function registerTicketsCommand(program: Command) {
   const tickets = program
     .command('tickets')
-    .description('Manage tickets across the active provider (local / azure)');
+    .description('Manage tickets and their sub tasks across the active provider (local / azure)');
 
   tickets
     .command('create')
-    .description('Create a ticket (validates the template)')
-    .option('-f, --file <path>', 'JSON draft file (validated against the ticket template)')
-    .option('-t, --title <title>')
-    .option('-s, --summary <summary>')
-    .option('--ac <criterion>', 'acceptance criterion (repeatable)', collect, [])
-    .option('--non-goal <text>', 'non-goal (repeatable)', collect, [])
-    .option('--dep <key>', 'dependency ticket key (repeatable)', collect, [])
-    .option('--track <track>', `${TICKET_TRACKS.join(' | ')} (default standard)`)
-    .option('--touch <path>', 'a path or glob the slice touches (repeatable)', collect, [])
-    .option('--prd <ref>', 'PRD driver')
-    .option('--adr <ref>', 'ADR driver (repeatable)', collect, [])
-    .option('--security <ref>', 'security driver')
-    .option('--notes <text>')
+    .description(
+      'Create a ticket from a JSON draft, in the folder of an HLD that is ready for tickets',
+    )
+    .requiredOption('-f, --file <path>', 'JSON draft in the shape of a ticket')
+    .requiredOption('--hld <id>', 'the approved HLD the ticket is created under')
     .option('--iteration <name>', 'assign to an iteration/sprint (azure only)')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (o) => {
-      const draft = draftFromOptions(o);
-      const provider = resolveProvider(process.cwd(), { yes: o.yes });
-      await warnUnknownDependencies(provider, draft.dependencies);
-      try {
-        let created: Awaited<ReturnType<typeof provider.create>> & { iteration?: string } =
-          await provider.create(draft);
-        // Iteration is board-native (see setIteration's doc) — assigned as a
-        // separate step, never through create()'s Ticket draft. Skipped for a
-        // dry-run preview (created.key is the '(dry-run)' placeholder, which
-        // no provider can actually resolve/mutate against).
-        if (o.iteration && created.key !== '(dry-run)') {
-          created = await provider.setIteration(created.key, o.iteration);
-        }
-        out(created, o.json, () => {
-          const line = `Created ${created.key} (${created.status}) — ${created.title}`;
-          return o.iteration && created.key === '(dry-run)'
-            ? `${line}\n(would assign iteration "${o.iteration}" — skipped in dry-run)`
-            : line;
+    .action((o) =>
+      guarded(async () => {
+        const projectRoot = findProjectRoot(process.cwd());
+        const provider = resolveProvider(process.cwd(), { yes: o.yes });
+        const remote = provider.name !== 'local';
+        let created = await provider.create(readDraft(String(o.file)), {
+          hld: String(o.hld),
+          author: gitAuthor(projectRoot),
         });
-      } catch (err) {
-        // Clean-start hard stop (ADR-0001 §2.6): render the refusal on BOTH the
-        // human and structured `--json` surfaces via out(), then exit non-zero.
-        // Do NOT rethrow — the generic index.ts catch only writes stderr and would
-        // miss the machine-readable surface.
-        if (err instanceof LegacyDataError) {
-          out(err.report, o.json, () => renderLegacyRefusal(err.report));
-          process.exitCode = 1;
-          return;
-        }
-        throw err;
-      }
-    });
+        // A preview creates nothing, so there is no ticket to schedule yet.
+        const preview = remote && !o.yes;
+        if (o.iteration && !preview)
+          created = await provider.setIteration(created.key, o.iteration);
+        out(created, o.json, () =>
+          preview
+            ? `(dry-run) would create ${created.key} — ${created.name}` +
+              (o.iteration ? `, in iteration "${o.iteration}"` : '') +
+              '\nRe-run with --yes to create it.'
+            : `Created ${created.key} (${created.status}) — ${created.name}\n` +
+              relative(projectRoot, created.path),
+        );
+      }),
+    );
 
   tickets
     .command('list')
@@ -172,7 +126,8 @@ export function registerTicketsCommand(program: Command) {
           ? refs
               .map(
                 (t) =>
-                  `${t.key}  ${t.status.padEnd(12)}  ${t.title}${t.iteration ? `  [${t.iteration}]` : ''}`,
+                  `${t.key}  ${t.status.padEnd(12)}  ${t.hld ?? ''}  ${t.name}` +
+                  (t.iteration ? `  [${t.iteration}]` : ''),
               )
               .join('\n')
           : 'No tickets.';
@@ -206,39 +161,13 @@ export function registerTicketsCommand(program: Command) {
     .action(async (o) => {
       const res = await resolveProvider().listReady();
       out(res, o.json, () => {
-        const ready = res.ready.map((t) => `  ${t.key}  ${t.title}`).join('\n') || '  (none)';
+        const ready = res.ready.map((t) => `  ${t.key}  ${t.name}`).join('\n') || '  (none)';
         const blocked =
           res.blocked
-            .map((b) => `  ${b.ticket.key}  ${b.ticket.title}  ← ${b.blockedBy.join(', ')}`)
+            .map((b) => `  ${b.ticket.key}  ${b.ticket.name}  ← ${b.blockedBy.join(', ')}`)
             .join('\n') || '  (none)';
         return `Ready:\n${ready}\n\nBlocked:\n${blocked}`;
       });
-    });
-
-  tickets
-    .command('waves')
-    .description(
-      'Plan an autopilot range as waves of tickets safe to build at once: no dependency ' +
-        'between them and disjoint touch sets (read-only)',
-    )
-    .requiredOption('--from <key>', 'starting ticket')
-    .requiredOption('--to <key>', 'finishing ticket')
-    .option('--parallel <n>', 'most tickets in one wave', '2')
-    .option('--done <key>', 'a ticket this run already finished (repeatable)', collect, [])
-    .option('--json', 'machine-readable output', false)
-    .action(async (o) => {
-      const parallel = Number(o.parallel);
-      if (!Number.isInteger(parallel) || parallel < 1) {
-        throw new Error(`--parallel: "${o.parallel}" is not a positive whole number.`);
-      }
-      const refs = await resolveProvider().list({ allIterations: true });
-      const plan = planWaves(refs, {
-        from: canonicalizeTicketKey(o.from),
-        to: canonicalizeTicketKey(o.to),
-        parallel,
-        done: (o.done as string[]).map(canonicalizeTicketKey),
-      });
-      out(plan, o.json, () => renderWaves(plan));
     });
 
   tickets
@@ -248,7 +177,7 @@ export function registerTicketsCommand(program: Command) {
     )
     .option('--json', 'machine-readable output', false)
     .action(async (o) => {
-      const refs = await resolveProvider().list();
+      const refs = await resolveProvider().list({ allIterations: true });
       const forest = buildDependencyForest(refs);
       out(forest.map(treeNodeToJson), o.json, () => renderForest(forest));
     });
@@ -261,53 +190,45 @@ export function registerTicketsCommand(program: Command) {
     .description('Show one ticket (alias: show)')
     .option('--json', 'machine-readable output', false)
     .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
       const t = await resolveProvider().get(key);
       if (!t) {
         process.stderr.write(`ticket ${key} not found\n`);
         process.exitCode = 1;
         return;
       }
-      out(t, o.json, () => JSON.stringify(t, null, 2));
+      out(t, o.json, () => renderTicket(t, findProjectRoot(process.cwd())));
     });
 
   tickets
     .command('set-status <key> <status>')
     .description(`Transition a ticket (${TICKET_STATUSES.join(' | ')})`)
-    .option('--human', `confirm a move to Done: the human's own order (also needs ${DONE_ENV}=1)`)
+    .option('--human', `confirm a move to Done: the human's own order (also needs ${HUMAN_ENV}=1)`)
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, status, o) => {
-      key = canonicalizeTicketKey(key);
-      if (!TICKET_STATUSES.includes(status as TicketStatus)) {
-        process.stderr.write(`invalid status "${status}". One of: ${TICKET_STATUSES.join(', ')}\n`);
-        process.exitCode = 1;
-        return;
-      }
-      assertDoneConfirmed(status as TicketStatus, o.human, process.env);
-      const t = await resolveProvider(process.cwd(), { yes: o.yes }).setStatus(
-        key,
-        status as TicketStatus,
-      );
-      out(t, o.json, () => `${t.key} → ${t.status}`);
-    });
+    .action((key, status, o) =>
+      guarded(async () => {
+        if (!TICKET_STATUSES.includes(status as TicketStatus)) {
+          throw new Refused(`invalid status "${status}". One of: ${TICKET_STATUSES.join(', ')}`);
+        }
+        assertDoneConfirmed(status as TicketStatus, o.human, process.env);
+        const t = await resolveProvider(process.cwd(), { yes: o.yes }).setStatus(
+          key,
+          status as TicketStatus,
+        );
+        out(t, o.json, () => `${t.key} → ${t.status}`);
+      }),
+    );
 
   tickets
     .command('start <key>')
     .description(
-      'Mark a ticket started (In progress, assigned to you on azure) and cut its ' +
-        'slice/kodi-<id> branch — or an isolated worktree with --worktree, or the worktree ' +
-        'an autopilot run shares with --autopilot',
+      'Start a ticket whose dependencies are all Done: In progress, assigned to you on ' +
+        'azure, on its slice/<key> branch — or an isolated worktree with --worktree',
     )
     .option(
       '--worktree',
       'create an isolated git worktree instead of checking out the branch in place',
       false,
-    )
-    .option(
-      '--no-branch',
-      'skip branch/worktree creation — use when bundling several tickets onto one ' +
-        'already-cut branch (only the first `start` in the batch omits this)',
     )
     .option(
       '--push',
@@ -317,107 +238,67 @@ export function registerTicketsCommand(program: Command) {
     )
     .option('--remote <name>', 'remote --push targets', DEFAULT_REMOTE)
     .option(
-      '--autopilot <slug>',
-      'cut or reuse one worktree on a branch named <slug>, shared by every ticket of an ' +
-        'autopilot run, instead of slice/kodi-<id> (implies --worktree)',
-    )
-    .option(
-      '--wave',
-      "with --autopilot: cut this ticket's own worktree, <slug>-<key>, from the run " +
-        "branch's tip, beside the run's worktree",
-      false,
-    )
-    .option(
       '--base <ref>',
       'base a NEW branch on this ref instead of sourceBranch or the current branch',
     )
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      for (const [flag, set] of [
-        ['--autopilot', o.autopilot],
-        ['--base', o.base],
-      ]) {
-        if (set && o.branch === false) {
-          process.stderr.write(`${flag} and --no-branch are mutually exclusive\n`);
-          process.exitCode = 1;
-          return;
+    .action((key, o) =>
+      guarded(async () => {
+        const provider = resolveProvider(process.cwd(), { yes: o.yes });
+        const before = await provider.get(key);
+        if (!before) throw new Refused(`ticket ${key} not found`);
+        // Refused before any branch is cut: a ticket that cannot start gets no branch.
+        const blockers = (await Promise.all(before.dependsOn.map((d) => provider.get(d))))
+          .filter((d): d is TicketView => d !== null && d.status !== 'Done')
+          .map((d) => `${d.key} (${d.status})`);
+        if (blockers.length) {
+          throw new Refused(
+            `${before.key} cannot start: it depends on ${blockers.join(', ')}, ` +
+              'and each must be Done first',
+          );
         }
-      }
-      if (o.wave && !o.autopilot) {
-        process.stderr.write('--wave needs --autopilot <slug>\n');
-        process.exitCode = 1;
-        return;
-      }
-      if (o.worktree && o.branch === false) {
-        process.stderr.write('--worktree and --no-branch are mutually exclusive\n');
-        process.exitCode = 1;
-        return;
-      }
-      if (o.push && o.branch === false) {
-        process.stderr.write('--push and --no-branch are mutually exclusive\n');
-        process.exitCode = 1;
-        return;
-      }
-      let git: { branch: string; worktreePath?: string; pushed: boolean } | undefined;
-      if (o.branch !== false) {
         const cfg = loadBoardConfig(process.cwd());
-        const gitOpts = {
+        const git = startSliceGit(before.key, {
           worktreesDir: cfg.worktreesDir ?? DEFAULT_WORKTREES_DIR,
           root: findProjectRoot(process.cwd()),
           dryRun: !o.yes,
           sourceBranch: o.base ?? cfg.sourceBranch,
           push: o.push,
           remote: o.remote,
-        };
-        const reserved = [o.base, cfg.sourceBranch, cfg.prTarget];
-        git = o.wave
-          ? startWaveGit(o.autopilot, key, { ...gitOpts, reserved })
-          : o.autopilot
-            ? startAutopilotGit(o.autopilot, { ...gitOpts, reserved })
-            : startSliceGit(key, { ...gitOpts, worktree: o.worktree });
-      }
-      const t = await resolveProvider(process.cwd(), { yes: o.yes }).start(key, {
-        branch: git?.branch,
-      });
-      out(
-        {
-          ...t,
-          branch: git?.branch,
-          worktreePath: git?.worktreePath,
-          ...(git ? { pushed: git.pushed } : {}),
-        },
-        o.json,
-        () =>
-          [
-            `${t.key} → ${t.status}`,
-            git
-              ? git.worktreePath
-                ? `worktree: ${git.worktreePath}`
-                : `branch: ${git.branch}`
-              : 'branch: skipped (--no-branch)',
-            // A branch that exists only locally cannot be a PR head — say so at
-            // `start`, rather than letting `pr create` be the one to discover it.
-            git && !git.pushed
-              ? `(local only — push it before \`kodi pr create\`, or re-run with --push)`
-              : undefined,
-          ]
-            .filter(Boolean)
-            .join('\n'),
-      );
-    });
+          worktree: o.worktree,
+        });
+        const t = await provider.start(before.key);
+        out(
+          { ...t, branch: git.branch, worktreePath: git.worktreePath, pushed: git.pushed },
+          o.json,
+          () =>
+            [
+              `${t.key} → ${t.status}`,
+              git.worktreePath ? `worktree: ${git.worktreePath}` : `branch: ${git.branch}`,
+              // A branch that exists only locally cannot be a PR head — say so at
+              // `start`, rather than letting `pr create` be the one to discover it.
+              git.pushed
+                ? undefined
+                : `(local only — push it before \`kodi pr create\`, or re-run with --push)`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+        );
+      }),
+    );
 
   tickets
     .command('delete <key>')
     .description('Delete a ticket')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      await resolveProvider(process.cwd(), { yes: o.yes }).delete(key);
-      out({ deleted: key }, o.json, () => `Deleted ${key}`);
-    });
+    .action((key, o) =>
+      guarded(async () => {
+        await resolveProvider(process.cwd(), { yes: o.yes }).delete(key);
+        out({ deleted: key }, o.json, () => `Deleted ${key}`);
+      }),
+    );
 
   tickets
     .command('next-id')
@@ -430,55 +311,33 @@ export function registerTicketsCommand(program: Command) {
 
   tickets
     .command('amend <key>')
-    .description('Edit a ticket (from --file patch or flags)')
-    .option('-f, --file <path>', 'JSON patch (validated against the template)')
-    .option('-s, --summary <text>')
-    .option('--notes <text>')
-    .option('--ac <criterion>', 'replace acceptance criteria (repeatable)', collect, [])
-    .option('--dep <key>', 'replace dependencies (repeatable)', collect, [])
-    .option('--track <track>', `change the track (${TICKET_TRACKS.join(' | ')})`)
-    .option('--touch <path>', 'replace the touch set (repeatable)', collect, [])
-    .option('--pr <ref>', 'link a PR')
+    .description("Replace a ticket's content from a JSON draft, or schedule it in an iteration")
+    .option('-f, --file <path>', 'JSON draft in the shape of a ticket')
     .option('--iteration <name>', 'assign to an iteration/sprint (azure only)')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      const patch: Partial<Ticket> = o.file
-        ? TicketSchema.partial().parse(JSON.parse(readFileSync(String(o.file), 'utf-8')))
-        : buildPatch(o);
-      if (patch.dependencies) patch.dependencies = patch.dependencies.map(canonicalizeTicketKey);
-      const provider = resolveProvider(process.cwd(), { yes: o.yes });
-      if (patch.dependencies) await warnUnknownDependencies(provider, patch.dependencies);
-      // Iteration is board-native (see setIteration's doc) — never rides in the
-      // Ticket patch. `--iteration` alone skips amend() entirely (no point
-      // re-writing the ticket record for a purely board-native change); both
-      // together apply the patch first, then the iteration, printing the latter.
-      const hasPatch = Boolean(o.file) || Object.keys(patch).length > 0;
-      let t: Awaited<ReturnType<typeof provider.amend>> & { iteration?: string };
-      if (hasPatch) {
-        t = await provider.amend(key, patch);
+    .action((key, o) =>
+      guarded(async () => {
+        if (!o.file && !o.iteration) throw new Refused('amend needs -f <draft> or --iteration');
+        const provider = resolveProvider(process.cwd(), { yes: o.yes });
+        let t: TicketView | undefined;
+        if (o.file) t = await provider.amend(key, readDraft(String(o.file)));
         if (o.iteration) t = await provider.setIteration(key, o.iteration);
-      } else if (o.iteration) {
-        t = await provider.setIteration(key, o.iteration);
-      } else {
-        t = await provider.amend(key, patch); // preserves today's behavior for a flagless amend
-      }
-      out(t, o.json, () => `Amended ${t.key}`);
-    });
+        out(t, o.json, () => `Amended ${t!.key}`);
+      }),
+    );
 
   tickets
     .command('link-pr <key> <pr>')
-    .description(
-      "Record a pull request on the ticket — writes a **PR:** line into the ticket's body",
-    )
+    .description('Record a pull request on the ticket')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, pr, o) => {
-      key = canonicalizeTicketKey(key);
-      const t = await resolveProvider(process.cwd(), { yes: o.yes }).amend(key, { prUrl: pr });
-      out(t, o.json, () => `${t.key} ↔ ${pr}`);
-    });
+    .action((key, pr, o) =>
+      guarded(async () => {
+        const t = await resolveProvider(process.cwd(), { yes: o.yes }).linkPr(key, pr);
+        out(t, o.json, () => `${t.key} ↔ ${pr}`);
+      }),
+    );
 
   tickets
     .command('deps <key>')
@@ -486,56 +345,104 @@ export function registerTicketsCommand(program: Command) {
     .option('--add <key>', 'declare a dependency (repeatable)', collect, [])
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      const provider = resolveProvider(process.cwd(), { yes: o.yes });
-      const current = await provider.get(key);
-      if (!current) {
-        process.stderr.write(`ticket ${key} not found\n`);
-        process.exitCode = 1;
-        return;
-      }
-      if (o.add.length) {
-        const added = (o.add as string[]).map(canonicalizeTicketKey);
-        await warnUnknownDependencies(provider, added);
-        const deps = Array.from(new Set([...current.dependencies, ...added]));
-        const t = await provider.amend(key, { dependencies: deps });
-        out(t.dependencies, o.json, () => `${key} deps: ${t.dependencies.join(', ') || '(none)'}`);
-      } else {
-        out(
-          current.dependencies,
-          o.json,
-          () => `${key} deps: ${current.dependencies.join(', ') || '(none)'}`,
-        );
-      }
-    });
+    .action((key, o) =>
+      guarded(async () => {
+        const provider = resolveProvider(process.cwd(), { yes: o.yes });
+        const t = o.add.length
+          ? await provider.addDependencies(key, o.add)
+          : await provider.get(key);
+        if (!t) throw new Refused(`ticket ${key} not found`);
+        out(t.dependsOn, o.json, () => `${t.key} deps: ${t.dependsOn.join(', ') || '(none)'}`);
+      }),
+    );
 
   tickets
     .command('hand-off <key>')
     .description(
-      'End of slice: move to To review and optionally record the PR. Idempotent — ' +
-        're-running on a ticket already in To review just (re-)writes the PR link',
+      'End of slice: move to To review and optionally record the PR. Every sub task ' +
+        'must be done or promoted. Idempotent on a ticket already in To review',
     )
     .option('--pr <ref>', 'record the PR at hand-off (same bookkeeping as link-pr)')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      const provider = resolveProvider(process.cwd(), { yes: o.yes });
-      const ref: string | undefined = o.pr;
-      if (ref) await provider.amend(key, { prUrl: ref });
-      const t = await provider.setStatus(key, 'To review');
-      out(t, o.json, () => `${t.key} → ${t.status}${ref ? ` (PR ${ref})` : ''}`);
-    });
+    .action((key, o) =>
+      guarded(async () => {
+        const provider = resolveProvider(process.cwd(), { yes: o.yes });
+        const ref: string | undefined = o.pr;
+        const t = await provider.setStatus(key, 'To review');
+        if (ref) await provider.linkPr(key, ref);
+        out(t, o.json, () => `${t.key} → ${t.status}${ref ? ` (PR ${ref})` : ''}`);
+      }),
+    );
+
+  const subtask = tickets
+    .command('subtask')
+    .description('The sub tasks of a ticket: the steps of its work, in execution order');
+
+  subtask
+    .command('add <key> <text>')
+    .description('Append a sub task, with the next ST-NN ID and the status todo')
+    .option('--yes', 'execute remote mutations (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, text, o) =>
+      guarded(async () => {
+        const t = await resolveProvider(process.cwd(), { yes: o.yes }).addSubTask(key, text);
+        const added = t.subTasks[t.subTasks.length - 1];
+        out(
+          t,
+          o.json,
+          () => `${t.key} ${added.id} (${subTaskLabel(added.status)}) — ${added.subTask}`,
+        );
+      }),
+    );
+
+  subtask
+    .command('set <key> <subtask> <status>')
+    .description(`Set a sub task's status (${SUB_TASK_STATUSES.join(' | ')})`)
+    .option('--yes', 'execute remote mutations (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, id, status, o) =>
+      guarded(async () => {
+        const t = await resolveProvider(process.cwd(), { yes: o.yes }).setSubTask(
+          key,
+          id,
+          String(status).toLowerCase() as SubTaskStatus,
+        );
+        out(
+          t,
+          o.json,
+          () => `${t.key} ${String(id).toUpperCase()} → ${String(status).toLowerCase()}`,
+        );
+      }),
+    );
+
+  subtask
+    .command('promote <key> <subtask>')
+    .description(
+      'Turn a sub task into a ticket of its own; the original ticket then depends on it ' +
+        'and cannot start until it is Done',
+    )
+    .option('--yes', 'execute remote mutations (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, id, o) =>
+      guarded(async () => {
+        const created = await resolveProvider(process.cwd(), { yes: o.yes }).promoteSubTask(
+          key,
+          id,
+          gitAuthor(findProjectRoot(process.cwd())),
+        );
+        out(
+          created,
+          o.json,
+          () =>
+            `${String(id).toUpperCase()} of ${key} → ${created.key} — ${created.name}\n` +
+            `${key} now depends on ${created.key}`,
+        );
+      }),
+    );
 
   return tickets;
 }
-
-/**
- * The variable a human sets in their own shell to move a ticket to Done. The
- * SessionStart hook never injects it, so an agent's session does not carry it.
- */
-export const DONE_ENV = 'KODI_HUMAN';
 
 /**
  * Done is the human's sign-off on merge. It takes both an explicit `--human` and
@@ -546,30 +453,8 @@ export function assertDoneConfirmed(
   human: boolean | undefined,
   env: NodeJS.ProcessEnv,
 ): void {
-  if (status !== 'Done' || (human && env[DONE_ENV] === '1')) return;
-  throw new Error(
-    `refused: Done is the human's sign-off on merge — a human runs it with --human and ${DONE_ENV}=1.`,
-  );
-}
-
-/** `kodi guard <key>`: the procedures this ticket's track asks for. Read-only. */
-export function registerGuardCommand(program: Command) {
-  program
-    .command('guard <key>')
-    .description("What this ticket's track asks of its build (read-only)")
-    .option('--json', 'machine-readable output', false)
-    .action(async (key, o) => {
-      key = canonicalizeTicketKey(key);
-      const t = await resolveProvider().get(key);
-      if (!t) {
-        process.stderr.write(`ticket ${key} not found\n`);
-        process.exitCode = 1;
-        return;
-      }
-      out({ key: t.key, track: t.track, ...TRACK_PROCEDURES[t.track] }, o.json, () =>
-        renderProcedure(t.key, t.track),
-      );
-    });
+  if (status !== 'Done') return;
+  assertHuman("Done is the human's sign-off on merge", human, env);
 }
 
 function collect(value: string, previous: string[]): string[] {
@@ -591,7 +476,7 @@ export interface TreeNode {
   after: string[];
 }
 
-/** Numeric-aware key sort so `1206` < `1210` and `KODI-2` < `KODI-10`. */
+/** Numeric-aware key sort so `TASK-0002` < `TASK-0010`. */
 function byKeyNumeric(a: TicketRef, b: TicketRef): number {
   return a.key.localeCompare(b.key, undefined, { numeric: true });
 }
@@ -613,7 +498,7 @@ export function buildDependencyForest(refs: TicketRef[]): TreeNode[] {
   const dependents = new Set<string>();
   for (const t of active) {
     // dep Done / unknown → not a tree edge
-    const own = [...new Set(t.dependencies)].flatMap((d) => byKey.get(d) ?? []);
+    const own = [...new Set(t.dependsOn)].flatMap((d) => byKey.get(d) ?? []);
     deps.set(t.key, own);
     for (const d of own) dependents.add(d.key);
   }
@@ -657,9 +542,9 @@ export function buildDependencyForest(refs: TicketRef[]): TreeNode[] {
   return forest;
 }
 
-/** One tree line: `<key>  (<status>)  <title>` plus a base annotation. */
+/** One tree line: `<key>  (<status>)  <name>` plus a base annotation. */
 function formatTreeNode(node: TreeNode): string {
-  let line = `${node.ref.key}  (${node.ref.status})  ${node.ref.title}`;
+  let line = `${node.ref.key}  (${node.ref.status})  ${node.ref.name}`;
   if (node.base) line += node.ref.status === 'Pending' ? '  [BASE] ◄ start here' : '  [BASE]';
   return line;
 }
@@ -686,39 +571,9 @@ function treeNodeToJson(node: TreeNode): unknown {
   return {
     key: node.ref.key,
     status: node.ref.status,
-    title: node.ref.title,
+    name: node.ref.name,
     base: node.base,
     ...(node.after.length ? { after: node.after } : {}),
     children: node.children.map(treeNodeToJson),
   };
-}
-
-/**
- * Human-readable clean-start refusal. Built only from the fixed folder names and
- * the numeric count in the report (SR-J: no attacker-controlled filenames or
- * frontmatter interpolated). Names the folders + count, states clean-start will
- * not migrate, and instructs the user how to proceed.
- */
-function renderLegacyRefusal(report: LegacyDataReport): string {
-  const base = artifactPaths(loadBoardConfig()).tickets;
-  const list = report.folders.map((f) => `${base}/${f}`).join(' and ');
-  const files = `${report.ticketCount} ticket file${report.ticketCount === 1 ? '' : 's'}`;
-  return (
-    `Refusing to create: legacy ticket data detected under ${list} (at least ${files}).\n` +
-    `kodi uses a clean-start model and will not migrate, move, or modify legacy tickets.\n` +
-    `Move or remove the legacy tickets under ${list}, then re-run.`
-  );
-}
-
-/** Build a partial ticket patch from only the flags the user actually set. */
-function buildPatch(o: Record<string, any>): Partial<Ticket> {
-  const patch: Partial<Ticket> = {};
-  if (o.summary !== undefined) patch.summary = o.summary;
-  if (o.notes !== undefined) patch.notes = o.notes;
-  if (o.ac?.length) patch.acceptanceCriteria = o.ac;
-  if (o.dep?.length) patch.dependencies = o.dep;
-  if (o.track) patch.track = TicketSchema.shape.track.parse(o.track);
-  if (o.touch?.length) patch.touch = o.touch;
-  if (o.pr) patch.prUrl = o.pr;
-  return patch;
 }

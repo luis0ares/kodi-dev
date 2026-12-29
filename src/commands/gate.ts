@@ -14,16 +14,16 @@ import {
 
 /**
  * `kodi gate` — the project's checks, as the ```kodi-gate block in CLAUDE.md declares
- * them. `--scoped` runs only the checks whose paths changed; `--full` runs the full
- * gate, which only the closing ticket and an autopilot run's closing step may do.
+ * them. `--scoped` runs only the checks whose paths changed. `--full` runs the full
+ * gate; it can take hours, so it is for a human to run by hand and no step of the flow
+ * invokes it.
  */
 export function registerGateCommand(program: Command) {
   program
     .command('gate')
     .description("Run the project's checks from the kodi-gate block in CLAUDE.md")
     .option('--scoped [paths...]', 'run only the checks matching these paths (default: the diff)')
-    .option('--full', "run the project's full gate (needs --confirm)", false)
-    .option('--confirm', 'confirm a --full run: it is the closing ticket or the autopilot close')
+    .option('--full', "run the project's full gate (for a human, by hand)", false)
     .action((o) => {
       const root = repoRoot();
       if (!root) throw new Error('kodi gate: not inside a git repository.');
@@ -38,14 +38,7 @@ export function registerGateCommand(program: Command) {
       if (o.full) {
         if (o.scoped) throw new Error('kodi gate: --full and --scoped are mutually exclusive.');
         if (!cfg.full) throw new Error('kodi gate: the kodi-gate block declares no `full` gate.');
-        if (!o.confirm) {
-          throw new Error(
-            'kodi gate --full: the full gate belongs to the closing ticket only. Re-run with --confirm when this is it.',
-          );
-        }
-        const res = withGateLock(root, () =>
-          runShell(cfg.full!, root, { ...process.env, KODI_FULL_GATE: '1' }),
-        );
+        const res = withGateLock(root, () => runShell(cfg.full!, root));
         process.stdout.write(
           `${res.code === 0 ? 'ok  ' : 'FAIL'}  full: ${cfg.full}\n` +
             (res.code === 0 ? '' : `\n${truncate(res.output)}\n`),

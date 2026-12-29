@@ -7,7 +7,6 @@ import { version as KODI_VERSION } from '../../package.json';
 import {
   formatFile,
   guardAdr,
-  guardGate,
   guardPush,
   stopGate,
   type HookInput,
@@ -38,9 +37,8 @@ export function registerHookCommand(program: Command) {
 
   const handlers: Array<[string, string, (input: HookInput) => HookResult]> = [
     ['stop-gate', 'Stop: run the scoped checks for what this slice changed', stopGate],
-    ['guard-gate', 'PreToolUse Bash: refuse the full gate outside the closing ticket', guardGate],
-    ['guard-push', 'PreToolUse Bash: refuse a forced push off a kodi branch', guardPush],
-    ['guard-adr', 'PreToolUse Edit|Write: refuse an edit to an Accepted ADR', guardAdr],
+    ['guard-push', 'PreToolUse Bash: refuse a forced push off a slice branch', guardPush],
+    ['guard-adr', 'PreToolUse Edit|Write: refuse an edit to an approved ADR', guardAdr],
     ['format', "PostToolUse Edit|Write: run the project's formatter on the file", formatFile],
   ];
   for (const [name, description, handler] of handlers) {

@@ -6,11 +6,12 @@ import { execMutate, execRead } from './exec.js';
 export const DEFAULT_REMOTE = 'origin';
 
 /**
- * The branch every `kodi tickets start` cuts, namespaced so kodi-created
- * branches are easy to spot in `git branch` / a PR's `--source`.
+ * The branch every `kodi tickets start` cuts: the ticket key in lower case under
+ * `slice/` (`slice/task-0012`), so a slice is easy to spot in `git branch` and as a
+ * PR's `--source`.
  */
-export function sliceBranchName(id: string): string {
-  return `slice/kodi-${id}`;
+export function sliceBranchName(key: string): string {
+  return `slice/${key.toLowerCase()}`;
 }
 
 /**
@@ -183,7 +184,7 @@ export function startSliceGit(
   }
 
   // Flatten the branch's `/` to `-` for the directory name only — the branch
-  // itself stays namespaced (`slice/kodi-<id>`), but a worktree dir shaped like
+  // itself stays namespaced (`slice/<key>`), but a worktree dir shaped like
   // the branch would nest one worktree per ticket under a shared `slice/`
   // folder, which is not what a flat --worktree layout wants.
   const worktreePath = worktreePathFor(branch, opts);
@@ -199,110 +200,4 @@ export function startSliceGit(
     opts.dryRun,
   );
   return { branch, worktreePath, pushed: push() };
-}
-
-/** Names a branch, a worktree directory and a report file, so `/` cannot appear. */
-const AUTOPILOT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/**
- * Refuse a slug that cannot name a run's branch. A run commits to this branch and
- * force-pushes it after every rebase, so a slug equal to an integration branch would
- * do both to that branch.
- */
-export function assertAutopilotSlug(
-  slug: string,
-  reserved: Array<string | undefined>,
-  remote = DEFAULT_REMOTE,
-): void {
-  if (!AUTOPILOT_SLUG_RE.test(slug)) {
-    throw new Error(
-      `--autopilot: "${slug}" is not a slug. Use lowercase kebab-case words, such as ` +
-        `proposal-links, with no "/" and no "slice/kodi-" prefix.`,
-    );
-  }
-  const branches = reserved
-    .filter((r): r is string => Boolean(r))
-    .map((r) => r.replace(`${remote}/`, ''));
-  if (branches.includes(slug)) {
-    throw new Error(
-      `--autopilot: "${slug}" is this project's integration branch. A run commits to and ` +
-        `force-pushes its branch, so it needs a name of its own.`,
-    );
-  }
-}
-
-export interface StartAutopilotOptions extends Omit<StartGitOptions, 'worktree' | 'branch'> {
-  /** Branches the slug must not name: the base, `sourceBranch`, `prTarget`. */
-  reserved?: Array<string | undefined>;
-}
-
-/**
- * Cut, or reuse, the one worktree and branch an autopilot run builds every ticket on.
- * The first ticket of a run creates them and each later ticket reuses them, so the
- * same command serves the whole run. Unlike a slice branch, which is always this
- * ticket's own, a slug is chosen by hand and can collide, so both collisions are
- * refused rather than adopted.
- */
-export function startAutopilotGit(
-  slug: string,
-  opts: StartAutopilotOptions,
-  deps: StartGitDeps = {},
-): StartGitResult {
-  const { reserved = [], ...rest } = opts;
-  assertAutopilotSlug(slug, reserved, opts.remote);
-  const read = deps.read ?? execRead;
-  const worktreePath = worktreePathFor(slug, opts);
-  assertGitRepo(opts.root, read);
-  if ((deps.pathExists ?? existsSync)(worktreePath)) {
-    const current = read(gitArgs(worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
-    if (current !== slug) {
-      throw new Error(
-        `--autopilot: ${worktreePath} is on "${current}", not "${slug}". Pick another slug, ` +
-          `or remove that worktree if it is stale.`,
-      );
-    }
-  } else if (
-    !(deps.exists ?? branchExists)(slug, read, opts.root) &&
-    remoteBranchExists(slug, opts.root, read, opts.remote) === true
-  ) {
-    throw new Error(
-      `--autopilot: branch "${slug}" already exists on ${opts.remote ?? DEFAULT_REMOTE}. ` +
-        `A run force-pushes its branch, which would overwrite it. Pick another slug.`,
-    );
-  }
-  return startSliceGit(slug, { ...rest, worktree: true, branch: slug }, deps);
-}
-
-/** The branch one ticket of an autopilot wave is built on. */
-export function waveBranchName(slug: string, key: string): string {
-  return `${slug}-${key}`;
-}
-
-/**
- * Cut, or reuse, the worktree one ticket of an autopilot wave builds in:
- * `<worktreesDir>/<slug>-<key>` on branch `<slug>-<key>`, from the run branch's
- * current tip. It sits beside the run's worktree, never inside it, so each ticket's
- * diff stays its own until the run merges it.
- */
-export function startWaveGit(
-  slug: string,
-  key: string,
-  opts: StartAutopilotOptions,
-  deps: StartGitDeps = {},
-): StartGitResult {
-  const { reserved = [], ...rest } = opts;
-  assertAutopilotSlug(slug, reserved, opts.remote);
-  const read = deps.read ?? execRead;
-  assertGitRepo(opts.root, read);
-  if (!(deps.exists ?? branchExists)(slug, read, opts.root)) {
-    throw new Error(
-      `--wave: the run branch "${slug}" does not exist. Open the run first with ` +
-        `kodi tickets start <first-key> --autopilot ${slug}.`,
-    );
-  }
-  return startSliceGit(
-    key,
-    { ...rest, worktree: true, branch: waveBranchName(slug, key), sourceBranch: slug },
-    deps,
-  );
 }

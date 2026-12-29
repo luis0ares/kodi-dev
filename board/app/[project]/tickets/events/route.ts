@@ -1,8 +1,9 @@
-// The live-watch stream of one kodi project's board (`/<project>/tickets/events`):
-// the same bare `change` trigger as /events, on that project's tickets folder.
+// The live-watch stream of one kodi project (`/<project>/tickets/events`): a bare
+// `change` trigger whenever something moves under that project's HLD folder. The
+// tickets page and the documents page both listen to it.
 
 import { changeStream, methodNotAllowed } from '@/lib/watch/change-stream';
-import { ticketsDirFor } from '@/lib/projects';
+import { hldDirFor } from '@/lib/projects';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export async function GET(
   { params }: { params: Promise<{ project: string }> },
 ): Promise<Response> {
   const { project } = await params;
-  const dir = ticketsDirFor(project);
+  const dir = hldDirFor(project);
   if (dir === null) return new Response('Not Found', { status: 404 });
   return changeStream(request, dir);
 }

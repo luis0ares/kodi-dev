@@ -1,41 +1,17 @@
-// Shared presentational helpers for the board UI (design-system §4 color map,
-// §7 render rules). No data access, no mutation — pure mapping/validation.
+// Shared presentational helpers for the board UI: the color of each status and a few
+// render rules. No data access, no mutation — pure mapping and validation.
 
 import type { TicketStatus } from '@/lib/tickets/types';
 
-// §4 status → daisyUI semantic color. daisyUI SEMANTIC classes only (never raw
-// Tailwind palette). `primary` is RESERVED for the prUrl link accent (§4), so no
-// status claims it. Full class literals so Tailwind's JIT scanner picks them up.
-
-/** Count-badge color per status (the tinted accent, §2.2). */
-export const STATUS_BADGE: Record<TicketStatus, string> = {
-  Pending: 'badge-neutral',
-  'In progress': 'badge-info',
-  'To review': 'badge-warning',
-  Done: 'badge-success',
-};
-
-/** Column thin TOP status edge color (§2.2 — accent, not a full fill). */
-export const STATUS_TOP: Record<TicketStatus, string> = {
-  Pending: 'border-t-neutral',
-  'In progress': 'border-t-info',
-  'To review': 'border-t-warning',
-  Done: 'border-t-success',
-};
-
-/** Card thin LEFT status edge color (§2.2 — matches the card's column). */
-export const STATUS_LEFT: Record<TicketStatus, string> = {
-  Pending: 'border-l-neutral',
-  'In progress': 'border-l-info',
-  'To review': 'border-l-warning',
-  Done: 'border-l-success',
-};
+// A status's color is the shell's colored dot (`kd-status`, /__kodi/shell.css). The
+// arrival tint below stays a daisyUI semantic color: full class literals so Tailwind's
+// JIT scanner picks them up.
 
 /**
- * One-shot arrival tint per status (§5.2 / §5.6). Selects the CSS custom-property
+ * One-shot arrival tint per status. Selects the CSS custom-property
  * hook (`arrive-*`) that `.kodi-arriving` in globals.css color-mixes into the card
  * background at low intensity — the NEW column's status color. Driven purely by the
- * ticket's (index-derived) status via a class name, NEVER by an inline style built
+ * ticket's status via a class name, NEVER by an inline style built
  * from ticket data (security: no dynamic style from ticket content).
  */
 export const STATUS_ARRIVE: Record<TicketStatus, string> = {
@@ -45,8 +21,15 @@ export const STATUS_ARRIVE: Record<TicketStatus, string> = {
   Done: 'arrive-success',
 };
 
+/** Badge color of a sub task's status; `promoted to …` and anything else stay neutral. */
+export const SUB_TASK_BADGE: Record<string, string> = {
+  todo: 'badge-ghost',
+  'in progress': 'badge-info',
+  done: 'badge-success',
+};
+
 /**
- * SSR/test-safe reduced-motion probe (§5.6). Returns false when `window` or
+ * SSR/test-safe reduced-motion probe. Returns false when `window` or
  * `matchMedia` is absent, and never throws — a missing/absent matchMedia must not
  * break the SSE render path. Used to guard the JS FLIP (skip transforms) while the
  * static arrival tint + ARIA announcement still fire.
@@ -63,7 +46,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * Security req 2 — the prUrl scheme allow-list. Returns the normalized href ONLY
+ * The scheme allow-list for a pull request link. Returns the normalized href ONLY
  * when the value is a non-empty `http:`/`https:` URL; otherwise null (rejecting
  * `javascript:`/`data:`/`vbscript:`/`file:` and protocol-relative `//host`).
  * The caller renders the anchor iff this returns non-null.
@@ -84,8 +67,7 @@ export function safeHttpUrl(raw: string | undefined | null): string | null {
 }
 
 /**
- * Treat empty / whitespace-only optional strings as ABSENT (§3 + KODI-009 edge
- * note). Used to gate the `notes` block and any optional string field.
+ * Treat empty / whitespace-only optional strings as ABSENT. Used to gate the `notes` block and any optional string field.
  */
 export function hasText(value: string | undefined | null): value is string {
   return value != null && value.trim().length > 0;

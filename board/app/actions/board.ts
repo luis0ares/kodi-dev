@@ -1,18 +1,30 @@
 'use server';
 
-// Server action for the board read path (R-014: reads happen server-side via
-// server actions; the browser never touches the filesystem). With a project, it
-// reads that kodi project's tickets folder (lib/projects); without one, the folder
-// `process.env.KODI_TICKETS_DIR` names. Assembles the §7 board model.
-//
-// Unknown project, absent/empty env or missing status.yaml → an empty board, never
-// an error (ADR-0002 §2.5). The whole path is read-only (R-014/SR-6).
+// Server actions for what the board pages show, and for one document whole. Reads happen server-side: the browser
+// never touches the filesystem or the kodi server's data routes. Both actions answer
+// with a model, never an error: an unknown project or an unreachable server gives an
+// empty model carrying the reason.
 
-import { ticketsDirFor } from '@/lib/projects';
-import { buildBoard } from '@/lib/tickets/board';
-import type { BoardModel } from '@/lib/tickets/types';
+import { loadArtifact, loadBoard, loadDocuments, loadShell } from '@/lib/data';
+import type {
+  ArtifactResult,
+  BoardModel,
+  DocumentsModel,
+  ShellModel,
+} from '@/lib/tickets/types';
 
-export async function getBoard(project?: string): Promise<BoardModel> {
-  if (project !== undefined) return buildBoard(ticketsDirFor(project) ?? undefined);
-  return buildBoard(process.env.KODI_TICKETS_DIR);
+export async function getBoard(project: string): Promise<BoardModel> {
+  return loadBoard(project);
+}
+
+export async function getDocuments(project: string): Promise<DocumentsModel> {
+  return loadDocuments(project);
+}
+
+export async function getArtifact(project: string, id: string): Promise<ArtifactResult> {
+  return loadArtifact(project, id);
+}
+
+export async function getShell(): Promise<ShellModel> {
+  return loadShell();
 }

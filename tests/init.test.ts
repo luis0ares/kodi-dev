@@ -146,7 +146,6 @@ describe('hooks merge', () => {
     expect(wired.map(([event, matcher, h]) => `${event} ${matcher ?? '-'} ${h.command}`)).toEqual([
       'SessionStart startup|resume|clear|compact kodi hook session-start',
       'Stop - kodi hook stop-gate',
-      'PreToolUse Bash kodi hook guard-gate',
       'PreToolUse Bash kodi hook guard-push',
       'PreToolUse Edit|Write|MultiEdit kodi hook guard-adr',
       'PostToolUse Edit|Write|MultiEdit kodi hook format',
@@ -171,6 +170,22 @@ describe('hooks merge', () => {
     mergeHooks(settings);
     expect(mergeHooks(settings)).toBe(false);
     expect(settings.hooks.PreToolUse[0].hooks[0].command).toBe('mine');
+  });
+
+  it('unwires the full-gate guard an older kodi installed', () => {
+    const settings: Record<string, any> = {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'kodi hook guard-gate' }] },
+        ],
+      },
+    };
+    expect(mergeHooks(settings)).toBe(true);
+    const commands = Object.values(settings.hooks).flatMap((entries) =>
+      (entries as any[]).flatMap((e) => e.hooks.map((h: any) => h.command)),
+    );
+    expect(commands).not.toContain('kodi hook guard-gate');
+    expect(commands).toContain('kodi hook guard-push');
   });
 });
 
@@ -308,22 +323,23 @@ describe('installHarness (files only)', () => {
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
     for (const sk of [
       'kodi-discover',
+      'kodi-reconciliate',
       'kodi-plan',
       'kodi-clarify',
       'kodi-tasks',
       'kodi-build',
-      'kodi-followup',
       'kodi-design',
-      'kodi-autopilot',
       'kodi-cli',
     ]) {
       expect(existsSync(join(dir, '.claude/skills', sk, 'SKILL.md'))).toBe(true);
     }
     // every law the completion rule stated is enforced by the CLI now
     expect(existsSync(join(dir, '.claude/rules/ticket-completion.md'))).toBe(false);
-    expect(existsSync(join(dir, 'docs/adr'))).toBe(true);
-    // Default provider is local → the local ticket store IS scaffolded.
-    expect(existsSync(join(dir, 'docs/tickets'))).toBe(true);
+    // only the two folders kodi writes to are scaffolded
+    expect(existsSync(join(dir, 'docs/artifacts'))).toBe(true);
+    expect(existsSync(join(dir, 'docs/hld'))).toBe(true);
+    expect(existsSync(join(dir, 'docs/adr'))).toBe(false);
+    expect(existsSync(join(dir, 'docs/tickets'))).toBe(false);
     // the board state file is NOT written by installHarness (the wizard writes it)
     expect(existsSync(join(dir, '.claude/kodi-dev.yaml'))).toBe(false);
   });
@@ -395,18 +411,6 @@ describe('installHarness (files only)', () => {
       expect.arrayContaining(['.claude/settings.json (hooks + permissions + env)']),
     );
   });
-
-  it.each(['azure'] as const)(
-    'does NOT scaffold docs/tickets for the %s provider (remote board owns its tickets)',
-    (provider) => {
-      installHarness(dir, { assetsDir: REPO_ASSETS, provider });
-      // Remote board: no local ticket store…
-      expect(existsSync(join(dir, 'docs/tickets'))).toBe(false);
-      // …but the provider-independent docs scaffold is still installed.
-      expect(existsSync(join(dir, 'docs/adr'))).toBe(true);
-      expect(existsSync(join(dir, 'docs/prd'))).toBe(true);
-    },
-  );
 });
 
 describe('normalizeOrgUrl', () => {
@@ -574,7 +578,7 @@ describe('writeState', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('writes .claude/kodi-dev.yaml', () => {
-    const p = writeState(dir, { provider: 'local', prefix: 'KODI' });
+    const p = writeState(dir, { provider: 'local' });
     expect(p).toContain('.claude/kodi-dev.yaml');
     const yaml = readFileSync(p, 'utf-8');
     expect(yaml).toContain('provider: local');

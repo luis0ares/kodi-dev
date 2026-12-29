@@ -1,0 +1,388 @@
+/*
+ * The kodi server's shell: the colors of every page in light and dark, the sidebar of a
+ * project, and the layout around each page. Served at /__kodi/shell.css to the server's
+ * own pages and to the board, so both look the same. The theme is `data-theme` on <html>
+ * (set by shell.js); without it the system's choice applies.
+ */
+:root {
+  color-scheme: light;
+  --kd-bg: #fafafa;
+  --kd-panel: #ffffff;
+  --kd-side: #f4f4f5;
+  --kd-fg: #18181b;
+  --kd-muted: #71717a;
+  --kd-faint: #a1a1aa;
+  --kd-line: #e4e4e7;
+  --kd-hover: #ececef;
+  --kd-accent: #4f46e5;
+  --kd-accent-soft: #eef2ff;
+  --kd-accent-fg: #4338ca;
+  --kd-code: #f4f4f5;
+  --kd-dot: #d4d4d8;
+  --kd-frame: #ffffff;
+  --kd-shadow: 0 24px 64px rgba(24, 24, 27, 0.18);
+  --kd-scrim: rgba(24, 24, 27, 0.32);
+  --kd-draft: #a1a1aa;
+  --kd-review: #f59e0b;
+  --kd-ok: #10b981;
+  --kd-bad: #ef4444;
+  --kd-progress: #3b82f6;
+  --kd-warn-bg: #fffbeb;
+  --kd-warn-line: #fde68a;
+  --kd-warn-fg: #92400e;
+  --kd-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --kd-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --kd-bg: #09090b;
+  --kd-panel: #111113;
+  --kd-side: #0c0c0e;
+  --kd-fg: #ededef;
+  --kd-muted: #8b8b94;
+  --kd-faint: #5c5c66;
+  --kd-line: #232328;
+  --kd-hover: #1b1b20;
+  --kd-accent: #818cf8;
+  --kd-accent-soft: rgba(129, 140, 248, 0.14);
+  --kd-accent-fg: #a5b4fc;
+  --kd-code: #18181c;
+  --kd-dot: #26262c;
+  --kd-frame: #1c1c21;
+  --kd-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --kd-scrim: rgba(0, 0, 0, 0.55);
+  --kd-warn-bg: rgba(245, 158, 11, 0.12);
+  --kd-warn-line: rgba(245, 158, 11, 0.35);
+  --kd-warn-fg: #fcd34d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --kd-bg: #09090b;
+    --kd-panel: #111113;
+    --kd-side: #0c0c0e;
+    --kd-fg: #ededef;
+    --kd-muted: #8b8b94;
+    --kd-faint: #5c5c66;
+    --kd-line: #232328;
+    --kd-hover: #1b1b20;
+    --kd-accent: #818cf8;
+    --kd-accent-soft: rgba(129, 140, 248, 0.14);
+    --kd-accent-fg: #a5b4fc;
+    --kd-code: #18181c;
+    --kd-dot: #26262c;
+    --kd-frame: #1c1c21;
+    --kd-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    --kd-scrim: rgba(0, 0, 0, 0.55);
+    --kd-warn-bg: rgba(245, 158, 11, 0.12);
+    --kd-warn-line: rgba(245, 158, 11, 0.35);
+    --kd-warn-fg: #fcd34d;
+  }
+}
+
+/* The page: a sidebar and the page's own area, which alone scrolls. */
+.kd-app {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--kd-bg);
+  color: var(--kd-fg);
+  font: 13px/1.45 var(--kd-sans);
+}
+.kd-main {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+/* The crumbs stay at the top while the page scrolls under them. */
+.kd-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex: 0 0 auto;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--kd-line);
+  background: var(--kd-panel);
+  white-space: nowrap;
+}
+.kd-top .kd-crumb {
+  color: var(--kd-muted);
+  text-decoration: none;
+}
+.kd-top .kd-crumb:hover {
+  color: var(--kd-fg);
+}
+.kd-top .kd-sep {
+  color: var(--kd-faint);
+}
+.kd-top .kd-here {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-mono {
+  font-family: var(--kd-mono);
+}
+
+/* The sidebar. */
+.kd-side {
+  flex: 0 0 auto;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px;
+  box-sizing: border-box;
+  background: var(--kd-side);
+  border-right: 1px solid var(--kd-line);
+  position: relative;
+  z-index: 30;
+}
+.kd-side-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 10px;
+}
+.kd-logo {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--kd-fg);
+  color: var(--kd-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.kd-switch {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kd-switch > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--kd-line);
+  background: var(--kd-panel);
+  color: var(--kd-fg);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kd-switch > summary::-webkit-details-marker {
+  display: none;
+}
+.kd-switch > summary:hover {
+  background: var(--kd-hover);
+}
+.kd-switch-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--kd-panel);
+  border: 1px solid var(--kd-line);
+  border-radius: 9px;
+  box-shadow: var(--kd-shadow);
+  padding: 4px;
+  z-index: 40;
+}
+.kd-menu-label {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  color: var(--kd-muted);
+}
+.kd-menu a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--kd-fg);
+  text-decoration: none;
+}
+.kd-menu a:hover {
+  background: var(--kd-hover);
+}
+.kd-menu a[aria-current] {
+  font-weight: 600;
+}
+.kd-menu a[aria-current]::after {
+  content: '✓';
+  margin-left: auto;
+  color: var(--kd-accent-fg);
+}
+.kd-menu hr {
+  border: 0;
+  height: 1px;
+  background: var(--kd-line);
+  margin: 4px 0;
+}
+.kd-menu a.kd-all {
+  color: var(--kd-muted);
+}
+.kd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kd-nav a,
+.kd-side-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  color: var(--kd-muted);
+  text-decoration: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+}
+.kd-nav a:hover,
+.kd-side-btn:hover {
+  background: var(--kd-hover);
+  color: var(--kd-fg);
+}
+.kd-nav a[aria-current='page'] {
+  background: var(--kd-panel);
+  color: var(--kd-fg);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--kd-line);
+}
+.kd-nav svg,
+.kd-side-btn svg {
+  flex: 0 0 auto;
+}
+.kd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-count {
+  font-size: 11px;
+  color: var(--kd-muted);
+  font-weight: 400;
+}
+.kd-spacer {
+  flex: 1 1 auto;
+}
+.kd-served {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 2px;
+  font-size: 11px;
+  color: var(--kd-muted);
+}
+.kd-served::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--kd-ok);
+}
+/* The theme button shows what a click switches to. */
+.kd-to-dark {
+  display: contents;
+}
+.kd-to-light {
+  display: none;
+}
+:root[data-theme='dark'] .kd-to-light {
+  display: contents;
+}
+:root[data-theme='dark'] .kd-to-dark {
+  display: none;
+}
+
+/* Collapsed: icons only. A narrow window always shows it so. */
+:root.kd-collapsed .kd-side {
+  width: 56px;
+}
+:root.kd-collapsed .kd-side .kd-label,
+:root.kd-collapsed .kd-side .kd-count,
+:root.kd-collapsed .kd-side .kd-switch,
+:root.kd-collapsed .kd-side .kd-served {
+  display: none;
+}
+@media (max-width: 760px) {
+  .kd-side {
+    width: 56px;
+  }
+  .kd-side .kd-label,
+  .kd-side .kd-count,
+  .kd-side .kd-switch,
+  .kd-side .kd-served {
+    display: none;
+  }
+  .kd-top {
+    padding: 0 12px;
+  }
+}
+
+/* A status as a colored dot. */
+.kd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--kd-muted);
+  white-space: nowrap;
+}
+.kd-status::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kd-draft);
+}
+.kd-status[data-status='review'],
+.kd-status[data-status='To review'] {
+  --kd-dot-color: var(--kd-review);
+}
+.kd-status[data-status='approved'],
+.kd-status[data-status='Approved'],
+.kd-status[data-status='Done'] {
+  --kd-dot-color: var(--kd-ok);
+}
+.kd-status[data-status='deprecated'] {
+  --kd-dot-color: var(--kd-bad);
+}
+.kd-status[data-status='In progress'] {
+  --kd-dot-color: var(--kd-progress);
+}
+.kd-status[data-status]::before {
+  background: var(--kd-dot-color, var(--kd-draft));
+}
+.kd-status.kd-dot-only {
+  font-size: 0;
+  gap: 0;
+}
