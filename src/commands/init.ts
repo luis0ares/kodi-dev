@@ -42,6 +42,7 @@ import { version as KODI_VERSION } from '../../package.json';
 const HOOK_COMMAND = 'kodi hook session-start';
 const SESSION_MATCHER = 'startup|resume|clear|compact';
 const EDIT_MATCHER = 'Edit|Write|MultiEdit';
+const QUESTION_MATCHER = 'AskUserQuestion';
 
 interface HookCommand {
   type: string;
@@ -56,7 +57,7 @@ interface HookEntry {
 }
 
 /**
- * Every hook kodi wires, each a `kodi hook <name>` subcommand. The two guards that
+ * Every hook kodi wires, each a `kodi hook <name>` subcommand. The guards that
  * protect something irreversible fail closed: if the hook itself crashes, the action
  * is blocked rather than let through.
  */
@@ -79,6 +80,12 @@ export const KODI_HOOKS: Array<{
     hook: { command: 'kodi hook guard-adr', onFailure: 'block' },
   },
   { event: 'PostToolUse', matcher: EDIT_MATCHER, hook: { command: 'kodi hook format' } },
+  {
+    event: 'PreToolUse',
+    matcher: QUESTION_MATCHER,
+    hook: { command: 'kodi hook guard-approval', onFailure: 'block' },
+  },
+  { event: 'PostToolUse', matcher: QUESTION_MATCHER, hook: { command: 'kodi hook approval' } },
 ];
 
 /** Hooks an older kodi wired and this one no longer has; every init unwires them. */
