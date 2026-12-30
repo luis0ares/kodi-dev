@@ -1,0 +1,201 @@
+---
+name: kodi-plan
+description: >-
+  Run kodi's Planning for one feature or module from a user story the human types after
+  the command: capture the story verbatim, send a brownfield discovery agent to map what
+  the project already has, settle with the human anything the discovery found that
+  contradicts the request, grill at most twenty questions with a recommended answer
+  each, have the CLI create the HLD and get its ID, and have one plan-writer fill it.
+  Only after the human approves the HLD are its PRDs and ADRs created and filled, and
+  FDDs where a PRD topic needs more detail. Use whenever the user runs /kodi-plan
+  <story> or /kodi-plan <HLD-ID> to continue one, or says "plan this feature", "spec
+  this out", "I want to implement X", "let's plan this", "plan these follow-ups" —
+  anytime an idea, however small, should become work.
+---
+
+# /kodi-plan <user story | HLD-ID> — one HLD, then what derives from it
+
+You (main-loop) talk to the human and run the `kodi` CLI. Sub-agents investigate or
+write; they never interview and never create an artifact file. Read the `kodi-cli`
+skill before the first CLI call.
+
+**Laws:** ask, never assume; ADR is law; only the human approves.
+
+**The HLD comes first and alone.** No PRD, ADR or FDD is created before the human
+approves the HLD. The HLD's ID identifies this planning: `/kodi-clarify` and
+`/kodi-tasks` take it.
+
+`/kodi-plan <HLD-ID>` continues a planning already started: skip to the step its state
+calls for (HLD still `draft` → step 7; HLD `approved` → step 8).
+
+## 1. The user story is the anchor
+
+The text after the command is the owner's words. Copy it exactly, typos included.
+Given across several messages → concatenate in order. A path → the file's content.
+Never paraphrase it, in a brief, a question or a file.
+
+No story typed → ask for one sentence: who, wants what, so that what. Then continue.
+
+A list of small changes or follow-ups is one story: they are planned together, in one
+HLD. Every piece of work goes through an HLD, however small.
+
+## 2. Discovery, always
+
+Before any question, spawn `plan-investigator` once:
+
+```
+User story (verbatim): <text>
+```
+
+It returns what the project already has that the story touches: modules, routes,
+tables, contracts, the approved artifacts that bind it, and **Conflicts**: findings
+that contradict what the owner asked. Read it whole.
+
+## 3. Settle every conflict
+
+Each conflict goes to the human before anything else, `AskUserQuestion`, one per call:
+the owner's sentence quoted, the finding quoted with the file that proves it, and the
+options (change the request, change what exists, or both hold because …), the
+recommended one first.
+
+Nothing proceeds with a conflict open. Record each ruling verbatim.
+
+**An approved ADR that forbids the story is a conflict of this kind.** Changing the ADR
+is the human's decision.
+
+## 4. The design artifact, when there is one
+
+`/kodi-design` is optional. Do not recommend it and do not ask for it.
+
+When the story changes something a user sees, look in `<design>/README.md` for an
+`Approved` row that matches the story, or that the human names. Found → it is the source
+of truth for everything visible; hand its folder to the writer. Not found, or `Draft` →
+plan without one.
+
+## 5. Grill, twenty questions at most, one at a time
+
+Before anything is written. Read the story and the discovery and find what admits two
+readings, in priority: scope and non-goals, permissions and tenancy, user experience and
+states, data and lifecycle, integrations, the rest. Ask the highest-impact ones first.
+`AskUserQuestion`, one question per call, each carrying:
+
+1. the decision in one sentence and what changes with the answer;
+2. the sentence of the story that admits two readings, quoted;
+3. two to four options, each saying what happens concretely if picked and what it
+   costs; never a bare term as a label;
+4. the recommended option first, marked `(Recommended)`, with the reason.
+
+Stop when the human says so or at twenty. Record every answer verbatim. A question the
+discovery or the tree answers is not asked.
+
+## 6. Create the HLD
+
+Settle the type with the human when the story does not make it obvious: `feature` (one
+feature) or `module` (a group of related features). It cannot be changed later.
+
+```bash
+kodi spec new hld --type <feature|module> --name "<name>"
+```
+
+Keep the ID and the path it prints. Tell the human the ID now: it is what they pass to
+`/kodi-clarify` and `/kodi-tasks`.
+
+## 7. Fill and approve the HLD
+
+Spawn `plan-writer`:
+
+```
+MODE: HLD
+User story (verbatim): <text>
+Grilling answers (verbatim): - Q: … → A: …
+Discovery (brownfield): <the investigator's report>
+Disagreements settled: - <finding> vs <owner's request> → <the human's ruling>
+HLD: <ID> <path>
+Neighbours (read nothing else): <paths the discovery named>
+Design artifact: <design>/<slug>/ (Approved <date>), or none
+```
+
+Then:
+
+```bash
+kodi spec lint <HLD-ID> --fix
+```
+
+Show in the terminal, not by path: Overview, Goals and Non-Goals, Proposed Solution,
+Key Decisions, **Derived Artifacts**, and every open question.
+
+- **A change request** goes back to the writer by `SendMessage`, once per request.
+- **Open questions block approval.** Settle them here, or point the human at
+  `/kodi-clarify <HLD-ID>`.
+- **Approval is the human's.** Give them the command; never run it.
+
+```
+HLD: <ID> <path>   draft | approved   open questions: <n>
+Next: /kodi-clarify <HLD-ID>  (open questions)
+      approve the HLD, then /kodi-plan <HLD-ID>  (to create what derives from it)
+```
+
+**Stop here until the HLD is `approved`.** Do not create a PRD, an ADR or an FDD.
+
+## 8. Create and fill what derives from it
+
+Only with the HLD `approved`. The HLD's Derived Artifacts table is the list. Confirm it
+with the human before creating: types cannot be changed afterwards.
+
+```bash
+kodi spec new prd --type <type> --name "<name>" --from <HLD-ID>
+kodi spec new adr --type <lightweight|full> --name "<name>" --from <HLD-ID>
+```
+
+Spawn `plan-writer` again:
+
+```
+MODE: DERIVE
+HLD: <ID> <path> (approved)
+Artifacts to fill: - <ID> <kind> <type> <path>
+Neighbours (read nothing else): <paths>
+Design artifact: <design>/<slug>/ (Approved <date>), or none
+```
+
+Run `kodi spec lint <ID> --fix` on each artifact it filled.
+
+**Artifacts the writer requests:**
+
+- **An FDD** (a PRD topic needs more detail): an FDD needs its PRD `approved`. Note it,
+  and create it with `kodi spec new fdd --type … --from <PRD-ID>` after the human
+  approves that PRD; then spawn the writer for it.
+- **An ADR the HLD did not list:** create it and spawn the writer for it.
+
+## 9. Sign-off
+
+Show in the terminal: each PRD's Overview, Requirements and open questions; each ADR's
+Decision; each FDD's Overview and Functional Requirements.
+
+- An artifact with zero open questions and a clean lint: move it to `review`
+  (`kodi spec set-status <ID> review`).
+- **Approval is the human's**, artifact by artifact. Give them the commands.
+- PRDs, ADRs and FDDs can raise open questions of their own. They block approval the
+  same way.
+
+## 10. Close
+
+Say what exists and what is next:
+
+```
+HLD-0001  approved
+PRD-0003  feature      review    open questions: 0
+PRD-0004  integration  draft     open questions: 2
+ADR-0007  lightweight  review    open questions: 0
+FDD pending: "Opt-in flow" (feature) from PRD-0003, after its approval
+Next: /kodi-clarify HLD-0001  (open questions)
+      /kodi-tasks HLD-0001    (when everything is approved)
+```
+
+## Never
+
+- Create a PRD, an ADR or an FDD before the HLD is `approved`.
+- Create an artifact file by hand, pick its number, or edit its front matter.
+- Skip the discovery, or proceed with a conflict unsettled.
+- Recommend `/kodi-design`.
+- Approve anything for the human, or approve over an open question.
+- Create tickets. That is `/kodi-tasks`.

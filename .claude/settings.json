@@ -1,0 +1,77 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook session-start"
+          }
+        ],
+        "matcher": "startup|resume|clear|compact"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook stop-gate",
+            "timeout": 1800
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook guard-push",
+            "onFailure": "block"
+          }
+        ],
+        "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook guard-adr",
+            "onFailure": "block"
+          }
+        ],
+        "matcher": "Edit|Write|MultiEdit"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook format"
+          }
+        ],
+        "matcher": "Edit|Write|MultiEdit"
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(az repos pr:*)",
+      "Bash(rtk az repos pr:*)",
+      "Bash(az boards:*)",
+      "Bash(rtk az boards:*)",
+      "Bash(kodi init:*)",
+      "Bash(rtk kodi init:*)",
+      "Bash(kodi upgrade:*)",
+      "Bash(rtk kodi upgrade:*)"
+    ],
+    "allow": [
+      "Read(.claude/agents/**)",
+      "Read(.claude/skills/**)",
+      "Bash(kodi:*)",
+      "Bash(rtk kodi:*)"
+    ]
+  }
+}
