@@ -1,0 +1,31 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/home/user/.claude/projects/-workspace-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/workspace/project",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "[kodi-approval] approve HLD-0001\nHLD-0001 Notifications (hld feature)\nStatus: draft -> approved\nOpen questions: 0\nApprove this document?",
+        "header": "HLD-0001",
+        "options": [
+          {
+            "label": "Approve",
+            "description": "Mark HLD-0001 approved"
+          },
+          {
+            "label": "Change it",
+            "description": "Say what to change first"
+          },
+          {
+            "label": "Not now (Recommended)",
+            "description": "Leave the status as it is"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_use_id": "toolu_00000000000000000000000000"
+}
