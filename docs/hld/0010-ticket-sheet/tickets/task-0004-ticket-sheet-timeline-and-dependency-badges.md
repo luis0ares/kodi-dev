@@ -4,9 +4,11 @@ slug: ticket-sheet-timeline-and-dependency-badges
 name: Ticket sheet, timeline and dependency badges
 artifact: ticket
 type: task
-status: To review
+status: Done
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 17:08 (UTC-03:00)
+approved_by: LuisMSoares <luisedu.soares@outlook.com>
+approved_at: 2026-12-30 18:49 (UTC-03:00)
 open_questions: 0
 derived_from:
   - PRD-0014
