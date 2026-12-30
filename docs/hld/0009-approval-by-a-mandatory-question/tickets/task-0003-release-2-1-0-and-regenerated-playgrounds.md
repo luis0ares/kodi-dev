@@ -4,7 +4,7 @@ slug: release-2-1-0-and-regenerated-playgrounds
 name: Release 2.1.0 and regenerated playgrounds
 artifact: ticket
 type: task
-status: Pending
+status: To review
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 11:23 (UTC-03:00)
 open_questions: 0
@@ -71,12 +71,12 @@ depends_on:
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
-| ST-01 | Write the 2.1.0 CHANGELOG entry | todo | parallel: CHANGELOG.md, above `## 2.0.0`: removal of the keys, the approval question, `kodi upgrade` to get the two hooks, approver in front matter; entries before 2.1.0 unchanged |
-| ST-02 | Bump the version to 2.1.0 | todo | parallel: package.json |
-| ST-03 | Human regenerates the playgrounds with kodi upgrade | todo | Engineer runs `pnpm build` on this branch and hands the human the steps; the human runs `kodi upgrade` with that CLI in playground/kodi2 and in playground/kodi2-azure. The engineer never runs `kodi upgrade` |
-| ST-04 | Commit the regenerated playground copies | todo | playground/kodi2/.claude/ and playground/kodi2-azure/.claude/ (skills, references, settings.json, kodi-dev.yaml kodiVersion 2.1.0); check they hold no `--human`/`KODI_HUMAN` |
-| ST-05 | Search the repository for the removed keys | todo | Exclusions: the 2.1.0 CHANGELOG entry, CHANGELOG entries before 2.1.0, approved or deprecated documents under docs/hld/, this repository's own .claude/, node_modules |
-| ST-06 | Walk every human-only step by hand | todo | A scratch project set up with the CLI built from this branch; remove it after |
+| ST-01 | Write the 2.1.0 CHANGELOG entry | done | parallel: CHANGELOG.md, above `## 2.0.0`: removal of the keys, the approval question, `kodi upgrade` to get the two hooks, approver in front matter; entries before 2.1.0 unchanged |
+| ST-02 | Bump the version to 2.1.0 | done | parallel: package.json |
+| ST-03 | Human regenerates the playgrounds with kodi upgrade | done | Engineer runs `pnpm build` on this branch and hands the human the steps; the human runs `kodi upgrade` with that CLI in playground/kodi2 and in playground/kodi2-azure. The engineer never runs `kodi upgrade` |
+| ST-04 | Commit the regenerated playground copies | done | playground/kodi2/.claude/ and playground/kodi2-azure/.claude/ (skills, references, settings.json, kodi-dev.yaml kodiVersion 2.1.0); check they hold no `--human`/`KODI_HUMAN` |
+| ST-05 | Search the repository for the removed keys | done | Exclusions: the 2.1.0 CHANGELOG entry, CHANGELOG entries before 2.1.0, approved or deprecated documents under docs/hld/, this repository's own .claude/, node_modules |
+| ST-06 | Walk every human-only step by hand | done | A scratch project set up with the CLI built from this branch; remove it after |
 
 ## 5. Technical Notes
 
