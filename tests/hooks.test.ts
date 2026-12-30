@@ -504,6 +504,12 @@ describe('approval store guards', () => {
     );
   });
 
+  it('refuses a file inside the store whose name starts with two dots', () => {
+    expect(guardAdr(edit(join(store, '..x.json'))).code).toBe(2);
+    expect(guardAdr(edit('.git/kodi-approvals/..x.json')).code).toBe(2);
+    expect(guardAdr(edit(join(store, '..', 'kodi-stop-gate'))).code).toBe(0);
+  });
+
   it('refuses a path that reaches the store through a symlink', () => {
     mkdirSync(store, { recursive: true });
     symlinkSync(store, join(dir, 'link'));
