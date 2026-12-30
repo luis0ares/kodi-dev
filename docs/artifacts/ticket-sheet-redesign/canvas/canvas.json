@@ -1,0 +1,25 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-30T15:10:00Z" },
+  "title": "Ticket sheet redesign",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 1440, "h": 940, "title": "Ticket sheet — clickable prototype (light)", "expand": "fill", "is_interactive": true },
+    "SubTasks.dc.html": { "x": 1520, "y": 0, "w": 880, "h": 940, "title": "Sub task timeline — every state" },
+    "Dark.dc.html": { "x": 0, "y": 1060, "w": 1440, "h": 940, "title": "Ticket sheet — dark (TASK-0002, blocked)" },
+    "Mobile.dc.html": { "x": 1520, "y": 1060, "w": 390, "h": 844, "title": "Phone — full-screen sheet" },
+    "States.dc.html": { "x": 1990, "y": 1060, "w": 1180, "h": 940, "title": "States — URL, missing, sparse, live" },
+    "Anatomy.dc.html": { "x": 0, "y": 2120, "w": 1440, "h": 980, "title": "Anatomy — where each part comes from" },
+    "Cards.dc.html": { "x": 1520, "y": 2120, "w": 880, "h": 980, "title": "Board card — dependency badge states" }
+  },
+  "order": ["Main.dc.html", "SubTasks.dc.html", "Dark.dc.html", "Mobile.dc.html", "States.dc.html", "Anatomy.dc.html", "Cards.dc.html"],
+  "notes": {
+    "hdr": { "x": 0, "y": -300, "text": "Ticket sheet: a ticket opened whole, linked and kept in the URL", "kind": "title1", "maxW": 2400 },
+    "url": { "x": 2480, "y": 0, "w": 380, "size": "s", "fill": "blue", "text": "URL & history\n\n• Opening a card pushes ?ticket=TASK-0003.\n• A dependency or a TASK-NNNN in the text pushes the next ticket: the trail grows, ← → and the browser's Back/Forward walk the same list.\n• A document opens over the ticket: &doc=ADR-0015 is pushed; closing it returns to the ticket.\n• Closing the ticket is an entry too: Back reopens it.\n• Reload or a pasted URL reopens the same ticket (and document).\n• Same rules as ?doc= on Documents." },
+    "links": { "x": 2480, "y": 470, "w": 380, "size": "s", "fill": "green", "text": "What is a link\n\n• HLD / PRD / FDD / ADR known to the project → indigo pill, opens the document sheet over the ticket.\n• TASK-NNNN on the board → ticket chip with its status dot, opens that ticket in this sheet.\n• An ID that is not in the project stays plain mono text, never a dead link.\n• PR is a link only when it is an http(s) URL.\n• `code` and **bold** in the text are drawn; nothing else of Markdown." },
+    "order": { "x": 3250, "y": 1060, "w": 360, "size": "s", "fill": "orange", "text": "Order & absence\n\nMain column: What/Why → Sub tasks → Acceptance criteria → Scope → Technical notes.\nSide: Status → HLD → Depends on → Needed by → Derived from → Related ADRs → Pull request → Work item → Iteration.\n\nThe side panel (Planning, Depends on, Needed by, Derived from, Related ADRs) stays fixed while the main column scrolls (sticky at the top of the sheet's scroll area); taller than the sheet, it scrolls inside itself. On a phone it sits above the content and scrolls with it.\n\nA section with no value is not drawn — no \"None\", no empty heading. Read-only: nothing here changes a ticket.\n\nSub task statuses in the prototype are illustrative (ST-01/02 done, ST-03 in progress) to show every marker." },
+    "deps": { "x": 2480, "y": 2120, "w": 380, "size": "s", "fill": "red", "text": "Dependencies\n\n• Blocked = a ticket in depends_on is not Done. Red badge \"Blocked by TASK-0002\" on the card, with the dependency's status dot; two or more → \"Blocked by 2\" and the keys in the title tooltip.\n• Every dependency Done → the badge turns neutral: \"after TASK-0001 ✓\".\n• A dependency not on the board → neutral \"after TASK-0042\", never red (we cannot know).\n• In the sheet: a red banner under the title while blocked, each dependency a chip that opens it; the side column lists Depends on and Needed by (tickets that wait on this one).\n• The card's badge is not a separate button: the whole card stays one click target." }
+  },
+  "designSystems": []
+}

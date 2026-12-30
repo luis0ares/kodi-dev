@@ -4,6 +4,7 @@
 | ------------------------- | --------------------------------------------------------------------- | ----------------- | ---------------------------------- |
 | `kodi-artifacts-gallery/` | https://claude.ai/artifact/JazxH7M7y8hm1TyAnnbdyg, snapshot `canvas/` | `1797262023-c35b` | Approved 2026-12-14 by Luis Soares |
 | `kodi-server-redesign/`   | https://claude.ai/artifact/AFrNf7goio7fZqphbZXjeg, snapshot `canvas/` | `1798573592-1f78` | Approved 2026-12-29 by Luis Soares |
+| `ticket-sheet-redesign/`  | https://claude.ai/artifact/WYp4riiJVfFSH52epQzhxP, snapshot `canvas/` | `1798642987-8a1f` | Approved 2026-12-30 by Luis Soares |
 
 ## kodi-artifacts-gallery
 
@@ -54,3 +55,52 @@ Artboards:
   document sheet, in light and dark.
 - `States.dc.html`: tickets empty, documents loading, the remote board unreachable, the
   server down, and the sheet's missing document and unreadable diagram in dark.
+
+## ticket-sheet-redesign
+
+> com o redesign pronto, eu quero ainda mudar como o ticket e mostrado no dialog, atualmente esta muito simples, por mais que exista um progress bar das sub tasks, ao abrir o ticket o dialog mostra tudo muito confuso, eu quero que os related adrs, prds, fdds sejam clicaveis e redirecione para o documento, e quero que guarde o estado do ticket aberto na url tambem, pois ao voltar a pagina o ticket e reaberto no dialog, crie uma componente melhor para listar as sub tasks
+
+Later: "se uma task depende da outra, adicione tambem na interface qual ticket ele depende,
+adicione algo visual tambem na listagem do boards dizendo que aquele ticket depende de outro,
+atualmente exibimos apenas "after TASK-XXXX" mas isso e muito simples, adicione uma badge
+talvez em vermelho, algo mais chamativo"; "adicione o frontmatter do ticket no sheet
+tambem"; "adicione o componente onde aparece planning, depends on, derived from e related
+adrs fixo durante o scroll do sheet, para estar sempre visivel no sheet"; "remova do
+componente front matter no sheet do ticket as seguintes linhas, id, name, artifact, type,
+status, derived from, related adrs, depends on e open questions"; "remova o header do front
+matter, deixe ele sempre aberto". Approved with "aprovado".
+
+Answers: a document link opens its sheet over the ticket ("Abre o sheet por cima"); the
+ticket opens in a two-column side sheet ("Sheet lateral 2 colunas"); sub tasks are a vertical
+timeline ("Timeline vertical"); the URL works like `?doc=` ("Igual ao ?doc="); every ID in
+the text is a link ("Todo ID vira link"); on a phone the sheet is full screen and the side
+column moves up ("Tela cheia, lateral sobe").
+
+- **Tool:** Claude Design canvas. `canvas/` is the canvas at the version in the row.
+- **Libraries:** none new. The board keeps Tailwind and daisyUI in the shell's neutral
+  tokens; Inter for text, a monospace face for IDs; the colored status dots.
+- **Decisions:** the ticket opens in a side sheet over 80% of the page, like the document
+  sheet: the main column holds What/Why, sub tasks, acceptance criteria (over 8: the first 8
+  and "Show all N"), scope and technical notes; the side panel holds Planning, Depends on,
+  Needed by, Derived from and Related ADRs, and stays fixed while the sheet scrolls. A small
+  front matter table (slug, author, created) sits under the title, always open. Every known
+  HLD, PRD, FDD or ADR is a link that opens the document sheet over the ticket; every ticket
+  on the board is a chip that opens it in the same sheet. `?ticket=` and `&doc=` keep the
+  state in the URL, one browser history entry per step. A ticket waiting on one that is not
+  Done shows a red "Blocked by" badge on its card and a red banner in the sheet; once every
+  dependency is Done the badge turns neutral.
+
+Artboards:
+
+- `Main.dc.html`: the board and the ticket sheet as one clickable prototype: the URL, the
+  trail, dependencies, the document sheet over the ticket, the sub task timeline, the red
+  badges.
+- `SubTasks.dc.html`: the sub task timeline in every state: done, in progress, promoted,
+  todo, parallel, notes collapsed and open, the segmented bar.
+- `Dark.dc.html`: the sheet in dark colors, a blocked ticket with 64 criteria collapsed.
+- `Mobile.dc.html`: the sheet full screen on a phone, the details above the content.
+- `States.dc.html`: a ticket the board does not have, a sparse ticket, a document that
+  cannot be read, the ticket changing while it is open.
+- `Anatomy.dc.html`: where each part of the sheet comes from, and what the data does not
+  carry.
+- `Cards.dc.html`: the board card before and after, and every state of the dependency badge.

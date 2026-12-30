@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sub task timeline states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#312e81}
+</style>
+</helmet>
+<div style="width: 880px; height: 940px; box-sizing: border-box; padding: 36px 40px; background: #ffffff; color: #18181b; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Sub task timeline</h1>
+    <p style="margin: 0; color: #71717a">One rail, one marker per sub task, the line filled up to what is settled. A row with notes opens in place.</p>
+  </div>
+
+  <div style="display: flex; gap: 32px; align-items: flex-start">
+    <section style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid #e4e4e7; border-radius: 12px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">Sub tasks</h2>
+        <span style="flex: 1; max-width: 200px; display: flex; gap: 3px" aria-hidden="true"><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #3b82f6"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #4f46e5"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span></span>
+        <span style="font-size: 12.5px; color: #71717a">3 of 6 settled</span>
+      </div>
+      <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span style="width: 20px; height: 20px; border-radius: 50%; background: #10b981; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done"><path d="M5 12l5 5L20 7"></path></svg></span><span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; background: #10b981"></span></div>
+          <div style="flex: 1; min-width: 0; padding-bottom: 10px"><button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-01</span><span style="flex: 1; font-weight: 500; color: #71717a">Write the 2.1.0 CHANGELOG entry</span><span style="font-size: 11px; font-weight: 500; color: #71717a; border: 1px dashed #a1a1aa; border-radius: 999px; padding: 1px 7px">parallel</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button><div style="padding: 0 8px 0 44px; font-size: 12.5px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">CHANGELOG.md, above ## 2.0.0: removal of the keys, the approval question, kodi upgrade to get the two hooks…</div></div>
+        </li>
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span style="width: 20px; height: 20px; border-radius: 50%; background: #10b981; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done"><path d="M5 12l5 5L20 7"></path></svg></span><span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; background: #10b981"></span></div>
+          <div style="flex: 1; min-width: 0; padding-bottom: 10px"><button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-02</span><span style="flex: 1; font-weight: 500; color: #71717a">Bump the version to 2.1.0</span><span style="font-size: 11px; font-weight: 500; color: #71717a; border: 1px dashed #a1a1aa; border-radius: 999px; padding: 1px 7px">parallel</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button><div style="padding: 0 8px 0 44px; font-size: 12.5px; color: #71717a">package.json</div></div>
+        </li>
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span role="img" aria-label="in progress" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #3b82f6; display: inline-flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #3b82f6"></span></span><span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; background: #e4e4e7"></span></div>
+          <div style="flex: 1; min-width: 0; padding-bottom: 10px"><div style="border-radius: 8px; background: #eef4fe"><button type="button" aria-expanded="true" style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-03</span><span style="flex: 1; font-weight: 500">Human regenerates the playgrounds with kodi upgrade</span><span style="font-size: 11.5px; font-weight: 600; color: #2563eb">in progress</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: rotate(90deg)"><path d="M9 6l6 6-6 6"></path></svg></button></div><div style="margin: 4px 0 2px 44px; padding: 8px 12px; border-radius: 8px; background: #f4f4f5; font-size: 13px; line-height: 1.6">Engineer runs <code style="font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #fff; border-radius: 4px; padding: 1px 4px">pnpm build</code> on this branch and hands the human the steps; the human runs <code style="font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #fff; border-radius: 4px; padding: 1px 4px">kodi upgrade</code> with that CLI in playground/kodi2 and in playground/kodi2-azure. The engineer never runs <code style="font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #fff; border-radius: 4px; padding: 1px 4px">kodi upgrade</code></div></div>
+        </li>
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span role="img" aria-label="promoted" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #4f46e5; color: #4f46e5; display: inline-flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"></path></svg></span><span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; background: #10b981"></span></div>
+          <div style="flex: 1; min-width: 0; padding-bottom: 10px"><div style="display: flex; align-items: center; gap: 6px"><button type="button" disabled style="flex: 1; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-04</span><span style="flex: 1; font-weight: 500; color: #71717a">Commit the regenerated playground copies</span></button><button type="button" style="display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px 'JetBrains Mono', monospace; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; padding: 2px 6px; margin-right: 6px; color: #18181b"><span style="font-family: Inter, sans-serif; color: #71717a">promoted to</span><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span>TASK-0004</button></div></div>
+        </li>
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span role="img" aria-label="todo" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #a1a1aa"></span><span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; background: #e4e4e7"></span></div>
+          <div style="flex: 1; min-width: 0; padding-bottom: 10px"><button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-05</span><span style="flex: 1; font-weight: 500">Search the repository for the removed keys</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button><div style="padding: 0 8px 0 44px; font-size: 12.5px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Exclusions: the 2.1.0 CHANGELOG entry, CHANGELOG entries before 2.1.0, approved or deprecated documents…</div></div>
+        </li>
+        <li style="display: flex; gap: 10px">
+          <div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 6px"><span role="img" aria-label="todo" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #a1a1aa"></span></div>
+          <div style="flex: 1; min-width: 0"><button type="button" disabled style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; text-align: left; font: inherit; color: inherit"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-06</span><span style="flex: 1; font-weight: 500">Walk every human-only step by hand</span></button></div>
+        </li>
+      </ol>
+    </section>
+
+    <aside style="width: 270px; flex: none; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Markers</h2>
+      <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; flex: none; border-radius: 50%; background: #10b981; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span><span style="font-size: 13px"><strong style="font-weight: 600">done</strong> — title muted, the rail below turns green.</span></div>
+      <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid #3b82f6; display: inline-flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #3b82f6"></span></span><span style="font-size: 13px"><strong style="font-weight: 600">in progress</strong> — the row is tinted and says so in words; there can be more than one.</span></div>
+      <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid #4f46e5; color: #4f46e5; display: inline-flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"></path></svg></span><span style="font-size: 13px"><strong style="font-weight: 600">promoted to TASK-NNNN</strong> — counts as settled; the chip opens that ticket in the sheet.</span></div>
+      <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid #a1a1aa"></span><span style="font-size: 13px"><strong style="font-weight: 600">todo</strong> — and any other word: drawn as todo, the word kept in the screen-reader label.</span></div>
+
+      <h2 style="margin: 8px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Notes</h2>
+      <p style="margin: 0; font-size: 13px">One line, cut with an ellipsis, under the title. Click the row (or Enter) to open the whole note; the chevron turns. No notes: no chevron, the row is not a button.</p>
+      <p style="margin: 0; font-size: 13px"><span style="font-size: 11px; font-weight: 500; color: #71717a; border: 1px dashed #a1a1aa; border-radius: 999px; padding: 1px 7px">parallel</span> comes from a note that starts with “parallel:”; the prefix is taken off the note.</p>
+
+      <h2 style="margin: 8px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Progress bar</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; color: #71717a">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; gap: 3px"><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span></span>All settled — 4 of 4 settled</div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; gap: 3px"><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span></span>Nothing started — 0 of 3 settled</div>
+        <span>One segment per sub task, in table order, colored as its marker. The board card shows the same bar, thinner.</span>
+        <span>No sub tasks: the section is not drawn.</span>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

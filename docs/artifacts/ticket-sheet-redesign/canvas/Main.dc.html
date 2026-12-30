@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ticket sheet prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#312e81}
+.kd-light{--kd-bg:#fafafa;--kd-panel:#ffffff;--kd-side:#f4f4f5;--kd-fg:#18181b;--kd-muted:#71717a;--kd-faint:#a1a1aa;--kd-line:#e4e4e7;--kd-hover:#ececef;--kd-accent:#4f46e5;--kd-accent-soft:#eef2ff;--kd-accent-fg:#4338ca;--kd-code:#f4f4f5;--kd-shadow:0 24px 64px rgba(24,24,27,.18);--kd-scrim:rgba(24,24,27,.32);--kd-draft:#a1a1aa;--kd-review:#f59e0b;--kd-ok:#10b981;--kd-bad:#ef4444;--kd-progress:#3b82f6;--kd-bad-soft:#fef2f2;--kd-bad-line:#fecaca;--kd-bad-fg:#b91c1c;--kd-sans:Inter,ui-sans-serif,system-ui,sans-serif;--kd-mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.kd-dark{--kd-bg:#09090b;--kd-panel:#111113;--kd-side:#0c0c0e;--kd-fg:#ededef;--kd-muted:#8b8b94;--kd-faint:#5c5c66;--kd-line:#232328;--kd-hover:#1b1b20;--kd-accent:#818cf8;--kd-accent-soft:rgba(129,140,248,.14);--kd-accent-fg:#a5b4fc;--kd-code:#18181c;--kd-shadow:0 24px 64px rgba(0,0,0,.6);--kd-scrim:rgba(0,0,0,.55);--kd-draft:#71717a;--kd-review:#f59e0b;--kd-ok:#10b981;--kd-bad:#ef4444;--kd-progress:#3b82f6;--kd-bad-soft:rgba(239,68,68,.12);--kd-bad-line:rgba(239,68,68,.35);--kd-bad-fg:#fca5a5;--kd-sans:Inter,ui-sans-serif,system-ui,sans-serif;--kd-mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+button{font:inherit;color:inherit}
+.kd-pill{display:inline-flex;align-items:center;font:500 11.5px/1.2 var(--kd-mono);color:var(--kd-accent-fg);background:var(--kd-accent-soft);border:1px solid transparent;border-radius:6px;padding:2px 6px;cursor:pointer;vertical-align:baseline}
+.kd-pill:hover{border-color:var(--kd-accent)}
+.kd-chip{display:inline-flex;align-items:center;gap:5px;font:500 11.5px/1.2 var(--kd-mono);background:var(--kd-panel);border:1px solid var(--kd-line);border-radius:6px;padding:2px 6px;cursor:pointer;vertical-align:baseline}
+.kd-chip:hover{border-color:var(--kd-muted)}
+.kd-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.kd-code{font-family:var(--kd-mono);font-size:.88em;background:var(--kd-code);border-radius:4px;padding:1px 4px}
+.kd-ibtn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:var(--kd-muted);cursor:pointer}
+.kd-ibtn:hover{background:var(--kd-hover);color:var(--kd-fg)}
+.kd-ibtn:disabled{opacity:.35;cursor:default;background:transparent}
+.kd-label{font:600 11px/1 var(--kd-sans);letter-spacing:.05em;text-transform:uppercase;color:var(--kd-muted)}
+.kd-row{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;border-radius:6px;padding:5px 6px;margin:0 -6px;text-align:left;cursor:pointer}
+.kd-row:hover{background:var(--kd-hover)}
+.kd-card{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;background:var(--kd-panel);border:1px solid var(--kd-line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.kd-card:hover{border-color:var(--kd-muted)}
+.kd-st{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;border-radius:8px;padding:5px 8px;text-align:left;cursor:pointer}
+.kd-st:hover{background:var(--kd-hover)}
+.kd-side{position:sticky;top:16px;max-height:calc(100vh - 140px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-width: 760px){.kd-side{order:-1;flex-basis:100% !important;max-width:none !important;position:static;max-height:none;overflow:visible}.kd-sidebar{display:none !important}}
+</style>
+</helmet>
+<div class="{{rootClass}}" style="width: 100%; height: 940px; display: flex; flex-direction: column; background: var(--kd-bg); color: var(--kd-fg); font-family: var(--kd-sans); font-size: 14px; line-height: 1.45; overflow: hidden">
+
+  <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--kd-line); background: var(--kd-side)">
+    <span style="font: 600 11px var(--kd-sans); color: var(--kd-muted); letter-spacing: .05em; text-transform: uppercase">URL</span>
+    <div style="flex: 1; min-width: 0; display: flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--kd-panel); border: 1px solid var(--kd-line); font: 12.5px var(--kd-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="color: var(--kd-muted)">localhost:4823</span><span>/kodi/tickets</span><span style="color: var(--kd-accent-fg); font-weight: 500">{{urlQuery}}</span></div>
+    <span style="font-size: 12px; color: var(--kd-muted); white-space: nowrap">history: {{historyLabel}}</span>
+  </div>
+
+  <div style="position: relative; flex: 1; min-height: 0; display: flex">
+    <nav class="kd-sidebar" aria-label="Project" style="width: 220px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; background: var(--kd-side); border-right: 1px solid var(--kd-line)">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px 14px; font-weight: 600"><span style="width: 22px; height: 22px; border-radius: 6px; background: var(--kd-fg); color: var(--kd-bg); display: inline-flex; align-items: center; justify-content: center; font: 700 11px var(--kd-mono)">k</span>kodi</div>
+      <span style="display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; color: var(--kd-muted)">Artifacts<span>2</span></span>
+      <span style="display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; background: var(--kd-hover); font-weight: 500">Tickets<span style="color: var(--kd-muted)">3</span></span>
+      <span style="display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 6px; color: var(--kd-muted)">Documents<span>14</span></span>
+    </nav>
+
+    <main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px">
+      <h1 style="margin: 0; font-size: 18px; font-weight: 600">Tickets</h1>
+      <div style="flex: 1; min-height: 0; display: flex; gap: 16px; overflow-x: auto">
+        <sc-for list="{{columns}}" as="col" hint-placeholder-count="4">
+          <section style="flex: 1 0 250px; display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 12px; background: var(--kd-side)">
+            <h2 style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 2px 4px"><span class="kd-dot" style="background: {{col.dot}}"></span>{{col.status}}<span style="color: var(--kd-muted); font-weight: 500">{{col.count}}</span></h2>
+            <sc-if value="{{col.empty}}" hint-placeholder-val="{{false}}"><p style="margin: 0; padding: 14px 4px; font-size: 12.5px; color: var(--kd-muted); text-align: center">No tickets</p></sc-if>
+            <sc-for list="{{col.cards}}" as="c" hint-placeholder-count="2">
+              <button type="button" class="kd-card" onClick="{{c.open}}" aria-label="{{c.key}} {{c.name}}">
+                <span style="display: flex; justify-content: space-between; font: 12px var(--kd-mono); color: var(--kd-muted)"><span>{{c.key}}</span><span>{{c.hld}}</span></span>
+                <span style="font-weight: 500">{{c.name}}</span>
+                <sc-if value="{{c.hasSub}}" hint-placeholder-val="{{true}}">
+                  <span style="display: flex; align-items: center; gap: 8px" title="{{c.settled}} of {{c.total}} sub tasks settled">
+                    <span style="flex: 1; display: flex; gap: 2px"><sc-for list="{{c.segs}}" as="g" hint-placeholder-count="6"><span style="flex: 1; height: 4px; border-radius: 2px; background: {{g.color}}"></span></sc-for></span>
+                    <span style="font-size: 12px; color: var(--kd-muted)">{{c.settled}}/{{c.total}}</span>
+                  </span>
+                </sc-if>
+                <sc-if value="{{c.blocked}}" hint-placeholder-val="{{false}}">
+                  <span title="Waiting on {{c.depList}}" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1.2 var(--kd-sans); color: var(--kd-bad-fg); background: var(--kd-bad-soft); border: 1px solid var(--kd-bad-line); border-radius: 999px; padding: 3px 9px 3px 7px">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                    Blocked by <span style="font-family: var(--kd-mono); font-weight: 500">{{c.blockLabel}}</span><span class="kd-dot" style="background: {{c.blockDot}}"></span>
+                  </span>
+                </sc-if>
+                <sc-if value="{{c.cleared}}" hint-placeholder-val="{{false}}">
+                  <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--kd-muted); border: 1px solid var(--kd-line); border-radius: 999px; padding: 2px 8px">after <span style="font-family: var(--kd-mono)">{{c.depList}}</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--kd-ok)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span>
+                </sc-if>
+              </button>
+            </sc-for>
+          </section>
+        </sc-for>
+      </div>
+    </main>
+
+    <sc-if value="{{open}}" hint-placeholder-val="{{true}}">
+      <div onClick="{{close}}" aria-hidden="true" style="position: absolute; inset: 0; background: var(--kd-scrim)"></div>
+      <aside role="dialog" aria-modal="true" aria-labelledby="ts-title" style="position: absolute; top: 0; right: 0; bottom: 0; width: 80%; min-width: 320px; display: flex; flex-direction: column; background: var(--kd-panel); border-left: 1px solid var(--kd-line); box-shadow: var(--kd-shadow)">
+        <header style="flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--kd-line)">
+          <button type="button" class="kd-ibtn" onClick="{{back}}" disabled="{{noBack}}" aria-label="Back" title="Back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg></button>
+          <button type="button" class="kd-ibtn" onClick="{{forward}}" disabled="{{noForward}}" aria-label="Forward" title="Forward"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg></button>
+          <span style="font-size: 12px; color: var(--kd-muted); margin: 0 6px 0 2px">{{position}}</span>
+          <nav aria-label="Ticket trail" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px">
+            <sc-for list="{{trailItems}}" as="tr" hint-placeholder-count="2">
+              <span style="display: inline-flex; align-items: center; gap: 4px"><sc-if value="{{tr.sep}}" hint-placeholder-val="{{false}}"><span style="color: var(--kd-faint); font-size: 12px">›</span></sc-if><button type="button" onClick="{{tr.jump}}" style="border: 0; border-radius: 5px; padding: 3px 7px; font: 12px var(--kd-mono); cursor: pointer; background: {{tr.bg}}; color: {{tr.fg}}">{{tr.key}}</button></span>
+            </sc-for>
+          </nav>
+          <span style="flex: 1"></span>
+          <button type="button" onClick="{{copy}}" style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--kd-line); border-radius: 6px; background: var(--kd-panel); font-size: 12.5px; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>{{copyLabel}}</button>
+          <button type="button" class="kd-ibtn" onClick="{{close}}" aria-label="Close" title="Close (Esc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+        </header>
+
+        <div style="flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px 32px 48px; scroll-padding-top: 16px">
+          <div style="display: flex; flex-direction: column; gap: 10px; max-width: 1120px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+              <span style="font: 13px var(--kd-mono); color: var(--kd-muted)">{{t.key}}</span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 2px 9px 2px 7px; border-radius: 999px; border: 1px solid var(--kd-line)"><span class="kd-dot" style="background: {{t.dot}}"></span>{{t.status}}</span>
+            </div>
+            <h2 id="ts-title" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em">{{t.name}}</h2>
+            <sc-if value="{{t.blocked}}" hint-placeholder-val="{{false}}">
+              <div role="note" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; background: var(--kd-bad-soft); border: 1px solid var(--kd-bad-line); color: var(--kd-bad-fg); font-size: 13px">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                <strong style="font-weight: 600">Blocked</strong><span>— waiting on</span>
+                <sc-for list="{{t.blockers}}" as="b" hint-placeholder-count="1"><button type="button" class="kd-chip" onClick="{{b.open}}" style="color: var(--kd-fg)"><span class="kd-dot" style="background: {{b.dot}}"></span>{{b.key}}<span style="font-family: var(--kd-sans); color: var(--kd-muted)">{{b.status}}</span></button></sc-for>
+              </div>
+            </sc-if>
+          </div>
+
+          <section aria-label="Front matter" style="margin-top: 16px; max-width: 1120px; border: 1px solid var(--kd-line); border-radius: 10px; overflow: hidden">
+              <dl style="margin: 0; display: grid; grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr); font-size: 13px">
+                <sc-for list="{{t.fm}}" as="f" hint-placeholder-count="3">
+                  <dt style="padding: 7px 12px; border-top: {{f.border}}; font: 12px var(--kd-mono); color: var(--kd-muted)">{{f.key}}</dt>
+                  <dd style="margin: 0; padding: 6px 12px; border-top: {{f.border}}; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; word-break: break-word"><sc-for list="{{f.vals}}" as="s" hint-placeholder-count="1"><sc-if value="{{s.isText}}" hint-placeholder-val="{{true}}"><span>{{s.v}}</span></sc-if><sc-if value="{{s.isMuted}}" hint-placeholder-val="{{false}}"><span style="font-family: var(--kd-mono); color: var(--kd-faint)">{{s.v}}</span></sc-if><sc-if value="{{s.isStatus}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; gap: 6px"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</span></sc-if><sc-if value="{{s.isDoc}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{s.open}}" title="Open {{s.v}}">{{s.v}}</button></sc-if><sc-if value="{{s.isTask}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{s.open}}"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</button></sc-if></sc-for></dd>
+                </sc-for>
+              </dl>
+          </section>
+
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px; margin-top: 24px; max-width: 1120px">
+            <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+              <section style="display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px 12px; line-height: 1.55">
+                <span class="kd-label" style="padding-top: 4px">What</span>
+                <p style="margin: 0"><sc-for list="{{t.what}}" as="s" hint-placeholder-count="1"><sc-if value="{{s.isText}}" hint-placeholder-val="{{true}}"><span>{{s.v}}</span></sc-if><sc-if value="{{s.isCode}}" hint-placeholder-val="{{false}}"><code class="kd-code">{{s.v}}</code></sc-if><sc-if value="{{s.isDoc}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{s.open}}" title="Open {{s.v}}">{{s.v}}</button></sc-if><sc-if value="{{s.isTask}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{s.open}}"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</button></sc-if></sc-for></p>
+                <span class="kd-label" style="padding-top: 4px">Why</span>
+                <p style="margin: 0; color: var(--kd-muted)">{{t.why}}</p>
+              </section>
+
+              <section aria-labelledby="st-h" style="display: flex; flex-direction: column; gap: 12px">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+                  <h3 id="st-h" style="margin: 0; font-size: 14px; font-weight: 600">Sub tasks</h3>
+                  <span style="flex: 1 1 120px; max-width: 220px; display: flex; gap: 3px" aria-hidden="true"><sc-for list="{{t.segs}}" as="g" hint-placeholder-count="6"><span style="flex: 1; height: 6px; border-radius: 3px; background: {{g.color}}"></span></sc-for></span>
+                  <span style="font-size: 12.5px; color: var(--kd-muted)">{{t.settled}} of {{t.total}} settled</span>
+                </div>
+                <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+                  <sc-for list="{{t.subs}}" as="st" hint-placeholder-count="6">
+                    <li style="display: flex; gap: 10px">
+                      <div style="width: 20px; flex: none; display: flex; flex-direction: column; align-items: center; padding-top: 6px">
+                        <sc-if value="{{st.isDone}}" hint-placeholder-val="{{false}}"><span style="width: 20px; height: 20px; border-radius: 50%; background: var(--kd-ok); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; flex: none"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done"><path d="M5 12l5 5L20 7"></path></svg></span></sc-if>
+                        <sc-if value="{{st.isProgress}}" hint-placeholder-val="{{false}}"><span role="img" aria-label="in progress" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--kd-progress); display: inline-flex; align-items: center; justify-content: center; flex: none"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--kd-progress)"></span></span></sc-if>
+                        <sc-if value="{{st.isPromoted}}" hint-placeholder-val="{{false}}"><span role="img" aria-label="promoted" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--kd-accent); color: var(--kd-accent); display: inline-flex; align-items: center; justify-content: center; flex: none"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"></path></svg></span></sc-if>
+                        <sc-if value="{{st.isTodo}}" hint-placeholder-val="{{true}}"><span role="img" aria-label="todo" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--kd-faint); background: var(--kd-panel); flex: none"></span></sc-if>
+                        <span style="flex: 1; width: 2px; min-height: 10px; margin-top: 3px; border-radius: 1px; background: {{st.line}}"></span>
+                      </div>
+                      <div style="flex: 1; min-width: 0; padding-bottom: 10px">
+                        <div style="display: flex; align-items: center; gap: 6px; border-radius: 8px; background: {{st.bg}}">
+                          <button type="button" class="kd-st" onClick="{{st.toggle}}" aria-expanded="{{st.expandedStr}}" disabled="{{st.noNotes}}" style="flex: 1; min-width: 0; cursor: {{st.cursor}}">
+                            <span style="font: 12px var(--kd-mono); color: var(--kd-muted); flex: none">{{st.id}}</span>
+                            <span style="flex: 1; min-width: 0; font-weight: 500; color: {{st.titleColor}}">{{st.title}}</span>
+                            <sc-if value="{{st.parallel}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 500; color: var(--kd-muted); border: 1px dashed var(--kd-faint); border-radius: 999px; padding: 1px 7px">parallel</span></sc-if>
+                            <sc-if value="{{st.isProgress}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11.5px; font-weight: 600; color: var(--kd-progress)">in progress</span></sc-if>
+                            <sc-if value="{{st.hasNotes}}" hint-placeholder-val="{{true}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--kd-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; transform: {{st.chev}}"><path d="M9 6l6 6-6 6"></path></svg></sc-if>
+                          </button>
+                          <sc-if value="{{st.isPromoted}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{st.openPromoted}}" style="margin-right: 6px; flex: none"><span style="font-family: var(--kd-sans); color: var(--kd-muted)">promoted to</span><span class="kd-dot" style="background: {{st.promotedDot}}"></span>{{st.promotedTo}}</button></sc-if>
+                        </div>
+                        <sc-if value="{{st.showPreview}}" hint-placeholder-val="{{true}}"><div style="padding: 0 8px 0 44px; font-size: 12.5px; color: var(--kd-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{st.preview}}</div></sc-if>
+                        <sc-if value="{{st.expanded}}" hint-placeholder-val="{{false}}"><div style="margin: 4px 0 2px 44px; padding: 8px 12px; border-radius: 8px; background: var(--kd-code); font-size: 13px; line-height: 1.6"><sc-for list="{{st.notes}}" as="s" hint-placeholder-count="1"><sc-if value="{{s.isText}}" hint-placeholder-val="{{true}}"><span>{{s.v}}</span></sc-if><sc-if value="{{s.isCode}}" hint-placeholder-val="{{false}}"><code class="kd-code" style="background: var(--kd-panel)">{{s.v}}</code></sc-if><sc-if value="{{s.isDoc}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{s.open}}">{{s.v}}</button></sc-if><sc-if value="{{s.isTask}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{s.open}}"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</button></sc-if></sc-for></div></sc-if>
+                      </div>
+                    </li>
+                  </sc-for>
+                </ol>
+              </section>
+
+              <section aria-labelledby="ac-h" style="display: flex; flex-direction: column; gap: 10px">
+                <h3 id="ac-h" style="margin: 0; font-size: 14px; font-weight: 600">Acceptance criteria <span style="color: var(--kd-muted); font-weight: 500">{{t.acCount}}</span></h3>
+                <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--kd-line); border-radius: 10px">
+                  <sc-for list="{{t.ac}}" as="a" hint-placeholder-count="4">
+                    <li style="display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border-top: {{a.border}}; line-height: 1.55">
+                      <span style="width: 22px; height: 22px; border-radius: 6px; background: var(--kd-side); color: var(--kd-muted); font: 500 11.5px var(--kd-mono); display: inline-flex; align-items: center; justify-content: center">{{a.n}}</span>
+                      <span><sc-if value="{{a.hasRef}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{a.openRef}}" title="Open {{a.refDoc}}" style="margin-right: 6px">{{a.refDoc}}<span style="opacity: .7">·{{a.refReq}}</span></button></sc-if><sc-for list="{{a.segs}}" as="s" hint-placeholder-count="1"><sc-if value="{{s.isText}}" hint-placeholder-val="{{true}}"><span>{{s.v}}</span></sc-if><sc-if value="{{s.isCode}}" hint-placeholder-val="{{false}}"><code class="kd-code">{{s.v}}</code></sc-if><sc-if value="{{s.isDoc}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{s.open}}">{{s.v}}</button></sc-if><sc-if value="{{s.isTask}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{s.open}}"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</button></sc-if></sc-for></span>
+                    </li>
+                  </sc-for>
+                </ol>
+              </section>
+
+              <section style="display: flex; flex-wrap: wrap; gap: 16px">
+                <div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+                  <h3 style="margin: 0; font-size: 14px; font-weight: 600">In scope</h3>
+                  <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5">
+                    <sc-for list="{{t.inScope}}" as="i" hint-placeholder-count="3"><li style="display: flex; gap: 8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--kd-ok)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12l5 5L20 7"></path></svg><span>{{i}}</span></li></sc-for>
+                  </ul>
+                </div>
+                <div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+                  <h3 style="margin: 0; font-size: 14px; font-weight: 600">Out of scope</h3>
+                  <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--kd-muted)">
+                    <sc-for list="{{t.outScope}}" as="i" hint-placeholder-count="3"><li style="display: flex; gap: 8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M6 12h12"></path></svg><span>{{i}}</span></li></sc-for>
+                  </ul>
+                </div>
+              </section>
+
+              <section style="display: flex; flex-direction: column; gap: 8px">
+                <h3 style="margin: 0; font-size: 14px; font-weight: 600">Technical notes</h3>
+                <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55">
+                  <sc-for list="{{t.tech}}" as="n" hint-placeholder-count="3"><li><sc-for list="{{n.segs}}" as="s" hint-placeholder-count="1"><sc-if value="{{s.isText}}" hint-placeholder-val="{{true}}"><span>{{s.v}}</span></sc-if><sc-if value="{{s.isCode}}" hint-placeholder-val="{{false}}"><code class="kd-code">{{s.v}}</code></sc-if><sc-if value="{{s.isDoc}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-pill" onClick="{{s.open}}">{{s.v}}</button></sc-if><sc-if value="{{s.isTask}}" hint-placeholder-val="{{false}}"><button type="button" class="kd-chip" onClick="{{s.open}}"><span class="kd-dot" style="background: {{s.dot}}"></span>{{s.v}}</button></sc-if></sc-for></li></sc-for>
+                </ul>
+              </section>
+            </div>
+
+            <aside class="kd-side" aria-label="Ticket details" style="flex: 1 1 260px; max-width: 320px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; padding: 16px; border: 1px solid var(--kd-line); border-radius: 12px; background: var(--kd-bg); box-shadow: 0 1px 0 var(--kd-line)">
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <span class="kd-label">Planning</span>
+                <sc-for list="{{t.hldRows}}" as="d" hint-placeholder-count="1"><button type="button" class="kd-row" onClick="{{d.open}}"><span class="kd-pill" style="flex: none">{{d.id}}</span><span style="flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span><span class="kd-dot" title="{{d.status}}" style="background: {{d.dot}}"></span></button></sc-for>
+              </div>
+              <sc-if value="{{t.hasDeps}}" hint-placeholder-val="{{true}}">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <span class="kd-label">Depends on</span>
+                  <sc-for list="{{t.depRows}}" as="d" hint-placeholder-count="1"><button type="button" class="kd-row" onClick="{{d.open}}"><span class="kd-dot" style="background: {{d.dot}}"></span><span style="flex: none; font: 12px var(--kd-mono)">{{d.key}}</span><span style="flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span><span style="flex: none; font-size: 11.5px; font-weight: 500; color: {{d.stateColor}}">{{d.status}}</span></button></sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{t.hasNeeded}}" hint-placeholder-val="{{false}}">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <span class="kd-label">Needed by</span>
+                  <sc-for list="{{t.neededRows}}" as="d" hint-placeholder-count="1"><button type="button" class="kd-row" onClick="{{d.open}}"><span class="kd-dot" style="background: {{d.dot}}"></span><span style="flex: none; font: 12px var(--kd-mono)">{{d.key}}</span><span style="flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span></button></sc-for>
+                </div>
+              </sc-if>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <span class="kd-label">Derived from</span>
+                <sc-for list="{{t.fromRows}}" as="d" hint-placeholder-count="2"><button type="button" class="kd-row" onClick="{{d.open}}"><span class="kd-pill" style="flex: none">{{d.id}}</span><span style="flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span><span class="kd-dot" title="{{d.status}}" style="background: {{d.dot}}"></span></button></sc-for>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <span class="kd-label">Related ADRs</span>
+                <sc-for list="{{t.adrRows}}" as="d" hint-placeholder-count="1"><button type="button" class="kd-row" onClick="{{d.open}}"><span class="kd-pill" style="flex: none">{{d.id}}</span><span style="flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span><span class="kd-dot" title="{{d.status}}" style="background: {{d.dot}}"></span></button></sc-for>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </aside>
+    </sc-if>
+
+    <sc-if value="{{docOpen}}" hint-placeholder-val="{{false}}">
+      <div onClick="{{closeDoc}}" aria-hidden="true" style="position: absolute; inset: 0; background: var(--kd-scrim)"></div>
+      <aside role="dialog" aria-modal="true" aria-labelledby="ds-title" style="position: absolute; top: 0; right: 0; bottom: 0; width: 70%; min-width: 300px; display: flex; flex-direction: column; background: var(--kd-panel); border-left: 1px solid var(--kd-line); box-shadow: var(--kd-shadow)">
+        <header style="flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--kd-line)">
+          <button type="button" onClick="{{closeDoc}}" style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: transparent; font-size: 12.5px; color: var(--kd-muted); cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>Back to <span style="font-family: var(--kd-mono); color: var(--kd-fg)">{{t.key}}</span></button>
+          <span style="flex: 1"></span>
+          <button type="button" class="kd-ibtn" onClick="{{closeDoc}}" aria-label="Close document" title="Close (Esc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+        </header>
+        <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px; display: flex; flex-direction: column; gap: 16px; max-width: 900px">
+          <div style="display: flex; align-items: center; gap: 10px"><span style="font: 13px var(--kd-mono); color: var(--kd-muted)">{{doc.id}}</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px"><span class="kd-dot" style="background: {{doc.dot}}"></span>{{doc.status}}</span></div>
+          <h2 id="ds-title" style="margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25">{{doc.name}}</h2>
+          <dl style="margin: 0; display: grid; grid-template-columns: 140px minmax(0, 1fr); border: 1px solid var(--kd-line); border-radius: 10px; overflow: hidden; font-size: 13px">
+            <dt style="padding: 8px 12px; font: 12px var(--kd-mono); color: var(--kd-muted); border-bottom: 1px solid var(--kd-line)">artifact</dt><dd style="margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--kd-line)">{{doc.kind}}</dd>
+            <dt style="padding: 8px 12px; font: 12px var(--kd-mono); color: var(--kd-muted); border-bottom: 1px solid var(--kd-line)">status</dt><dd style="margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--kd-line)">{{doc.status}}</dd>
+            <dt style="padding: 8px 12px; font: 12px var(--kd-mono); color: var(--kd-muted)">open_questions</dt><dd style="margin: 0; padding: 8px 12px">0</dd>
+          </dl>
+          <sc-for list="{{doc.sections}}" as="h" hint-placeholder-count="4"><div style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px"><h3 style="margin: 0; font-size: 15px; font-weight: 600">{{h}}</h3><span style="height: 10px; width: 92%; border-radius: 4px; background: var(--kd-side)"></span><span style="height: 10px; width: 74%; border-radius: 4px; background: var(--kd-side)"></span></div></sc-for>
+          <p style="margin: 0; font-size: 12.5px; color: var(--kd-muted)">The body is drawn as the Documents sheet draws it today; links inside it replace this document.</p>
+        </div>
+      </aside>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":940}}'>
+var DOCS = {
+  'HLD-0009': ['hld', 'Approval by a mandatory question', 'approved'],
+  'PRD-0010': ['prd', 'Approval by a mandatory question', 'approved'],
+  'PRD-0011': ['prd', 'Documents: kinds, types and statuses', 'approved'],
+  'PRD-0012': ['prd', 'Tickets and sub tasks', 'approved'],
+  'PRD-0013': ['prd', 'Commands, laws and flow', 'approved'],
+  'FDD-0013': ['fdd', 'Approval question, token and guards', 'approved'],
+  'FDD-0014': ['fdd', 'Document lifecycle', 'approved'],
+  'FDD-0015': ['fdd', 'Ticket lifecycle, slice branches and listings', 'approved'],
+  'FDD-0016': ['fdd', 'Planning chain: plan, clarify, tasks', 'approved'],
+  'ADR-0010': ['adr', 'Hooks are kodi subcommands; guards fail closed', 'approved'],
+  'ADR-0015': ['adr', 'Approval by a mandatory question', 'approved'],
+  'ADR-0016': ['adr', 'Everything derives from an approved HLD', 'approved'],
+  'ADR-0017': ['adr', 'Enforce in the CLI and hooks, instruct only the rest', 'approved']
+};
+var SECTIONS = {
+  adr: ['1. Context and Problem Statement', '2. Decision Drivers', '3. Considered Options', '4. Decision Outcome'],
+  prd: ['1. Overview', '2. Goals', '3. Functional Requirements'],
+  fdd: ['1. Overview', '5. Requirements', '9. Business Rules'],
+  hld: ['1. User Story', '2. Context', '3. Solution Overview']
+};
+var T = {
+  'TASK-0001': {
+    name: 'Approval hooks, store and guards', slug: 'approval-hooks-store-and-guards', status: 'In progress', hld: 'HLD-0009', deps: [],
+    from: ['PRD-0010', 'FDD-0013'], adrs: ['ADR-0015', 'ADR-0010', 'ADR-0017'],
+    what: 'The approval-question guard (PreToolUse on AskUserQuestion), the approval hook (PostToolUse on AskUserQuestion) that writes or deletes a one-use approval token from the human\'s real answer, and the approval store under the repository\'s common git dir.',
+    why: 'The question must always be asked and can never be skipped: the CLI can only refuse a human-only step without proof of the human\'s answer if a hook mints that proof from the answer itself, fails closed, and nothing else can write it.',
+    inScope: ['Recognising an approval question by its fixed first line, ID kind per action, approving label and single choice', 'Refusing a forged (pre-filled) or malformed approval question before it is shown', 'Expiry of 10 minutes, cleanup of expired or unreadable tokens on every store open'],
+    outScope: ['The approver fields approved_by and approved_at (next ticket)', 'Stopping an adversarial agent with a shell'],
+    ac: ['PRD-0010#FR-13: Not now stops: the status is unchanged and a pending approval token for the same ID and action is deleted.', 'PRD-0010#FR-15: An approval token is single-use and valid for 10 minutes.'],
+    st: [['ST-01', 'Build the AskUserQuestion payload fixtures from the captured shape', 'in progress', 'parallel: tests/fixtures/ask-user-question/ (new): post-tool-use.json, pre-tool-use.json'], ['ST-02', 'Build the question format recogniser and the fingerprint', 'todo', '`src/approval.ts` (new): parse the first line `[kodi-approval] <action> <ID>`'], ['ST-03', 'Build the approval store with check, consume and cleanup', 'todo', '']],
+    tech: ['Contract: FDD-0013 §5 requirements, §9 BR-01 to BR-11, §10 token fields, §12 refusal messages']
+  },
+  'TASK-0002': {
+    name: 'Approve by answering: CLI, skills and laws switch', slug: 'approve-by-answering-cli-skills-and-laws-switch', status: 'Pending', hld: 'HLD-0009', deps: ['TASK-0001'],
+    from: ['PRD-0010', 'PRD-0011', 'PRD-0012', 'PRD-0013', 'FDD-0013', 'FDD-0014', 'FDD-0015', 'FDD-0016'], adrs: ['ADR-0015', 'ADR-0016'],
+    what: '`kodi spec set-status` (approve, reopen) and `kodi tickets set-status` (Done) require and consume the approval token instead of `--human` and `KODI_HUMAN=1`; the approver and date are written on approval of a document or a local ticket.',
+    why: 'The CLI, the skills and the laws must flip together: once --human is gone, a skill that hands the human the old command breaks.',
+    inScope: ['Approval check before approve, reopen and Done; consume after the move is written', 'Board ticket view: approver and date of a local ticket'],
+    outScope: ['The ticket table approval: it stays as it is', 'The playground skill copies, the CHANGELOG entry and the 2.1.0 version (last ticket)'],
+    ac: ['PRD-0010#FR-01: Before every human-only step the session asks the human a question; it is never skipped.', 'PRD-0010#FR-04: Approving a document offers Approve, Change it and Not now; Not now is the recommended option.'],
+    st: [['ST-01', 'Add approved_by and approved_at to the front-matter schemas', 'todo', '`src/templates/registry.ts` (FRONT_MATTER_FIELDS and the ticket fields)'], ['ST-02', 'Build the approver fields from git', 'todo', ''], ['ST-03', 'Require the approval token in the document lifecycle', 'todo', '']],
+    tech: ['Contract: FDD-0013 §12 and FDD-0014 §12, FDD-0015 §12 refusal messages']
+  },
+  'TASK-0003': {
+    name: 'Release 2.1.0 and regenerated playgrounds', slug: 'release-2-1-0-and-regenerated-playgrounds', status: 'Pending', hld: 'HLD-0009', deps: ['TASK-0002'],
+    from: ['PRD-0010'], adrs: ['ADR-0015'],
+    what: 'The 2.1.0 release: a CHANGELOG entry announcing the removal of `--human` and `KODI_HUMAN=1` and describing the approval question, the version bump, the installed skill copies and hook settings of playground/kodi2 and playground/kodi2-azure regenerated by the human\'s `kodi upgrade`, a final text search for the keys, and a by-hand walk of every human-only step on a real project.',
+    why: 'The change is breaking in a minor release, so the CHANGELOG must announce it; the playground copies still name the keys until they are regenerated; the walk proves the human types no shell command for any human-only step.',
+    inScope: ['CHANGELOG.md 2.1.0 entry announcing the removal of the keys and the need for kodi upgrade', 'package.json version 2.1.0', 'Text search for --human and KODI_HUMAN outside the exceptions', 'By-hand walk: approve an HLD, a PRD/FDD/ADR, reopen an HLD, move a ticket to Done'],
+    outScope: ['The engineer running kodi upgrade: agents are denied it; the human runs it', 'Refreshing this repository\'s own .claude/: the human runs kodi upgrade after merge', 'Changing published CHANGELOG entries before 2.1.0: they are history'],
+    ac: ['PRD-0010#FR-30: The session laws, the skills and their references, the README, the agents documentation, the tests and the playground skill copies no longer name the keys.', 'PRD-0010#FR-34: The installed skill copies of the playground projects are regenerated.', 'PRD-0010#FR-35: The change ships in 2.1.0 with a CHANGELOG entry announcing the removal of the keys.', 'Regression: `tests/upgrade.test.ts`, `tests/update-check.test.ts`, `tests/init.test.ts` and `tests/assets-cli-surface.test.ts` pass (`pnpm vitest run <paths>`)', 'Linter passes on the changed paths: `prettier --check` over CHANGELOG.md, package.json and the changed playground files'],
+    st: [
+      ['ST-01', 'Write the 2.1.0 CHANGELOG entry', 'done', 'parallel: CHANGELOG.md, above `## 2.0.0`: removal of the keys, the approval question, `kodi upgrade` to get the two hooks, approver in front matter; entries before 2.1.0 unchanged'],
+      ['ST-02', 'Bump the version to 2.1.0', 'done', 'parallel: package.json'],
+      ['ST-03', 'Human regenerates the playgrounds with kodi upgrade', 'in progress', 'Engineer runs `pnpm build` on this branch and hands the human the steps; the human runs `kodi upgrade` with that CLI in playground/kodi2 and in playground/kodi2-azure. The engineer never runs `kodi upgrade`'],
+      ['ST-04', 'Commit the regenerated playground copies', 'todo', 'playground/kodi2/.claude/ and playground/kodi2-azure/.claude/ (skills, references, settings.json, kodi-dev.yaml kodiVersion 2.1.0); check they hold no `--human`/`KODI_HUMAN`'],
+      ['ST-05', 'Search the repository for the removed keys', 'todo', 'Exclusions: the 2.1.0 CHANGELOG entry, CHANGELOG entries before 2.1.0, approved or deprecated documents under docs/hld/, this repository\'s own .claude/, node_modules'],
+      ['ST-06', 'Walk every human-only step by hand', 'todo', 'A scratch project set up with the CLI built from this branch; remove it after']
+    ],
+    tech: ['Human\'s ruling: the human runs `kodi upgrade` (CLI built from this branch) in playground/kodi2 and playground/kodi2-azure; the engineer commits the result and never runs `kodi upgrade`', 'Human\'s ruling: published CHANGELOG entries are history and are not changed; PRD-0010 FR-30\'s exceptions read as the 2.1.0 entry, earlier published CHANGELOG entries, and approved artifacts', 'Playground installs are written by installHarness (`src/commands/init.ts`, `src/commands/upgrade.ts`)']
+  }
+};
+var ORDER = ['TASK-0001', 'TASK-0002', 'TASK-0003'];
+var STATUSES = ['Pending', 'In progress', 'To review', 'Done'];
+var DOT = { 'Pending': 'var(--kd-draft)', 'In progress': 'var(--kd-progress)', 'To review': 'var(--kd-review)', 'Done': 'var(--kd-ok)', 'approved': 'var(--kd-ok)', 'review': 'var(--kd-review)', 'draft': 'var(--kd-draft)', 'deprecated': 'var(--kd-bad)' };
+var RE = /(`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b|\bTASK-\d{4}\b)/g;
+
+function settledOf(st) { return st.filter(function (s) { return s[2] === 'done' || s[2].indexOf('promoted to ') === 0; }).length; }
+function segColor(status) {
+  if (status === 'done') return 'var(--kd-ok)';
+  if (status === 'in progress') return 'var(--kd-progress)';
+  if (status.indexOf('promoted to ') === 0) return 'var(--kd-accent)';
+  return 'var(--kd-line)';
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { trail: ['TASK-0003'], at: 0, open: true, doc: null, expanded: { 'TASK-0003:ST-03': true }, copied: false };
+  }
+
+  segs(text) {
+    var self = this, out = [], last = 0, m;
+    RE.lastIndex = 0;
+    while ((m = RE.exec(text)) !== null) {
+      if (m.index > last) out.push({ isText: true, v: text.slice(last, m.index) });
+      var tok = m[0];
+      if (tok.charAt(0) === '`') out.push({ isCode: true, v: tok.slice(1, -1) });
+      else if (tok.indexOf('TASK-') === 0) {
+        if (T[tok]) out.push({ isTask: true, v: tok, dot: DOT[T[tok].status], open: (function (k) { return function () { self.goTicket(k); }; })(tok) });
+        else out.push({ isText: true, v: tok });
+      } else {
+        var id = tok.split('#')[0];
+        if (DOCS[id]) out.push({ isDoc: true, v: tok, open: (function (d) { return function () { self.setState({ doc: d }); }; })(id) });
+        else out.push({ isText: true, v: tok });
+      }
+      last = m.index + tok.length;
+    }
+    if (last < text.length) out.push({ isText: true, v: text.slice(last) });
+    return out;
+  }
+
+  goTicket(key) {
+    var s = this.state;
+    if (s.trail[s.at] === key) { this.setState({ doc: null }); return; }
+    var trail = s.trail.slice(0, s.at + 1).concat([key]);
+    this.setState({ trail: trail, at: trail.length - 1, doc: null, open: true });
+  }
+
+  docRow(id) {
+    var self = this, d = DOCS[id];
+    return { id: id, name: d[1], status: d[2], dot: DOT[d[2]], open: function () { self.setState({ doc: id }); } };
+  }
+
+  ticketView(key) {
+    var self = this, s = this.state, t = T[key];
+    var total = t.st.length, settled = settledOf(t.st);
+    var blockers = t.deps.filter(function (k) { return T[k] && T[k].status !== 'Done'; });
+    var needed = ORDER.filter(function (k) { return T[k].deps.indexOf(key) >= 0; });
+    var subs = t.st.map(function (row, i) {
+      var id = row[0], status = row[2], notes = row[3] || '';
+      var parallel = notes.indexOf('parallel: ') === 0;
+      if (parallel) notes = notes.slice(10);
+      var promoted = status.indexOf('promoted to ') === 0;
+      var promotedTo = promoted ? status.slice(12) : '';
+      var exKey = key + ':' + id;
+      var expanded = !!s.expanded[exKey] && notes !== '';
+      var settledRow = status === 'done' || promoted;
+      var next = t.st[i + 1];
+      return {
+        id: id, title: row[1], parallel: parallel,
+        isDone: status === 'done', isProgress: status === 'in progress', isPromoted: promoted, isTodo: status === 'todo',
+        promotedTo: promotedTo, promotedDot: T[promotedTo] ? DOT[T[promotedTo].status] : 'var(--kd-draft)',
+        openPromoted: function () { if (T[promotedTo]) self.goTicket(promotedTo); },
+        hasNotes: notes !== '', noNotes: notes === '', cursor: notes === '' ? 'default' : 'pointer',
+        expanded: expanded, expandedStr: expanded ? 'true' : 'false',
+        showPreview: notes !== '' && !expanded, preview: notes.replace(/`/g, ''),
+        notes: self.segs(notes), chev: expanded ? 'rotate(90deg)' : 'none',
+        line: !next ? 'transparent' : (settledRow ? 'var(--kd-ok)' : 'var(--kd-line)'),
+        bg: status === 'in progress' ? 'color-mix(in srgb, var(--kd-progress) 8%, transparent)' : 'transparent',
+        titleColor: settledRow ? 'var(--kd-muted)' : 'var(--kd-fg)',
+        toggle: function () { var e = Object.assign({}, self.state.expanded); e[exKey] = !e[exKey]; self.setState({ expanded: e }); }
+      };
+    });
+    var ac = t.ac.map(function (text, i) {
+      var m = /^((?:PRD|FDD)-\d{4})#([A-Za-z0-9-]+):\s*/.exec(text);
+      var rest = m ? text.slice(m[0].length) : text;
+      return {
+        n: i + 1, border: i === 0 ? '0' : '1px solid var(--kd-line)',
+        hasRef: !!m, refDoc: m ? m[1] : '', refReq: m ? m[2] : '',
+        openRef: function () { if (m) self.setState({ doc: m[1] }); },
+        segs: self.segs(rest)
+      };
+    });
+    var fm = [
+      { key: 'slug', border: '0', vals: [{ isText: true, v: t.slug }] },
+      { key: 'author', border: '1px solid var(--kd-line)', vals: [{ isText: true, v: 'LuisMSoares <luisedu.soares@outlook.com>' }] },
+      { key: 'created', border: '1px solid var(--kd-line)', vals: [{ isText: true, v: '2026-12-30 11:23 (UTC-03:00)' }] }
+    ];
+    return {
+      key: key, name: t.name, status: t.status, dot: DOT[t.status],
+      fm: fm,
+      blocked: blockers.length > 0,
+      blockers: blockers.map(function (k) { return { key: k, status: T[k].status, dot: DOT[T[k].status], open: function () { self.goTicket(k); } }; }),
+      what: this.segs(t.what), why: t.why,
+      total: total, settled: settled,
+      segs: t.st.map(function (r) { return { color: segColor(r[2]) }; }),
+      subs: subs, ac: ac, acCount: t.ac.length,
+      inScope: t.inScope, outScope: t.outScope,
+      tech: t.tech.map(function (n) { return { segs: self.segs(n) }; }),
+      hldRows: [this.docRow(t.hld)],
+      hasDeps: t.deps.length > 0,
+      depRows: t.deps.map(function (k) { return { key: k, name: T[k].name, status: T[k].status, dot: DOT[T[k].status], stateColor: T[k].status === 'Done' ? 'var(--kd-ok)' : 'var(--kd-bad-fg)', open: function () { self.goTicket(k); } }; }),
+      hasNeeded: needed.length > 0,
+      neededRows: needed.map(function (k) { return { key: k, name: T[k].name, dot: DOT[T[k].status], open: function () { self.goTicket(k); } }; }),
+      fromRows: t.from.map(function (id) { return self.docRow(id); }),
+      adrRows: t.adrs.map(function (id) { return self.docRow(id); })
+    };
+  }
+
+  renderVals() {
+    var self = this, s = this.state;
+    var cur = s.open ? s.trail[s.at] : null;
+    var columns = STATUSES.map(function (status) {
+      var keys = ORDER.filter(function (k) { return T[k].status === status; });
+      return {
+        status: status, dot: DOT[status], count: keys.length, empty: keys.length === 0,
+        cards: keys.map(function (k) {
+          var t = T[k];
+          var blockers = t.deps.filter(function (d) { return T[d] && T[d].status !== 'Done'; });
+          return {
+            key: k, name: t.name, hld: t.hld, total: t.st.length, settled: settledOf(t.st), hasSub: t.st.length > 0,
+            segs: t.st.map(function (r) { return { color: segColor(r[2]) }; }),
+            blocked: blockers.length > 0, cleared: t.deps.length > 0 && blockers.length === 0,
+            blockLabel: blockers.length === 1 ? blockers[0] : blockers.length + ' tickets',
+            blockDot: blockers.length === 1 ? DOT[T[blockers[0]].status] : 'var(--kd-bad)',
+            depList: t.deps.join(', '),
+            open: function () { self.setState({ trail: [k], at: 0, open: true, doc: null }); }
+          };
+        })
+      };
+    });
+    var query = cur ? '?ticket=' + cur + (s.doc ? '&doc=' + s.doc : '') : '';
+    var d = s.doc ? DOCS[s.doc] : null;
+    return {
+      rootClass: (this.props.theme === 'dark' ? 'kd-dark' : 'kd-light'),
+      columns: columns,
+      urlQuery: query,
+      historyLabel: cur ? (s.trail.join(' → ') + (s.doc ? ' → ' + s.doc : '')) : 'closed — Back reopens ' + s.trail[s.at],
+      open: !!cur,
+      docOpen: !!(cur && d),
+      t: cur ? this.ticketView(cur) : this.ticketView('TASK-0003'),
+      doc: d ? { id: s.doc, kind: d[0], name: d[1], status: d[2], dot: DOT[d[2]], sections: SECTIONS[d[0]] } : { id: '', kind: '', name: '', status: '', dot: '', sections: [] },
+      position: (s.at + 1) + ' / ' + s.trail.length,
+      trailItems: s.trail.map(function (k, i) {
+        return { key: k, sep: i > 0, bg: i === s.at ? 'var(--kd-fg)' : 'transparent', fg: i === s.at ? 'var(--kd-bg)' : 'var(--kd-muted)', jump: function () { self.setState({ at: i, doc: null }); } };
+      }),
+      noBack: s.at === 0, noForward: s.at >= s.trail.length - 1,
+      back: function () { if (s.at > 0) self.setState({ at: s.at - 1, doc: null }); },
+      forward: function () { if (s.at < s.trail.length - 1) self.setState({ at: s.at + 1, doc: null }); },
+      close: function () { self.setState({ open: false, doc: null }); },
+      closeDoc: function () { self.setState({ doc: null }); },
+      copyLabel: s.copied ? 'Link copied' : 'Copy link',
+      copy: function () { self.setState({ copied: true }); setTimeout(function () { self.setState({ copied: false }); }, 1600); }
+    };
+  }
+}
+</script>
+</body>
+</html>

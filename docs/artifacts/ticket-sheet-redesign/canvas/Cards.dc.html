@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board card dependency states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#312e81}
+</style>
+</helmet>
+<div style="width: 880px; height: 980px; box-sizing: border-box; padding: 36px 40px; background: #fafafa; color: #18181b; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Board card — what it waits for</h1>
+    <p style="margin: 0; color: #71717a">Red only while a dependency is not Done. The whole card stays one button; the badge is part of it.</p>
+  </div>
+
+  <div style="display: flex; gap: 24px; align-items: flex-start">
+    <section style="width: 260px; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Today</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fff">
+        <span style="display: flex; justify-content: space-between; font: 12px 'JetBrains Mono', monospace; color: #71717a"><span>TASK-0003</span><span>HLD-0009</span></span>
+        <span style="font-weight: 500">Release 2.1.0 and regenerated playgrounds</span>
+        <span style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="font-size: 12px; color: #71717a">0/6</span></span>
+        <span style="font-size: 12px; color: #71717a">after <span style="font-family: 'JetBrains Mono', monospace">TASK-0002</span></span>
+      </div>
+    </section>
+    <svg width="40" height="24" viewBox="0 0 40 24" aria-hidden="true" style="margin-top: 90px"><path d="M2 12h34M28 5l8 7-8 7" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    <section style="width: 260px; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">New</h2>
+      <button type="button" style="display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fff; font: inherit; color: inherit">
+        <span style="display: flex; justify-content: space-between; width: 100%; font: 12px 'JetBrains Mono', monospace; color: #71717a"><span>TASK-0003</span><span>HLD-0009</span></span>
+        <span style="font-weight: 500">Release 2.1.0 and regenerated playgrounds</span>
+        <span style="display: flex; align-items: center; gap: 8px; width: 100%"><span style="flex: 1; display: flex; gap: 2px"><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span><span style="flex: 1; height: 4px; border-radius: 2px; background: #e4e4e7"></span></span><span style="font-size: 12px; color: #71717a">0/6</span></span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px/1.2 Inter, sans-serif; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; padding: 3px 9px 3px 7px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Blocked by <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500">TASK-0002</span><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span></span>
+      </button>
+    </section>
+  </div>
+
+  <h2 style="margin: 6px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Every state of the badge</h2>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; font: 600 11.5px/1.2 Inter, sans-serif; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; padding: 3px 9px 3px 7px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Blocked by <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500">TASK-0001</span><span style="width: 7px; height: 7px; border-radius: 50%; background: #3b82f6"></span></span>
+      <span style="font-size: 12.5px; color: #71717a">One dependency, not Done. The dot is its status (here In progress).</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span title="Waiting on TASK-0001, TASK-0002" style="display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; font: 600 11.5px/1.2 Inter, sans-serif; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; padding: 3px 9px 3px 7px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Blocked by <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500">2 tickets</span></span>
+      <span style="font-size: 12.5px; color: #71717a">Two or more not Done: the count; the keys in the tooltip and in the sheet's banner.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; font-size: 11.5px; color: #71717a; border: 1px solid #e4e4e7; border-radius: 999px; padding: 2px 8px; background: #fff">after <span style="font-family: 'JetBrains Mono', monospace">TASK-0001</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span>
+      <span style="font-size: 12.5px; color: #71717a">Every dependency Done: neutral, with a check — the order is kept, nothing is waiting.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; font-size: 11.5px; color: #71717a; border: 1px dashed #d4d4d8; border-radius: 999px; padding: 2px 8px; background: #fff">after <span style="font-family: 'JetBrains Mono', monospace">TASK-0042</span></span>
+      <span style="font-size: 12.5px; color: #71717a">A dependency that is not on the board: dashed and neutral — its status is unknown, so never red.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="display: inline-flex; align-self: flex-start; font-size: 12.5px; color: #a1a1aa">(no badge)</span>
+      <span style="font-size: 12.5px; color: #71717a">No dependencies: nothing is drawn.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; font: 600 11.5px/1.2 Inter, sans-serif; color: #fca5a5; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.35); border-radius: 999px; padding: 3px 9px 3px 7px; outline: 8px solid #111113"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Blocked by <span style="font-family: 'JetBrains Mono', monospace; font-weight: 500">TASK-0002</span></span>
+      <span style="font-size: 12.5px; color: #71717a; margin-top: 6px">Dark theme: the same badge on the panel color.</span>
+    </div>
+  </div>
+
+  <div style="margin-top: auto; padding: 12px 14px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fff; font-size: 12.5px; color: #3f3f46">
+    The card's accessible name adds the state: “TASK-0003 Release 2.1.0 and regenerated playgrounds, blocked by TASK-0002”. Red is never the only signal: the lock and the words carry it.
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

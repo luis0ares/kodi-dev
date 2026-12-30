@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ticket sheet phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#312e81}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; background: #ffffff; color: #18181b; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+  <header style="display: flex; align-items: center; gap: 2px; padding: 6px 6px; border-bottom: 1px solid #e4e4e7">
+    <button type="button" aria-label="Back" style="width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #71717a"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg></button>
+    <span style="font: 12.5px 'JetBrains Mono', monospace; padding: 3px 7px; border-radius: 5px; background: #18181b; color: #fafafa">TASK-0003</span>
+    <span style="font-size: 12px; color: #71717a; margin-left: 6px">1 / 1</span>
+    <span style="flex: 1"></span>
+    <button type="button" aria-label="Copy link" style="width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #71717a"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>
+    <button type="button" aria-label="Close" style="width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #71717a"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 2px 9px 2px 7px; border-radius: 999px; border: 1px solid #e4e4e7"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span>Pending</span></div>
+    <h2 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25">Release 2.1.0 and regenerated playgrounds</h2>
+    <div role="note" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 13px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+      <strong style="font-weight: 600">Blocked</strong><span>— waiting on</span>
+      <button type="button" style="display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font: 500 12px 'JetBrains Mono', monospace; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; padding: 2px 8px; color: #18181b"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span>TASK-0002</button>
+    </div>
+
+    <section aria-label="Ticket details" style="display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 10px; align-items: center; padding: 12px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fafafa; font-size: 12.5px">
+      <span style="font: 600 10.5px Inter, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Planning</span>
+      <span style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" style="min-height: 30px; font: 500 12px 'JetBrains Mono', monospace; color: #4338ca; background: #eef2ff; border: 0; border-radius: 6px; padding: 2px 8px">HLD-0009</button></span>
+      <span style="font: 600 10.5px Inter, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Depends on</span>
+      <span style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" style="min-height: 30px; display: inline-flex; align-items: center; gap: 5px; font: 500 12px 'JetBrains Mono', monospace; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; padding: 2px 8px; color: #18181b"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa"></span>TASK-0002</button></span>
+      <span style="font: 600 10.5px Inter, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #71717a">Derived from</span>
+      <span style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" style="min-height: 30px; font: 500 12px 'JetBrains Mono', monospace; color: #4338ca; background: #eef2ff; border: 0; border-radius: 6px; padding: 2px 8px">PRD-0010</button></span>
+      <span style="font: 600 10.5px Inter, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: #71717a">ADRs</span>
+      <span style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" style="min-height: 30px; font: 500 12px 'JetBrains Mono', monospace; color: #4338ca; background: #eef2ff; border: 0; border-radius: 6px; padding: 2px 8px">ADR-0015</button></span>
+    </section>
+
+    <p style="margin: 0; line-height: 1.55">The 2.1.0 release: a CHANGELOG entry announcing the removal of <code style="font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #f4f4f5; border-radius: 4px; padding: 1px 4px">--human</code> and <code style="font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #f4f4f5; border-radius: 4px; padding: 1px 4px">KODI_HUMAN=1</code> and describing the approval question, the version bump…</p>
+
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 10px"><h3 style="margin: 0; font-size: 14px; font-weight: 600">Sub tasks</h3><span style="flex: 1; display: flex; gap: 3px" aria-hidden="true"><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #10b981"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #3b82f6"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span><span style="flex: 1; height: 6px; border-radius: 3px; background: #e4e4e7"></span></span><span style="font-size: 12px; color: #71717a">2 of 6</span></div>
+      <ol style="list-style: none; margin: 0; padding: 0">
+        <li style="display: flex; gap: 10px"><div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 12px"><span style="width: 20px; height: 20px; border-radius: 50%; background: #10b981; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done"><path d="M5 12l5 5L20 7"></path></svg></span><span style="flex: 1; width: 2px; background: #10b981; margin-top: 3px"></span></div><button type="button" style="flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; text-align: left; font: inherit; color: #71717a"><span style="font: 12px 'JetBrains Mono', monospace">ST-01</span><span style="flex: 1; font-weight: 500">Write the 2.1.0 CHANGELOG entry</span></button></li>
+        <li style="display: flex; gap: 10px"><div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 12px"><span style="width: 20px; height: 20px; border-radius: 50%; background: #10b981; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="done"><path d="M5 12l5 5L20 7"></path></svg></span><span style="flex: 1; width: 2px; background: #10b981; margin-top: 3px"></span></div><button type="button" style="flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; text-align: left; font: inherit; color: #71717a"><span style="font: 12px 'JetBrains Mono', monospace">ST-02</span><span style="flex: 1; font-weight: 500">Bump the version to 2.1.0</span></button></li>
+        <li style="display: flex; gap: 10px"><div style="width: 20px; display: flex; flex-direction: column; align-items: center; padding-top: 12px"><span role="img" aria-label="in progress" style="width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #3b82f6; display: inline-flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #3b82f6"></span></span></div><button type="button" style="flex: 1; min-height: 44px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; background: #eef4fe; padding: 0 8px; text-align: left; font: inherit; color: #18181b"><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">ST-03</span><span style="flex: 1; font-weight: 500">Human regenerates the playgrounds</span><span style="font-size: 11px; font-weight: 600; color: #2563eb">in progress</span></button></li>
+      </ol>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

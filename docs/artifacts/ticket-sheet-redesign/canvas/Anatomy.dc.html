@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ticket sheet anatomy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338ca}a:hover{color:#312e81}
+</style>
+</helmet>
+<div style="width: 1440px; height: 980px; box-sizing: border-box; padding: 36px 40px; background: #ffffff; color: #18181b; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; line-height: 1.45; display: flex; gap: 40px">
+
+  <div style="width: 560px; flex: none; display: flex; flex-direction: column; gap: 14px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Where each part comes from</h1>
+    <div style="position: relative; flex: 1; border: 1px solid #e4e4e7; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px; background: #fafafa">
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">1</span><span style="font: 12.5px 'JetBrains Mono', monospace; color: #71717a">TASK-0003</span><span style="font-size: 12px; border: 1px solid #e4e4e7; border-radius: 999px; padding: 1px 8px; background: #fff">● Pending</span></div>
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">2</span><span style="font-size: 17px; font-weight: 600">Release 2.1.0 and regenerated playgrounds</span></div>
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">3</span><span style="flex: 1; padding: 6px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12.5px">Blocked — waiting on TASK-0002</span></div>
+      <div style="display: flex; gap: 12px; flex: 1; min-height: 0">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">4</span>What / Why</div>
+          <div style="flex: 2; display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">5</span>Sub tasks — timeline</div>
+          <div style="flex: 2; display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">6</span>Acceptance criteria</div>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">7</span>In / Out of scope</div>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">8</span>Technical notes</div>
+        </div>
+        <div style="width: 180px; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">9</span>Planning</div>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">10</span>Depends on · Needed by</div>
+          <div style="flex: 1; display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">11</span>Derived from · Related ADRs</div>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">12</span>PR · Work item · Iteration</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; flex: none; border-radius: 50%; background: #4f46e5; color: #fff; font: 600 11px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center">13</span><span style="font: 12px 'JetBrains Mono', monospace; color: #71717a">/kodi/tickets?ticket=TASK-0003&amp;doc=ADR-0015</span></div>
+    </div>
+  </div>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+      <thead><tr style="text-align: left; color: #71717a; font-size: 11px; text-transform: uppercase; letter-spacing: .05em"><th style="padding: 6px 8px; width: 28px">#</th><th style="padding: 6px 8px; width: 170px">Part</th><th style="padding: 6px 8px">Source in the ticket file</th></tr></thead>
+      <tbody>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">1</td><td style="padding: 7px 8px">Key, status</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">id</code>, the board status (local file or the remote board)</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">2</td><td style="padding: 7px 8px">Title</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">name</code></td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">3</td><td style="padding: 7px 8px">Blocked banner</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">depends_on</code> joined with each dependency's status on the board; shown while any is not Done</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">4</td><td style="padding: 7px 8px">What / Why</td><td style="padding: 7px 8px">§1 Description table, rows What and Why</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">5</td><td style="padding: 7px 8px">Sub tasks</td><td style="padding: 7px 8px">§4 table: ID, Sub task, Status, Notes. “parallel:” at the start of Notes → the parallel tag; “promoted to TASK-NNNN” in Status → the promoted marker and chip</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">6</td><td style="padding: 7px 8px">Acceptance criteria</td><td style="padding: 7px 8px">§3 table, in order. A leading <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">PRD-0010#FR-30:</code> → the requirement pill. Over 8 → the first 8 and “Show all N”</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">7</td><td style="padding: 7px 8px">Scope</td><td style="padding: 7px 8px">§2 In Scope / Out of Scope bullets</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">8</td><td style="padding: 7px 8px">Technical notes</td><td style="padding: 7px 8px">§5 bullets</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">9</td><td style="padding: 7px 8px">Planning</td><td style="padding: 7px 8px">the HLD the ticket sits under (<code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">hld</code>); name and status from the project's documents</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">10</td><td style="padding: 7px 8px">Depends on · Needed by</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">depends_on</code> of this ticket; Needed by = the board's tickets whose <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">depends_on</code> names it</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">11</td><td style="padding: 7px 8px">Derived from · ADRs</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">derived_from</code>, <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">related_adrs</code>; name and status from the project's documents</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">12</td><td style="padding: 7px 8px">PR · Work item · Iteration</td><td style="padding: 7px 8px"><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">pr</code> (a link only when http/https), the Azure work item and iteration — absent on local</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">14</td><td style="padding: 7px 8px">Front matter</td><td style="padding: 7px 8px">only the keys shown nowhere else: <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">slug</code>, <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">author</code>, <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">created</code>. Always open, no header: a small table under the title</td></tr>
+        <tr style="border-top: 1px solid #e4e4e7; border-bottom: 1px solid #e4e4e7"><td style="padding: 7px 8px; font-weight: 600">13</td><td style="padding: 7px 8px">URL</td><td style="padding: 7px 8px">the sheet's state: <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">ticket</code> and <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">doc</code> params, one history entry per step</td></tr>
+      </tbody>
+    </table>
+
+    <div style="display: flex; gap: 24px">
+      <section style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">What the data does not carry</h2>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: #3f3f46">
+          <li>No date, owner or assignee on a sub task — the timeline shows order and state only.</li>
+          <li>No met / not met on a criterion: the list is read-only text.</li>
+          <li>The board loads only IDs for documents today; names and statuses in the side column need the project's documents joined in.</li>
+          <li>§6 Diagrams and §7 Open questions are not on the board's ticket; not drawn.</li>
+          <li>slug, author and created are not on the board's ticket today; the front matter table needs them loaded. On a remote board only the keys the provider returns are shown.</li>
+          <li>The requirement pill opens the PRD at its top: the sheet does not scroll to FR-30.</li>
+          <li>Who approved a ticket is not shown here; the approver arrives with the work on approval by question and would sit under the status.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
