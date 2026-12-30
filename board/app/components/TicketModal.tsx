@@ -2,8 +2,9 @@
 
 // TicketModal — the one detail dialog of the board. Shows a ticket whole: what and
 // why, its scope, what it depends on, the documents it comes from, its acceptance
-// criteria, its sub tasks with where each stands, and its technical notes. A
-// dependency that is on the board is a link into that ticket; Back walks the trail.
+// criteria, its sub tasks with where each stands, its technical notes, and who
+// approved it and when. A dependency that is on the board is a link into that
+// ticket; Back walks the trail.
 //
 // Read-only. A section whose value is absent is omitted. All strings render as text
 // nodes, and a pull request is a link only when it is an http(s) URL.
@@ -229,6 +230,19 @@ function TicketDetails({
       )}
 
       <Listed title="Technical notes" items={ticket.technicalNotes} />
+
+      {(hasText(ticket.approvedBy) || hasText(ticket.approvedAt)) && (
+        <section>
+          <h3 className="mb-1 font-semibold">Approved by</h3>
+          <p className="break-words">
+            {hasText(ticket.approvedBy) && <span>{ticket.approvedBy}</span>}
+            {hasText(ticket.approvedBy) && hasText(ticket.approvedAt) && ' · '}
+            {hasText(ticket.approvedAt) && (
+              <span className="text-base-content/70">{ticket.approvedAt}</span>
+            )}
+          </p>
+        </section>
+      )}
 
       {href !== null ? (
         <p>

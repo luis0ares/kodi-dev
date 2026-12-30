@@ -1,9 +1,11 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { z } from 'zod';
+import type { ApproverFields } from '../approval.js';
 import { loadIndex, mustGet, statusOf, type SpecArtifact } from '../spec/artifacts.js';
 import { rootHldOf } from '../spec/chain.js';
+import { formatCreated } from '../spec/dates.js';
 import { writeFileAtomic } from '../spec/files.js';
-import { formatCreated, readiness, Refused, slugify } from '../spec/lifecycle.js';
+import { readiness, Refused, slugify } from '../spec/lifecycle.js';
 import { openQuestionCount, schemaIssues } from '../spec/lint.js';
 import {
   artifactPathIn,
@@ -104,7 +106,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     protected readonly kind: Provider,
     cwd = process.cwd(),
     /** Preview only: say what would change on a remote board and write nothing. */
-    protected readonly dryRun = false,
+    readonly dryRun = false,
   ) {
     this.root = hldRoot(cwd);
     this.def = templateDef('ticket', 'task', kind);
@@ -119,11 +121,12 @@ export abstract class FileTicketProvider implements TicketProvider {
   protected abstract subTaskStates(file: TicketFile): Promise<SubTaskState[]>;
   /** Make a remote board follow a ticket's content; `before` is the ticket as it was. */
   protected abstract publish(file: TicketFile, before?: TicketFile): Promise<void>;
-  /** Record a new status for a ticket. */
+  /** Record a new status for a ticket, and who approved it when it moves to Done. */
   protected abstract writeStatus(
     file: TicketFile,
     status: TicketStatus,
     assign: boolean,
+    approver?: ApproverFields,
   ): Promise<void>;
   /** Record a new status for one sub task. */
   protected abstract writeSubTaskStatus(
@@ -534,8 +537,12 @@ export abstract class FileTicketProvider implements TicketProvider {
     return this.view(file);
   }
 
-  async setStatus(key: string, status: TicketStatus): Promise<TicketView> {
-    return this.move(key, status, false);
+  async setStatus(
+    key: string,
+    status: TicketStatus,
+    approver?: ApproverFields,
+  ): Promise<TicketView> {
+    return this.move(key, status, false, approver);
   }
 
   async start(key: string): Promise<TicketView> {
@@ -546,7 +553,12 @@ export abstract class FileTicketProvider implements TicketProvider {
    * Move a ticket. Starting it needs every ticket it depends on Done; handing it to
    * review needs every sub task done or promoted.
    */
-  private async move(key: string, status: TicketStatus, assign: boolean): Promise<TicketView> {
+  private async move(
+    key: string,
+    status: TicketStatus,
+    assign: boolean,
+    approver?: ApproverFields,
+  ): Promise<TicketView> {
     const files = this.files();
     const file = this.must(key, files);
     if (status === 'In progress') {
@@ -579,7 +591,7 @@ export abstract class FileTicketProvider implements TicketProvider {
         );
       }
     }
-    await this.writeStatus(file, status, assign);
+    await this.writeStatus(file, status, assign, approver);
     this.save(file);
     const state = (await this.boardStates([file], { includeDone: true, allIterations: true })).get(
       file.key,

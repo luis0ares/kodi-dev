@@ -21,7 +21,9 @@ You (main-loop) talk to the human and run the `kodi` CLI. Sub-agents investigate
 write; they never interview and never create an artifact file. Read the `kodi-cli`
 skill before the first CLI call.
 
-**Laws:** ask, never assume; ADR is law; only the human approves.
+**Laws:** ask, never assume; ADR is law; only the human approves, by answering the
+approval question, and you then run the command (the `kodi-cli` skill, "The approval
+question").
 
 **What this is.** A change of format: content that already exists moves into the kodi 2
 templates. It writes no new requirement and takes no new decision. A wish belongs to
@@ -195,15 +197,31 @@ while a file has a hit.
    questions.
 5. Open questions block approval. Settle them with the human now, or point them at
    `/kodi-clarify <HLD-ID>`.
-6. **Approval is the human's.** Give them the command for each HLD; never run it:
+6. **Approval is the human's, by answering the approval question.** Ask one per HLD
+   with zero open questions and a clean lint, never skipped, up to four per
+   `AskUserQuestion` call (more take further calls):
 
-   ```bash
-   kodi spec set-status <HLD-ID> approved --human     # with KODI_HUMAN=1 in their own shell
+   ```
+   header:   <HLD-ID>
+   question: [kodi-approval] approve <HLD-ID>
+             Title: <name>
+             Status: draft
+             Open questions: 0
+             Path: <path from the project root>
+   options:  Approve | Change it | Not now (Recommended)
    ```
 
-Wait for the human to say they approved, then confirm it yourself with
-`kodi spec list hld --status approved`. An HLD they did not approve keeps its derived
-documents out of this wave; say so and carry on with the others.
+   - **`Approve`** → run `kodi spec set-status <HLD-ID> approved` yourself.
+   - **`Change it`** → ask what to change, send it to `discover-writer` by
+     `SendMessage`, run the trace check and `kodi spec lint <HLD-ID> --fix`, show what
+     changed, and ask the question again. The HLD stays `draft`.
+   - **`Not now`** → it stays `draft`.
+   - **The CLI refuses** (no recorded answer, expired, or the file changed since the
+     answer) → ask the question again. Unset git identity → have the human set it with
+     `git config`, then run the command again.
+
+An HLD the human did not approve keeps its derived documents out of this wave; say so
+and carry on with the others.
 
 ### 6.2 The PRDs and the ADRs
 
@@ -223,17 +241,25 @@ documents out of this wave; say so and carry on with the others.
 5. Show each PRD's Overview and Requirements, each ADR's Decision, and the open
    questions. Mark the ones whose old document was already accepted or approved, so the
    human can approve those fast.
-6. Give the human the approval commands. Never run one.
+6. Ask one approval question per document in `review`, as in 6.1 with
+   `Status: review`, up to four per call.
+   - **`Approve`** → run `kodi spec set-status <ID> approved` yourself, in dependency
+     order: the ADRs first, then the PRDs.
+   - **`Change it`** → ask what to change, move it back
+     (`kodi spec set-status <ID> draft`), send the change to `discover-writer`, run the
+     trace check and `kodi spec lint <ID> --fix`, move it to `review` again, and ask its
+     question again.
+   - **`Not now`** → it stays in `review`.
 
 ### 6.3 The FDDs
 
 Only when the wave has any. An FDD needs its PRD `approved`.
 
-1. Wait for the human to approve the PRDs the FDDs derive from. Confirm with
+1. Only for a PRD the human approved in 6.2. Confirm with
    `kodi spec list prd --status approved`.
 2. `kodi spec new fdd --type <type> --name "<name>" --from <PRD-ID>`, then
-   `discover-writer` again (`PASS: DERIVED`), lint, `review`, show, and give the
-   approval commands.
+   `discover-writer` again (`PASS: DERIVED`), lint, `review`, show, and ask each FDD's
+   approval question the same way.
 
 ### 6.4 Ask which old documents to delete
 
@@ -315,7 +341,7 @@ any hit. Then show:
 - what was left as history, and why;
 - old content that found no home in any template;
 - the open questions that remain, by HLD, and `/kodi-clarify <HLD-ID>` for each;
-- the approvals still pending, with their commands.
+- the documents still awaiting approval; ask their approval questions now, as in 6.1.
 
 Delete `.claude/kodi/reconcile-plan.md`. Say plainly that tickets were not part of this:
 old tickets stay where they are, and new work is planned with `/kodi-plan`.
@@ -348,8 +374,10 @@ old tickets stay where they are, and new work is planned with `/kodi-plan`.
 - Create, migrate, read for content or touch a ticket.
 - Create an artifact file by hand, pick its number, or edit its front matter. The CLI
   does all three.
-- Approve anything, or carry an old `Accepted` or `Approved` status over as `approved`.
-  Migrated artifacts start as `draft` like any other.
+- Skip an approval question, answer it for the human, or run an approval without their
+  `Approve`.
+- Carry an old `Accepted` or `Approved` status over as `approved`. Migrated artifacts
+  start as `draft` like any other.
 - Edit or move an old document. The sources are read-only while they are migrated.
 - Delete an old document the human did not check at the end of its wave, or one that
   was never offered: unfinished, left as history, or a ticket.

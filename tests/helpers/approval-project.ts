@@ -1,5 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  approvalStoreDir,
+  approvalTarget,
+  approvingLabel,
+  contentFingerprint,
+  newToken,
+  tokenFileName,
+  writeToken,
+  type ApprovalAction,
+} from '../../src/approval.js';
 import { gitRepo } from './git-repo.js';
 
 const FOLDER = join('docs', 'hld', '0001-notifications');
@@ -29,4 +39,37 @@ export function approvalProject() {
   const read = (id: string): string => readFileSync(files[id], 'utf-8');
   const write = (id: string, text: string): void => writeFileSync(files[id], text);
   return { dir, read, write };
+}
+
+/**
+ * Plant the approval token the approval hook writes when the human approves `id`:
+ * bound to the file as it is now, valid for the window from `now`. Returns its path.
+ */
+export function grantApproval(
+  cwd: string,
+  id: string,
+  action: ApprovalAction,
+  now = new Date(),
+): string {
+  const dir = approvalStoreDir(cwd);
+  const file = approvalTarget(cwd, id);
+  if (!dir || !file) throw new Error(`cannot grant ${id}: no repository or no file`);
+  return writeToken(
+    dir,
+    newToken({
+      id,
+      action,
+      fingerprint: contentFingerprint(readFileSync(file, 'utf-8')),
+      answer: approvingLabel(action),
+      session_id: 'session',
+      tool_use_id: 'tool-use',
+      now,
+    }),
+  );
+}
+
+/** Whether a token for `id` and `action` is waiting in the store of `cwd`. */
+export function hasApproval(cwd: string, id: string, action: ApprovalAction): boolean {
+  const dir = approvalStoreDir(cwd);
+  return Boolean(dir) && existsSync(join(dir!, tokenFileName(id, action)));
 }

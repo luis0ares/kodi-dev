@@ -34,6 +34,8 @@ const TICKET = {
   pr: '42',
   workItem: 1196,
   iteration: 'Sprint 12',
+  approvedBy: 'Ada Lovelace <ada@example.com>',
+  approvedAt: '2026-12-30 10:00 (UTC+00:00)',
 };
 
 const answer = (body: unknown, status = 200) =>
@@ -101,6 +103,23 @@ describe('toBoardModel', () => {
       ],
     }).columns[0].tickets;
     expect(ticket).toMatchObject({ key: 'TASK-0001', name: 'TASK-0001', dependsOn: ['TASK-0002'] });
+  });
+
+  it('keeps the approver and date only when they are text', () => {
+    const [kept, dropped] = toBoardModel({
+      columns: [
+        {
+          status: 'Done',
+          tickets: [TICKET, { ...TICKET, key: 'TASK-0002', approvedBy: 7, approvedAt: '' }],
+        },
+      ],
+    }).columns[3].tickets;
+    expect(kept).toMatchObject({
+      approvedBy: 'Ada Lovelace <ada@example.com>',
+      approvedAt: '2026-12-30 10:00 (UTC+00:00)',
+    });
+    expect(dropped).not.toHaveProperty('approvedBy');
+    expect(dropped).not.toHaveProperty('approvedAt');
   });
 
   it('carries the reason statuses could not be read', () => {

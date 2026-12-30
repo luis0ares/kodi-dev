@@ -51,7 +51,8 @@ kodi spec lint ADR-0007 --fix
 kodi spec set-status ADR-0007 review
 ```
 
-- Approval is the human's.
+- Approval is the human's, by answering the ADR's approval question; on `Approve` you
+  run `kodi spec set-status ADR-0007 approved`.
 - **An approved ADR is never edited.** A hook blocks it. To change a decision, replace
   the ADR.
 

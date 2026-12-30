@@ -39,6 +39,10 @@ export interface BoardTicket {
   /** The issue on Azure DevOps Boards that mirrors the ticket. */
   workItem?: number;
   iteration?: string;
+  /** Who approved a local ticket, as `Full Name <email>`. */
+  approvedBy?: string;
+  /** When a local ticket was approved. */
+  approvedAt?: string;
 }
 
 /** One board column: a status header + the cards placed in it (may be empty). */

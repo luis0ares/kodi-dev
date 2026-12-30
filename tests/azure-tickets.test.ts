@@ -26,7 +26,9 @@ const boards = vi.hoisted(() => ({
   relations: [] as Array<{ id: number; type: string; target: number }>,
 }));
 
-vi.mock('../src/exec.js', () => {
+vi.mock('../src/exec.js', async (importOriginal) => {
+  // git itself still runs: the approval store and the approver come from the repository.
+  const real = await importOriginal<typeof import('../src/exec.js')>();
   const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
   const fieldsOf = (args: string[]) => {
     const at = args.indexOf('--fields');
@@ -41,6 +43,7 @@ vi.mock('../src/exec.js', () => {
   };
   return {
     execRead: (args: string[]) => {
+      if (args[0] === 'git') return real.execRead(args);
       boards.reads.push(args);
       if (args.includes('signed-in-user')) return JSON.stringify({ mail: 'ada@example.com' });
       if (args.includes('show')) {
@@ -274,6 +277,31 @@ describe('status with Azure DevOps lives on Boards', () => {
       'System.State': 'Doing',
       'WEF_ABC_Kanban.Column': 'To Review',
     });
+  });
+
+  it('moves to Done on Boards and records no approver in the file', async () => {
+    await create();
+    const before = readFileSync(p.get('TASK-0001').path, 'utf-8');
+    await azure().setStatus('TASK-0001', 'Done', {
+      approved_by: 'Grace Hopper <grace@example.com>',
+      approved_at: '2026-12-27 14:30 (UTC-03:00)',
+    });
+    expect(boards.items.get(1196)).toMatchObject({ 'System.State': 'Done' });
+    const after = readFileSync(p.get('TASK-0001').path, 'utf-8');
+    expect(after).toBe(before);
+    expect(after).not.toMatch(/approved_by|approved_at/);
+  });
+
+  it('refuses an approver in the front matter of a ticket file', async () => {
+    await create();
+    p.write(
+      'TASK-0001',
+      p
+        .read('TASK-0001')
+        .replace(/(created: .*\n)/, '$1approved_by: Grace Hopper <g@example.com>\n'),
+    );
+    const rules = lintArtifact(p.index(), p.get('TASK-0001')).map((f) => f.rule);
+    expect(rules).toContain('FM-02');
   });
 
   it('previews a move without --yes', async () => {

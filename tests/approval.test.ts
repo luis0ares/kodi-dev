@@ -277,7 +277,7 @@ describe('approval store', () => {
           `Ask it, then run this command again. If it was answered, the approval hook ` +
           `recorded nothing: check it is wired (kodi upgrade).`,
       });
-      expect(!res.ok && res.message).not.toMatch(/--human|KODI_HUMAN/);
+      expect(!res.ok && res.message).not.toMatch(/(^|\s)--[a-z]/);
       const reopen = checkApproval(project.dir, 'HLD-0001', 'reopen');
       expect(!reopen.ok && reopen.message).toContain(`"Reopen" on the approval question (reopen)`);
     });

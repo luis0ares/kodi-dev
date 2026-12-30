@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fixArtifact, lintArtifact } from '../src/spec/lint.js';
-import { specProject } from './helpers/spec-project.js';
+import { APPROVER, specProject } from './helpers/spec-project.js';
 
 let p: ReturnType<typeof specProject>;
 let hld: string;
@@ -65,6 +65,38 @@ describe('front matter rules', () => {
   it('FM-06: author and created keep their formats', () => {
     edit(prd, /author: .*/, 'author: nobody');
     edit(prd, /created: .*/, 'created: yesterday');
+    expect(rules(prd).filter((r) => r.startsWith('FM-06'))).toHaveLength(2);
+  });
+
+  it('FM-07: the approver is accepted on an approved or deprecated document, and absent before', () => {
+    const approver =
+      'approved_by: Grace Hopper <grace@example.com>\napproved_at: 2026-12-27 14:30 (UTC-03:00)\n';
+    edit(prd, /(created: .*\n)/, `$1${approver}`);
+    expect(rules(prd)).toEqual(['FM-07:error']);
+    expect(rules(prd, 'review')).toContain('FM-07:error');
+    expect(lint(prd).find((f) => f.rule === 'FM-07')?.message).toMatch(
+      /a draft document has no approver/,
+    );
+
+    edit(prd, approver, '');
+    p.approve(prd);
+    expect(p.get(prd).frontMatter.approved_by).toBe(APPROVER);
+    expect(lint(prd)).toEqual([]);
+    p.deprecate(prd);
+    expect(p.get(prd).frontMatter).toMatchObject({ status: 'deprecated', approved_by: APPROVER });
+    expect(lint(prd)).toEqual([]);
+
+    // An approved document without them is still clean.
+    edit(prd, /approved_by: .*\napproved_at: .*\n/, '');
+    expect(lint(prd)).toEqual([]);
+  });
+
+  it('FM-07 and FM-06: the approver and its date come together, in their formats', () => {
+    p.approve(prd);
+    edit(prd, /approved_at: .*\n/, '');
+    expect(rules(prd)).toEqual(['FM-07:error']);
+    edit(prd, /(approved_by: .*\n)/, '$1approved_at: yesterday\n');
+    edit(prd, /approved_by: .*/, 'approved_by: someone');
     expect(rules(prd).filter((r) => r.startsWith('FM-06'))).toHaveLength(2);
   });
 

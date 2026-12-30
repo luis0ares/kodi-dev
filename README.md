@@ -68,12 +68,12 @@ In a session it looks like this:
 ```text
 /kodi-plan I want to rate-limit the public API   # questions, then a high-level plan
 /kodi-clarify HLD-0002                            # settle anything still open
-   you approve the plan
+   you answer Approve to the plan's approval question
 /kodi-plan HLD-0002                               # the detailed documents
-   you approve each one
+   you answer Approve to each one's question
 /kodi-tasks HLD-0002                              # tickets, shown to you as a table first
 /kodi-build TASK-0001                             # built, reviewed, opened as a PR
-   you review the PR and mark the ticket done
+   you review the PR and answer Approve to the ticket's Done question
 ```
 
 Type `/kodi-` in Claude Code to see every command kodi installed, each with a one-line
@@ -81,13 +81,13 @@ description.
 
 ### The documents
 
-| Document   | Answers                                                     |
-| ---------- | ----------------------------------------------------------- |
+| Document   | Answers                                                      |
+| ---------- | ------------------------------------------------------------ |
 | **HLD**    | What is this, at a high level, and what will follow from it? |
-| **PRD**    | What gets built, for whom, and why?                         |
-| **FDD**    | How exactly does it behave?                                 |
-| **ADR**    | Why was this technical decision made?                       |
-| **Ticket** | What's the smallest piece of work that can be checked?      |
+| **PRD**    | What gets built, for whom, and why?                          |
+| **FDD**    | How exactly does it behave?                                  |
+| **ADR**    | Why was this technical decision made?                        |
+| **Ticket** | What's the smallest piece of work that can be checked?       |
 
 Each document has a type that decides which sections it holds. The CLI creates every
 document with the right number and skeleton, and the agents fill it in. An unanswered
@@ -96,14 +96,41 @@ be approved.
 
 ### Approving
 
-Approval is deliberately something only a person does. When a document or ticket is
-ready, the session gives you a command to run in your own shell, for example:
+Approval is deliberately something only a person does. When a document is ready to
+approve, an approved plan needs reopening, or a ticket is ready to be marked done, the
+session asks you an approval question. It is never skipped, and it always looks the
+same: the ID, title, status, open questions and file path of what you're approving.
 
-```bash
-KODI_HUMAN=1 kodi spec set-status HLD-0002 approved --human
+```text
+[kodi-approval] approve HLD-0002
+Title: Rate-limit the public API
+Status: draft
+Open questions: 0
+Path: docs/hld/0002-rate-limit-the-public-api/hld-0002-rate-limit-the-public-api.md
+
+  1. Approve
+  2. Change it
+  3. Not now (Recommended)
 ```
 
-Agents can't run it. That's the whole point.
+- **Approve** (or **Reopen**, when reopening a plan): the session runs the command
+  itself. You type nothing.
+- **Change it**: the session asks what to change, has it revised, and asks again. On a
+  ticket, your note becomes a new sub task and the build picks it up.
+- **Not now**: nothing changes.
+
+Several documents are asked together, up to four at a time, and approved in order:
+decisions (ADRs) first, then PRDs, then FDDs. A hook records your answer, and the CLI
+refuses to approve, reopen or close anything without it. Your answer is good for one
+use, for ten minutes, and only for the content you saw: if the file changes, you're
+asked again. Who approved a document or a local ticket, and when, is written into it
+from your git `user.name` and `user.email` (set them first; `/kodi-plan` checks) and
+shown on the board.
+
+What this protects against, stated plainly: an agent's habit of approving its own work.
+It does not stop an agent with a shell that sets out to forge an approval. After
+upgrading, run `kodi upgrade` in each project so its hooks are in place; until then
+every approval is refused.
 
 ---
 

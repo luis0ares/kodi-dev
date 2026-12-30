@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execRead } from './exec.js';
+import { formatCreated } from './spec/dates.js';
 import { writeFileAtomic } from './spec/files.js';
 import { hldRoot, parseId, resolveId, type SpecKind } from './spec/store.js';
 
@@ -309,4 +310,46 @@ export function consumeApproval(
   const id = approvalId(ref);
   const dir = id && approvalStoreDir(cwd, deps.read);
   if (id && dir) deleteToken(dir, id, action);
+}
+
+/** The git identity of the repository at `cwd`; an unset key reads as empty. */
+export function gitIdentity(cwd: string, read = execRead): { name: string; email: string } {
+  const get = (key: string) => {
+    try {
+      return read(['git', '-C', cwd, 'config', key]).trim();
+    } catch {
+      return '';
+    }
+  };
+  return { name: get('user.name'), email: get('user.email') };
+}
+
+/** The front-matter keys an approval writes: who approved, and when. */
+export interface ApproverFields {
+  approved_by: string;
+  approved_at: string;
+}
+
+export type ApproverResult = { ok: true; fields: ApproverFields } | { ok: false; message: string };
+
+/**
+ * The approver of `id`: `Full Name <email>` from git, and the date in the format of
+ * `created`. Refuses when git has no user.name or user.email, so the caller stops
+ * before anything is written and the token stays for a retry.
+ */
+export function approverFields(cwd: string, id: string, deps: StoreDeps = {}): ApproverResult {
+  const { name, email } = gitIdentity(cwd, deps.read);
+  if (!name || !email) {
+    return {
+      ok: false,
+      message:
+        `refused: ${id} cannot record its approver: git user.name or user.email is not set. ` +
+        `Run git config user.name "<name>" and git config user.email "<email>", then run ` +
+        `this command again.`,
+    };
+  }
+  return {
+    ok: true,
+    fields: { approved_by: `${name} <${email}>`, approved_at: formatCreated(deps.now?.()) },
+  };
 }

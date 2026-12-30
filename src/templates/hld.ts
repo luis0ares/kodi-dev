@@ -5,6 +5,7 @@ import {
   Slug,
   Author,
   Created,
+  Approver,
   OTHER_DIAGRAMS,
   diagram,
   unique,
@@ -49,6 +50,7 @@ export const hld = (mode: Mode) => {
       status: z.enum(['draft', 'approved']),
       author: Author,
       created: Created,
+      ...Approver,
       open_questions: z.number().int().min(0),
     })
     .strict();

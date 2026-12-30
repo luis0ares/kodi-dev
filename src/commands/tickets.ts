@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { Command } from 'commander';
+import {
+  approverFields,
+  checkApproval,
+  consumeApproval,
+  type ApproverFields,
+} from '../approval.js';
 import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
 import { DEFAULT_REMOTE, startSliceGit } from '../git.js';
-import { assertHuman, HUMAN_ENV } from '../human.js';
 import { resolveProvider } from '../providers/index.js';
 import type { SubTaskState, TicketRef, TicketView } from '../providers/types.js';
 import { Refused } from '../spec/lifecycle.js';
@@ -202,7 +207,6 @@ export function registerTicketsCommand(program: Command) {
   tickets
     .command('set-status <key> <status>')
     .description(`Transition a ticket (${TICKET_STATUSES.join(' | ')})`)
-    .option('--human', `confirm a move to Done: the human's own order (also needs ${HUMAN_ENV}=1)`)
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
     .action((key, status, o) =>
@@ -210,11 +214,12 @@ export function registerTicketsCommand(program: Command) {
         if (!TICKET_STATUSES.includes(status as TicketStatus)) {
           throw new Refused(`invalid status "${status}". One of: ${TICKET_STATUSES.join(', ')}`);
         }
-        assertDoneConfirmed(status as TicketStatus, o.human, process.env);
-        const t = await resolveProvider(process.cwd(), { yes: o.yes }).setStatus(
-          key,
-          status as TicketStatus,
-        );
+        const cwd = process.cwd();
+        const provider = resolveProvider(cwd, { yes: o.yes });
+        const done = status === 'Done';
+        const approver = done ? assertDoneApproved(cwd, key, provider.name) : undefined;
+        const t = await provider.setStatus(key, status as TicketStatus, approver);
+        if (done && !provider.dryRun) consumeApproval(cwd, key, 'done');
         out(t, o.json, () => `${t.key} → ${t.status}`);
       }),
     );
@@ -445,16 +450,26 @@ export function registerTicketsCommand(program: Command) {
 }
 
 /**
- * Done is the human's sign-off on merge. It takes both an explicit `--human` and
- * `KODI_HUMAN=1` in the environment, so no single habit of an agent reaches it.
+ * Done is the human's sign-off on merge: it needs the approval token of the human's
+ * answer to the Done question. A local ticket also records its approver, so an unset
+ * git identity refuses here, before anything is written. Returns the approver to
+ * record, or undefined on a provider that records none.
  */
-export function assertDoneConfirmed(
-  status: TicketStatus,
-  human: boolean | undefined,
-  env: NodeJS.ProcessEnv,
-): void {
-  if (status !== 'Done') return;
-  assertHuman("Done is the human's sign-off on merge", human, env);
+export function assertDoneApproved(
+  cwd: string,
+  key: string,
+  provider: string,
+): ApproverFields | undefined {
+  const check = checkApproval(cwd, key, 'done');
+  if (!check.ok) {
+    throw new Refused(
+      check.message.replace(/^refused: /, "refused: Done is the human's sign-off on merge — "),
+    );
+  }
+  if (provider !== 'local') return undefined;
+  const approver = approverFields(cwd, check.token.id);
+  if (!approver.ok) throw new Refused(approver.message);
+  return approver.fields;
 }
 
 function collect(value: string, previous: string[]): string[] {

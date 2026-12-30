@@ -19,7 +19,9 @@ You (main-loop) talk to the human and run the `kodi` CLI. Sub-agents investigate
 write; they never interview and never create an artifact file. Read the `kodi-cli`
 skill before the first CLI call.
 
-**Laws:** ask, never assume; ADR is law; only the human approves.
+**Laws:** ask, never assume; ADR is law; only the human approves, by answering the
+approval question, and you then run the command (the `kodi-cli` skill, "The approval
+question").
 
 **The HLD comes first and alone.** No PRD, ADR or FDD is created before the human
 approves the HLD. The HLD's ID identifies this planning: `/kodi-clarify` and
@@ -41,7 +43,19 @@ HLD. Every piece of work goes through an HLD, however small.
 
 ## 2. Discovery, always
 
-Before any question, spawn `plan-investigator` once:
+**First, the git identity.** Every approval records the git user, so check it before
+anything else:
+
+```bash
+git config user.name
+git config user.email
+```
+
+Either one empty → stop the planning. Tell the human which is unset and ask them to set
+it (`git config user.name "<name>"`, `git config user.email "<email>"`). Once both are
+set, resume from step 1.
+
+Then, before any question, spawn `plan-investigator` once:
 
 ```
 User story (verbatim): <text>
@@ -126,13 +140,34 @@ Key Decisions, **Derived Artifacts**, and every open question.
 
 - **A change request** goes back to the writer by `SendMessage`, once per request.
 - **Open questions block approval.** Settle them here, or point the human at
-  `/kodi-clarify <HLD-ID>`.
-- **Approval is the human's.** Give them the command; never run it.
+  `/kodi-clarify <HLD-ID>`, and stop.
+- **With zero open questions and a clean lint, ask the HLD's approval question.** Never
+  skip it. `AskUserQuestion`, after the sections above:
+
+```
+header:   <HLD-ID>
+question: [kodi-approval] approve <HLD-ID>
+          Title: <name>
+          Status: draft
+          Open questions: 0
+          Path: <path from the project root>
+options:  Approve | Change it | Not now (Recommended)
+```
+
+- **`Approve`** → run `kodi spec set-status <HLD-ID> approved` yourself, at once, and go
+  on to step 8.
+- **`Change it`** → ask what to change, send it to the writer by `SendMessage`, run
+  `kodi spec lint <HLD-ID> --fix`, show the changed sections, and ask the question
+  again. The HLD stays `draft` throughout.
+- **`Not now`** → stop. The HLD stays `draft`.
+- **The CLI refuses the approval** (no recorded answer, expired, or the file changed
+  since the answer) → ask the question again. Unset git identity → have the human set
+  it with `git config`, then run the command again.
 
 ```
 HLD: <ID> <path>   draft | approved   open questions: <n>
 Next: /kodi-clarify <HLD-ID>  (open questions)
-      approve the HLD, then /kodi-plan <HLD-ID>  (to create what derives from it)
+      /kodi-plan <HLD-ID>     (to approve the HLD, or create what derives from it)
 ```
 
 **Stop here until the HLD is `approved`.** Do not create a PRD, an ADR or an FDD.
@@ -162,8 +197,9 @@ Run `kodi spec lint <ID> --fix` on each artifact it filled.
 **Artifacts the writer requests:**
 
 - **An FDD** (a PRD topic needs more detail): an FDD needs its PRD `approved`. Note it,
-  and create it with `kodi spec new fdd --type … --from <PRD-ID>` after the human
-  approves that PRD; then spawn the writer for it.
+  and create it with `kodi spec new fdd --type … --from <PRD-ID>` once the human
+  approves that PRD in step 9; then spawn the writer for it, and bring the FDD to step 9
+  in its turn.
 - **An ADR the HLD did not list:** create it and spawn the writer for it.
 
 ## 9. Sign-off
@@ -173,9 +209,33 @@ Decision; each FDD's Overview and Functional Requirements.
 
 - An artifact with zero open questions and a clean lint: move it to `review`
   (`kodi spec set-status <ID> review`).
-- **Approval is the human's**, artifact by artifact. Give them the commands.
 - PRDs, ADRs and FDDs can raise open questions of their own. They block approval the
-  same way.
+  same way: settle them, or point the human at `/kodi-clarify <HLD-ID>`.
+- **Approval is the human's, artifact by artifact.** Ask one approval question per
+  artifact in `review`, never skipped, up to four per `AskUserQuestion` call (more
+  artifacts take further calls):
+
+```
+header:   <ID>
+question: [kodi-approval] approve <ID>
+          Title: <name>
+          Status: review
+          Open questions: 0
+          Path: <path from the project root>
+options:  Approve | Change it | Not now (Recommended)
+```
+
+- **`Approve`** → run `kodi spec set-status <ID> approved` yourself for each, in
+  dependency order: the ADRs first, then the PRDs, then the FDDs. An FDD waiting on a
+  PRD just approved is created now (step 8).
+- **`Change it`** → ask what to change, move it back
+  (`kodi spec set-status <ID> draft`), send the change to `plan-writer`, run
+  `kodi spec lint <ID> --fix`, move it to `review` again, show it, and ask its question
+  again.
+- **`Not now`** → leave it as it is, in `review`.
+- **The CLI refuses an approval** (no recorded answer, expired, or the file changed
+  since the answer) → ask that artifact's question again. A PRD or FDD whose related ADR
+  is not yet `approved` is refused too: approve the ADR first.
 
 ## 10. Close
 
@@ -197,5 +257,7 @@ Next: /kodi-clarify HLD-0001  (open questions)
 - Create an artifact file by hand, pick its number, or edit its front matter.
 - Skip the discovery, or proceed with a conflict unsettled.
 - Recommend `/kodi-design`.
-- Approve anything for the human, or approve over an open question.
+- Skip an approval question, answer it for the human, or run an approval without their
+  `Approve`.
+- Approve over an open question.
 - Create tickets. That is `/kodi-tasks`.

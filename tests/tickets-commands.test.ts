@@ -12,7 +12,8 @@ import { hldRoot } from '../src/spec/store.js';
 import { renderArtifact, type ArtifactDocument } from '../src/templates/render.js';
 import { gitRepo } from './helpers/git-repo.js';
 import { sample } from './helpers/sample.js';
-import { AGENT, AUTHOR, HUMAN } from './helpers/spec-project.js';
+import { grantApproval, hasApproval } from './helpers/approval-project.js';
+import { AUTHOR } from './helpers/spec-project.js';
 import { ticketDraft } from './helpers/ticket-draft.js';
 
 describe('kodi tickets, from the command line', () => {
@@ -55,8 +56,9 @@ describe('kodi tickets, from the command line', () => {
       renderArtifact({ ...doc, frontMatter: a.frontMatter, sections }, def, def.frontMatterFields),
     );
     fixArtifact(loadIndex(root), mustGet(loadIndex(root), id));
-    if (a.kind !== 'hld') setStatus(loadIndex(root), mustGet(loadIndex(root), id), 'review', AGENT);
-    setStatus(loadIndex(root), mustGet(loadIndex(root), id), 'approved', HUMAN);
+    if (a.kind !== 'hld') setStatus(loadIndex(root), mustGet(loadIndex(root), id), 'review');
+    grantApproval(dir, id, 'approve');
+    setStatus(loadIndex(root), mustGet(loadIndex(root), id), 'approved');
     return id;
   }
 
@@ -78,7 +80,6 @@ describe('kodi tickets, from the command line', () => {
       stderr += String(chunk);
       return true;
     });
-    vi.stubEnv('KODI_HUMAN', '');
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -155,15 +156,104 @@ describe('kodi tickets, from the command line', () => {
     expect(shown).toContain('pr: 42');
     expect(shown).toContain('ST-03  promoted to TASK-0002  Write the tests');
 
-    const agent = await tickets('set-status', 'TASK-0001', 'Done', '--yes').catch((e) => e);
-    expect(String(agent)).toMatch(/Done is the human's sign-off on merge/);
-    vi.stubEnv('KODI_HUMAN', '1');
-    expect((await tickets('set-status', 'TASK-0001', 'Done', '--human', '--yes')).stdout).toBe(
+    grantApproval(dir, 'TASK-0001', 'done');
+    expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).stdout).toBe(
       'TASK-0001 → Done\n',
     );
     expect((await tickets('tree')).stdout).toContain(
       'TASK-0002  (Pending)  Write the tests  [BASE]',
     );
+  });
+
+  /** TASK-0001 created, started, every sub task done, and handed off for review. */
+  async function toReview() {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
+    await tickets('start', 'TASK-0001', '--yes');
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-01', 'done', '--yes');
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-02', 'done', '--yes');
+    await tickets('hand-off', 'TASK-0001', '--yes');
+  }
+  const frontMatter = async () =>
+    JSON.parse((await tickets('get', 'TASK-0001', '--json')).stdout).frontMatter;
+  const statusOfTicket = async () =>
+    JSON.parse((await tickets('get', 'TASK-0001', '--json')).stdout).status;
+
+  it('Done needs the approval token of the human answer, and records the approver', async () => {
+    await toReview();
+    const agent = await tickets('set-status', 'TASK-0001', 'Done', '--yes');
+    expect(agent.code).toBe(1);
+    expect(agent.stderr).toContain(
+      `refused: Done is the human's sign-off on merge — TASK-0001 needs the human's "Approve" ` +
+        `on the approval question (done). Ask it, then run this command again.`,
+    );
+    expect(agent.stderr).toContain('the approval hook recorded nothing');
+    expect(agent.stderr).not.toMatch(/(^|\s)--[a-z]/);
+    expect(await statusOfTicket()).toBe('To review');
+
+    // No option stands in for the token.
+    const program = new Command();
+    registerTicketsCommand(program);
+    const setStatusCommand = program.commands
+      .find((c) => c.name() === 'tickets')!
+      .commands.find((c) => c.name() === 'set-status')!;
+    expect(setStatusCommand.options.map((o) => o.long)).toEqual(['--yes', '--json']);
+
+    grantApproval(dir, 'TASK-0001', 'approve');
+    expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).code).toBe(1);
+
+    grantApproval(dir, 'TASK-0001', 'done');
+    expect((await tickets('set-status', 'task-1', 'Done', '--yes')).stdout).toBe(
+      'TASK-0001 → Done\n',
+    );
+    const fm = await frontMatter();
+    expect(fm).toMatchObject({ status: 'Done', approved_by: 't <t@example.com>' });
+    expect(fm.approved_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/);
+    expect(hasApproval(dir, 'TASK-0001', 'done')).toBe(false);
+  });
+
+  it('Done refuses an expired token, or one for changed content', async () => {
+    await toReview();
+    grantApproval(dir, 'TASK-0001', 'done', new Date(Date.now() - 11 * 60 * 1000));
+    expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).stderr).toContain(
+      'the approval of TASK-0001 (done) expired',
+    );
+    grantApproval(dir, 'TASK-0001', 'done');
+    await tickets('subtask', 'add', 'TASK-0001', 'One more thing', '--yes');
+    expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).stderr).toContain(
+      'TASK-0001 changed after the human approved it',
+    );
+    expect(hasApproval(dir, 'TASK-0001', 'done')).toBe(false);
+    expect(await statusOfTicket()).toBe('To review');
+  });
+
+  it('Done with no git identity refuses before writing and keeps the token', async () => {
+    await toReview();
+    grantApproval(dir, 'TASK-0001', 'done');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(dir, 'no-global-config'));
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    git('config', '--unset', 'user.name');
+    const refused = await tickets('set-status', 'TASK-0001', 'Done', '--yes');
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain(
+      'refused: TASK-0001 cannot record its approver: git user.name or user.email is not set. ' +
+        'Run git config user.name',
+    );
+    expect(await statusOfTicket()).toBe('To review');
+    expect(hasApproval(dir, 'TASK-0001', 'done')).toBe(true);
+
+    git('config', 'user.name', 't');
+    expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).stdout).toBe(
+      'TASK-0001 → Done\n',
+    );
+  });
+
+  it('a ticket that leaves Done loses its approver', async () => {
+    await toReview();
+    grantApproval(dir, 'TASK-0001', 'done');
+    await tickets('set-status', 'TASK-0001', 'Done', '--yes');
+    await tickets('set-status', 'TASK-0001', 'To review', '--yes');
+    expect(await frontMatter()).not.toHaveProperty('approved_by');
+    expect(await frontMatter()).not.toHaveProperty('approved_at');
   });
 
   it('no longer has the commands and flags that left with autopilot and tracks', async () => {

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,24 +9,42 @@ import {
   type SpecArtifact,
   type SpecIndex,
 } from '../../src/spec/artifacts.js';
+import type { ApprovalAction } from '../../src/approval.js';
 import {
   createDocument,
   setStatus,
   supersede,
-  type HumanProof,
   type NewDocument,
 } from '../../src/spec/lifecycle.js';
 import { fixArtifact } from '../../src/spec/lint.js';
 import { renderArtifact, type ArtifactDocument } from '../../src/templates/render.js';
+import { grantApproval } from './approval-project.js';
 import { sample } from './sample.js';
 
 export const AUTHOR = 'Ada Lovelace <ada@example.com>';
-export const HUMAN: HumanProof = { human: true, env: { KODI_HUMAN: '1' } };
-export const AGENT: HumanProof = { human: false, env: {} };
+export const APPROVER_NAME = 'Grace Hopper';
+export const APPROVER_EMAIL = 'grace@example.com';
+export const APPROVER = `${APPROVER_NAME} <${APPROVER_EMAIL}>`;
 
-/** A temporary kodi 2 project, with helpers that drive `kodi spec` through its library. */
+/** A fresh git repository at `dir` whose identity is {@link APPROVER}. */
+export function initRepo(dir: string): void {
+  const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', APPROVER_NAME);
+  git('config', 'user.email', APPROVER_EMAIL);
+}
+
+/** The approval action of a human-only move to `to`. */
+export const actionFor = (to: string): ApprovalAction => (to === 'approved' ? 'approve' : 'reopen');
+
+/**
+ * A temporary kodi 2 project inside its own git repository, with helpers that drive
+ * `kodi spec` through its library. The human's answers are approval tokens planted
+ * in the repository's store.
+ */
 export function specProject(provider: 'local' | 'azure' = 'local') {
   const dir = mkdtempSync(join(tmpdir(), 'kodi-spec-'));
+  initRepo(dir);
   mkdirSync(join(dir, '.claude'));
   writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), `provider: ${provider}\n`);
   const root = join(dir, 'docs', 'hld');
@@ -60,12 +79,22 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
     fixArtifact(index(), get(id));
   };
 
+  /** Plant the token of the human's approving answer for `id` and `action`. */
+  const grant = (id: string, action: ApprovalAction, now?: Date): string =>
+    grantApproval(dir, get(id).id, action, now);
+
+  /** A human-only move, as the session runs it once the human approved: token, then move. */
+  const human = (id: string, to: string): SpecArtifact => {
+    grant(id, actionFor(to));
+    return setStatus(index(), get(id), to);
+  };
+
   /** Fill a document and take it all the way to `approved`. */
   const approve = (id: string, sections?: Record<string, unknown>): void => {
     fill(id, sections);
     const a = get(id);
-    if (a.kind !== 'hld') setStatus(index(), a, 'review', AGENT);
-    setStatus(index(), get(id), 'approved', HUMAN);
+    if (a.kind !== 'hld') setStatus(index(), a, 'review');
+    human(id, 'approved');
   };
 
   /**
@@ -96,5 +125,19 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
   const read = (id: string): string => readFileSync(get(id).path, 'utf-8');
   const write = (id: string, text: string): void => writeFileSync(get(id).path, text);
 
-  return { dir, root, index, get, create, fill, approve, deprecate, approvedHld, read, write };
+  return {
+    dir,
+    root,
+    index,
+    get,
+    create,
+    fill,
+    grant,
+    human,
+    approve,
+    deprecate,
+    approvedHld,
+    read,
+    write,
+  };
 }

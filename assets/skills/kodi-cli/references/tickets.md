@@ -94,8 +94,14 @@ kodi tickets delete TASK-0012 --yes
 |---|---|---|
 | `Pending` | `In progress` | Every ticket in `depends_on` is `Done` |
 | `In progress` | `To review` | Every sub task `done` or promoted, and every acceptance criterion met |
-| `To review` | `Done` | **Human only**: `--human` plus `KODI_HUMAN=1` in their own shell |
+| `To review` | `Done` | **Human only**: the human's `Approve` on the ticket's Done question; then you run `kodi tickets set-status <key> Done --yes` |
 
+- **Done is asked, never assumed.** Ask the ticket's approval question (action `done`,
+  the `kodi-cli` skill, "The approval question"). `Change it` keeps the ticket in
+  `To review`: add the human's note as a sub task
+  (`kodi tickets subtask add <key> "<note>" --yes`) and `/kodi-build <key>` resumes from
+  it. `Not now` leaves it in `To review`. On `local`, Done writes `approved_by` (the git
+  user) and `approved_at` into the ticket file; on Azure DevOps neither is written.
 - Branches and worktrees carry no `kodi-` prefix: `<key>` is the ticket key in lower case
   (`slice/task-0012`).
 - `start` cuts or reuses a `slice/<key>` branch; pass that name to

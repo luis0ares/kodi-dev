@@ -1,3 +1,4 @@
+import type { ApproverFields } from '../approval.js';
 import type { SubTaskStatus, TicketStatus } from '../templates/ticket.js';
 
 /** Where a sub task stands: one of its statuses, or the ticket it was promoted to. */
@@ -94,6 +95,8 @@ export interface CreateOptions {
  */
 export interface TicketProvider {
   readonly name: string;
+  /** Preview only: a remote board is not changed and no file is written. */
+  readonly dryRun: boolean;
   /** The key the next ticket gets (`TASK-NNNN`). */
   nextId(): Promise<string>;
   /** Create a ticket from a JSON draft, once its HLD is ready for tickets. */
@@ -106,8 +109,11 @@ export interface TicketProvider {
   /** Every ticket as its file alone describes it, for when a remote board cannot be reached. */
   fileViews(): TicketView[];
   listReady(): Promise<ReadyResult>;
-  /** Move a ticket, checking what the status it moves to requires. */
-  setStatus(key: string, status: TicketStatus): Promise<TicketView>;
+  /**
+   * Move a ticket, checking what the status it moves to requires. A local ticket
+   * moved to Done records `approver`; Azure DevOps records none.
+   */
+  setStatus(key: string, status: TicketStatus, approver?: ApproverFields): Promise<TicketView>;
   /** Move a ticket to In progress and, on azure, assign it to whoever runs it. */
   start(key: string): Promise<TicketView>;
   /** Replace a ticket's content from a JSON draft; sub tasks keep their status by ID. */
