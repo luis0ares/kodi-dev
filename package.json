@@ -1,6 +1,6 @@
 {
   "name": "kodi-dev",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "kodi.dev — Claude Code-native agent orchestrator CLI",
   "license": "MIT",
   "author": "Luis Soares",
