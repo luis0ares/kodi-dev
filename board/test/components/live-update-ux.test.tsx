@@ -7,7 +7,7 @@
 // SINGLE polite ARIA-live region announces the move. This file drives the REAL
 // integrated live path (LiveBoard + a fake EventSource + a mocked getBoard) so the
 // polish is exercised through the same render pipeline the browser uses — mirroring
-// the existing LiveBoard.test.tsx patterns (FakeEventSource / COL / column()).
+// the existing LiveBoard.test.tsx patterns (FakeEventSource / column()).
 //
 // jsdom scope (per the ticket): we assert CLASSES / ATTRIBUTES / live-region TEXT /
 // STATE / TIMERS — never pixels. jsdom's getBoundingClientRect returns zeros, so the
@@ -20,7 +20,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { boardWith, makeTicket } from './fixtures';
-import type { BoardModel } from '@/lib/tickets/types';
+import type { BoardModel, TicketStatus } from '@/lib/tickets/types';
 import { STATUS_ARRIVE, prefersReducedMotion } from '@/app/components/ui';
 
 // getBoard is the server read path (fs + 'use server'); mock it so the browser
@@ -98,9 +98,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// --- Column addressing (fixed enum order), identical to LiveBoard.test.tsx.
-const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
-function column(label: keyof typeof COL): HTMLElement {
+// --- Column addressing by status label, identical to LiveBoard.test.tsx.
+function column(label: TicketStatus): HTMLElement {
   return screen.getByRole('group', { name: label });
 }
 

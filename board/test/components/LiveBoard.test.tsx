@@ -36,6 +36,7 @@ import { boardWith, makeTicket } from './fixtures';
 vi.mock('@/app/actions/board', () => ({ getBoard: vi.fn() }));
 import { getBoard } from '@/app/actions/board';
 import { LiveBoard } from '@/app/components/LiveBoard';
+import type { TicketStatus } from '@/lib/tickets/types';
 
 const getBoardMock = vi.mocked(getBoard);
 
@@ -95,11 +96,8 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = originalEventSource;
 });
 
-/** The four columns render in fixed enum order — index into that order. */
-const COL = { Pending: 0, 'In progress': 1, 'To review': 2, Done: 3 } as const;
-
-/** The section (role="group") for a column, by its fixed render position. */
-function column(label: keyof typeof COL): HTMLElement {
+/** The section (role="group") for a column, by its status label. */
+function column(label: TicketStatus): HTMLElement {
   return screen.getByRole('group', { name: label });
 }
 

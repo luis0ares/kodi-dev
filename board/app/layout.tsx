@@ -13,7 +13,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* eslint-disable-next-line @next/next/no-css-tags -- served by the kodi server, outside the bundle */}
         <link rel="stylesheet" href="/__kodi/shell.css" />
+        {/* eslint-disable-next-line @next/next/no-sync-scripts -- sets the theme before first paint; next/script loads it later */}
         <script src="/__kodi/shell.js" />
       </head>
       <body>{children}</body>
