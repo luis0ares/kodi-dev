@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isApprovalQuestion, readApprovalQuestion, type AskQuestion } from './approval.js';
 import { artifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
 import {
@@ -23,9 +24,12 @@ import {
  */
 export interface HookInput {
   cwd?: string;
+  session_id?: unknown;
+  tool_use_id?: unknown;
   stop_hook_active?: boolean;
   tool_name?: string;
-  tool_input?: { command?: string; file_path?: string };
+  tool_input?: { command?: string; file_path?: string; questions?: unknown; answers?: unknown };
+  tool_response?: unknown;
 }
 
 export interface HookResult {
@@ -39,6 +43,7 @@ export interface HookDeps {
   read?: (args: string[]) => string;
   run?: ShellRunner;
   env?: NodeJS.ProcessEnv;
+  now?: () => Date;
 }
 
 function rootOf(input: HookInput, read: (args: string[]) => string): string | undefined {
@@ -239,5 +244,52 @@ export function formatFile(input: HookInput, deps: HookDeps = {}): HookResult {
   if (rel.startsWith('..') || !existsSync(join(root, rel))) return ALLOW;
   const run = deps.run ?? runShell;
   for (const p of planChecks(cfg.format, [rel], root)) run(p.command, p.cwd);
+  return ALLOW;
+}
+
+const ASK_USER_QUESTION = 'AskUserQuestion';
+
+/** Whether an answer map carries an answer for `question`; a map that is not one counts as filled. */
+function hasAnswer(answers: unknown, question: string): boolean {
+  if (answers === undefined || answers === null) return false;
+  if (typeof answers !== 'object' || Array.isArray(answers)) return true;
+  const value = (answers as Record<string, unknown>)[question];
+  return value !== undefined && value !== null && value !== '';
+}
+
+/**
+ * PreToolUse AskUserQuestion: an approval question is asked in kodi's format and with
+ * no answer, so only the human can answer it. A call it cannot read is refused.
+ */
+export function guardApproval(input: HookInput): HookResult {
+  if (input.tool_name !== undefined && input.tool_name !== ASK_USER_QUESTION) return ALLOW;
+  const questions = input.tool_input?.questions;
+  if (input.tool_name === undefined || !Array.isArray(questions)) {
+    return {
+      code: 2,
+      stderr:
+        'kodi approval guard: could not read the question call; it is not shown. ' +
+        'The Claude Code payload may have changed; a kodi release fixes it.',
+    };
+  }
+  for (const q of questions.filter(isApprovalQuestion) as AskQuestion[]) {
+    const read = readApprovalQuestion(q);
+    if (!read.ok) {
+      return {
+        code: 2,
+        stderr:
+          `refused: the approval question for ${read.id} is not in kodi's format: ` +
+          `${read.problem}. See the kodi-cli skill.`,
+      };
+    }
+    if (hasAnswer(input.tool_input?.answers, q.question as string)) {
+      return {
+        code: 2,
+        stderr:
+          `refused: the approval question for ${read.id} arrived with its answer filled in. ` +
+          `Ask it with no answer; only the human answers it.`,
+      };
+    }
+  }
   return ALLOW;
 }
