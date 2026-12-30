@@ -63,7 +63,12 @@ below and the ticket board, so every command can be re-run after /clear.
    they asked and what the project has, a scope ambiguity, a deviation from a
    criterion, an artifact's type. Autonomy covers mechanical execution only.
 2. Only the human approves: an HLD, a PRD, an FDD, an ADR, a ticket table, a ticket as
-   Done. You give them the command; you never run it.
+   Done. Before approving a document, reopening an HLD or moving a ticket to Done, you
+   ask the approval question with AskUserQuestion, in the fixed format of the
+   \`kodi-cli\` skill, and never skip it. The human approves by answering it; on their
+   approving answer you run the command yourself. The CLI refuses the step without that
+   answer. This stops a habit of approving your own work, not an agent with a shell set
+   on forging an approval.
 3. Everything starts from an HLD, however small the work. No PRD, ADR or FDD before its
    HLD is approved; no ticket before the HLD and everything derived from it is approved
    with no open question.
@@ -97,6 +102,14 @@ You do not auto-advance; the human runs each one.
   always checks it.
 - Optional, only when the human asks: \`/kodi-design <user story>\` — a visual
   artifact drawn and approved before the plan.
+
+The everyday flow: \`kodi init\` once per project; then, in a Claude Code session,
+\`/kodi-discover\`; \`/kodi-plan <story>\`; \`/kodi-clarify <HLD-ID>\`; the human
+answers Approve to the HLD's approval question and you run
+\`kodi spec set-status <HLD-ID> approved\`; \`/kodi-plan <HLD-ID>\`; the human approves
+each derived artifact the same way; \`/kodi-tasks <HLD-ID>\`; \`/kodi-build <ticket>\`;
+the human answers Approve to the ticket's Done question and you run
+\`kodi tickets set-status <key> Done\`.
 
 Small changes and follow-ups are planned like anything else: gather them in one HLD.
 

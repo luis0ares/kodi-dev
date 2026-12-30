@@ -84,5 +84,6 @@ git push -u origin slice/<key>
 kodi pr create --source slice/<key> --target main \
   -t "feat: CSV import" -s "…" --type feature --feature "…" \
   --issue "AB#1196" --testing unit --yes   # opens the PR, then the ticket → To review
-# human reviews & merges → human moves the ticket to Done
+# human reviews & merges, then answers Approve to the ticket's Done question
+kodi tickets set-status TASK-0012 Done --yes   # run by you, only after that Approve
 ```

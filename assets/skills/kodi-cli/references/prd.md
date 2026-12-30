@@ -56,7 +56,8 @@ kodi spec lint PRD-0003 --fix
 kodi spec set-status PRD-0003 review
 ```
 
-Approval is the human's, and needs every ADR in `related_adrs` to be `approved`.
+Approval is the human's, by answering the PRD's approval question, and needs every ADR
+in `related_adrs` to be `approved`.
 
 ## Replace it
 

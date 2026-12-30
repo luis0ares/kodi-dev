@@ -53,8 +53,8 @@ kodi spec lint FDD-0002 --fix
 kodi spec set-status FDD-0002 review
 ```
 
-Approval is the human's, and needs every PRD in `derived_from` and every ADR in
-`related_adrs` to be `approved`.
+Approval is the human's, by answering the FDD's approval question, and needs every PRD
+in `derived_from` and every ADR in `related_adrs` to be `approved`.
 
 ## Replace it
 

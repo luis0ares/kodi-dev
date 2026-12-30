@@ -27,15 +27,59 @@ read for the task at hand. **Read one reference when you need it; never read the
   expanding any section. Then fill sections with bullets and tables, not paragraphs.
 - **Unknown is an open question, not a guess.** Add a row to Open Questions. An
   artifact with open questions cannot leave `draft`.
-- **Only a human approves.** You may move an artifact from `draft` to `review`. You
-  never set `approved` or a ticket's `Done`. You may name the replacement of an
-  `approved` PRD, FDD or ADR (`kodi spec supersede`); the old one is deprecated when the
-  human approves the new one.
+- **Only a human approves, by answering the approval question.** You may move an
+  artifact from `draft` to `review`. Approving an HLD, PRD, FDD or ADR, reopening an HLD
+  and moving a ticket to `Done` happen only after the human picks the approving option of
+  the approval question (below); then you run the command yourself. Never skip the
+  question, never answer it, never run the command without it. You may name the
+  replacement of an `approved` PRD, FDD or ADR (`kodi spec supersede`); the old one is
+  deprecated when the human approves the new one.
 - **Remote mutations are dry-run by default.** A create, update or delete against a
   remote provider prints the provider command and does nothing until you add `--yes`.
 - **Go through `kodi`.** Raw `az repos pr` and `az boards` are denied by the project
   permissions.
 - **`--json`** is available on most commands when you need machine-readable output.
+
+## The approval question
+
+Before every human-only step, ask it with `AskUserQuestion`, after the sections the
+command already shows. Its answer is the only approval the CLI accepts: a hook records
+the human's approving answer, and the command is refused without it.
+
+```
+header:   <ID>
+question: [kodi-approval] <action> <ID>
+          Title: <name>
+          Status: <status>
+          Open questions: <n>
+          Path: <path from the project root>
+options:  (single choice, exactly these labels)
+```
+
+| Step | `<action>` | `<ID>` | Options | On the approving answer, run |
+|---|---|---|---|---|
+| Approve a document | `approve` | HLD, PRD, FDD or ADR | `Approve`, `Change it`, `Not now (Recommended)` | `kodi spec set-status <ID> approved` |
+| Reopen an HLD | `reopen` | HLD | `Reopen`, `Not now` | `kodi spec set-status <HLD-ID> draft` |
+| Move a ticket to Done | `done` | the ticket key | `Approve`, `Change it`, `Not now (Recommended)` | `kodi tickets set-status <key> Done --yes` |
+
+- **One question per artifact or ticket.** One call holds up to 4; more take further
+  calls. Approve several documents in dependency order: ADRs, then PRDs, then FDDs.
+- **The first line is exact.** `[kodi-approval]`, the action, the ID, nothing else; the
+  four summary lines follow. A malformed question is refused before it is shown.
+- **Never fill in an answer.** A question that arrives answered is refused. Never write
+  into kodi's approval store either; only the hook writes it.
+- **`Approve`** (or `Reopen` on a reopen question): run the command at once, yourself.
+  The human types no command. The approval is single-use and expires 10 minutes after
+  the answer; a change to the file after the answer voids it.
+- **`Change it`:** ask what to change, have it revised, and ask the question again.
+- **`Not now`:** stop. The status stays as it is and nothing is approved.
+- **The command refuses** (no recorded answer, expired, content changed): ask the
+  question again. A refusal that says the approval hook recorded nothing means the hook
+  is not wired: tell the human to run `kodi upgrade`. When git `user.name` or
+  `user.email` is unset, ask the human to set them with `git config`, then run the
+  command again within the 10 minutes.
+- **What it protects against:** an agent's habit of approving its own work. It does not
+  stop an agent with a shell set on forging an approval.
 
 ## Which reference to read
 

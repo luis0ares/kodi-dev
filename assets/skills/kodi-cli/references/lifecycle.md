@@ -7,10 +7,12 @@
 | (created) | `draft` | CLI | The creation gate of the artifact (below) |
 | `draft` | `review` | You or the human | `kodi spec lint` clean, zero open questions |
 | `review` | `draft` | You or the human | Nothing; changes were requested |
-| `review` | `approved` | **Human only** | Lint clean, no `TBD` left, every related ADR `approved` |
+| `review` | `approved` | **Human only**, by answering the approval question | Lint clean, no `TBD` left, every related ADR `approved` |
 | `approved` | `deprecated` | The CLI | The replacement named with `kodi spec supersede` is approved |
 
-- An HLD has only `draft` and `approved`; the human moves it straight to `approved`.
+- An HLD has only `draft` and `approved`; the human approves it straight from `draft`.
+  Reopening an approved HLD (back to `draft`) is the human's too, by answering its
+  reopen question.
 - `deprecated` is final. A replacement is a new artifact of the same kind. Name it with
   `kodi spec supersede <old ID> --by <new ID>`, which needs no human: the old one
   records it in `superseded_by` and stays `approved`. **It becomes `deprecated` only
@@ -23,11 +25,21 @@ kodi spec set-status PRD-0003 draft
 kodi spec supersede PRD-0003 --by PRD-0009   # PRD-0003 records superseded_by: PRD-0009, still approved
 # approving PRD-0009 deprecates PRD-0003
 kodi spec supersede PRD-0003 --cancel        # withdraw it while PRD-0009 is not approved
-# approved is the human's: --human plus KODI_HUMAN=1 in their own shell.
 ```
 
-When the human says "approve it" in the conversation, tell them the command to run. Do
-not run it for them.
+`approved`, and reopening an HLD, are the human's. When one is due, or the human says
+"approve it" or "reopen it" in the conversation, ask the approval question (the
+`kodi-cli` skill, "The approval question"). On the approving answer, run it yourself:
+
+```bash
+kodi spec set-status PRD-0003 approved   # after the human's Approve
+kodi spec set-status HLD-0001 draft      # reopen, after the human's Reopen
+```
+
+Without that answer the CLI refuses both. Approving writes `approved_by` (the git user)
+and `approved_at` into the front matter; reopening an HLD removes them. Unset git
+`user.name` or `user.email` refuses the approval: ask the human to set them with
+`git config`.
 
 ## Creation gates
 

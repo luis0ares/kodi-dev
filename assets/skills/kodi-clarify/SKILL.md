@@ -42,8 +42,20 @@ It lists the HLD and every artifact that derives from it, with `status` and
 - **A `deprecated` artifact in the chain** → stop and tell the human: something went
   wrong in this planning.
 - **The human's doubt is about an `approved` artifact** → do not edit it. An approved
-  HLD is reopened by the human; an approved ADR is never edited, only replaced. Say
-  which applies and stop.
+  ADR is never edited, only replaced: say so and stop. An approved PRD or FDD is
+  replaced the same way. An approved HLD is reopened only by the human: ask its reopen
+  question (below); on `Reopen`, run `kodi spec set-status <HLD-ID> draft` yourself and
+  clarify it as a `draft`; on `Not now`, stop.
+
+```
+header:   <HLD-ID>
+question: [kodi-approval] reopen <HLD-ID>
+          Title: <name>
+          Status: approved
+          Open questions: <n>
+          Path: <path from the project root>
+options:  Reopen | Not now
+```
 
 Only `draft` and `review` artifacts are clarified. An artifact in `review` that gets a
 new open question goes back to `draft` (`kodi spec set-status <ID> draft`).
@@ -95,9 +107,31 @@ kodi spec lint <ID> --fix        # rewrites open_questions
 Show the rewritten sections verbatim and what is still open. Then, per artifact:
 
 - zero open questions and a clean lint, still `draft` → move it to `review`
-  (`kodi spec set-status <ID> review`); for the HLD, which has no `review`, say it is
-  ready for approval;
-- **approval is the human's.** Give them the commands; never run one.
+  (`kodi spec set-status <ID> review`); the HLD, which has no `review`, is ready for
+  approval as a `draft`;
+- **approval is the human's, by answering the approval question.** Ask one per artifact
+  ready for approval, never skipped, up to four per `AskUserQuestion` call (more take
+  further calls), in the format of the `kodi-cli` skill, "The approval question":
+
+```
+header:   <ID>
+question: [kodi-approval] approve <ID>
+          Title: <name>
+          Status: <draft for the HLD | review>
+          Open questions: 0
+          Path: <path from the project root>
+options:  Approve | Change it | Not now (Recommended)
+```
+
+- **`Approve`** → run `kodi spec set-status <ID> approved` yourself, in dependency
+  order: the HLD first, then the ADRs, the PRDs, the FDDs.
+- **`Change it`** → ask what to change. A PRD, ADR or FDD goes back to `draft`
+  (`kodi spec set-status <ID> draft`); the HLD stays `draft`. Send the change to the
+  writer by `SendMessage`, run `kodi spec lint <ID> --fix`, move a PRD, ADR or FDD back
+  to `review`, show what changed, and ask its question again.
+- **`Not now`** → leave it as it is.
+- **The CLI refuses an approval** (no recorded answer, expired, or the file changed
+  since the answer) → ask that question again.
 
 ```
 HLD-0001  draft    open questions: 0   → ready for approval
@@ -114,6 +148,7 @@ Next: /kodi-clarify HLD-0001 again
 - Run without an HLD ID, or pick one for the human.
 - Edit an artifact yourself. The writer does, so the change is validated.
 - Edit front matter; `kodi spec lint --fix` and `kodi spec set-status` do.
-- Touch an `approved` artifact.
-- Approve anything for the human.
+- Touch an `approved` artifact, or an approved HLD before the human's `Reopen`.
+- Skip an approval question, answer it for the human, or run an approval without their
+  `Approve`.
 - Exceed twenty questions in one run.
