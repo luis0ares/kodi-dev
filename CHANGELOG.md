@@ -3,6 +3,77 @@
 Versions before 2.0.0 are described by their commits (`git log`, one `X.Y.Z: …` commit
 per release).
 
+## 2.1.0
+
+**Breaking in a minor release:** `--human` and `KODI_HUMAN=1` are gone, with no escape
+hatch. A script or a habit that passes them stops working. Run `kodi upgrade` in every
+project (see [Upgrading from 2.0.0](#upgrading-from-200)).
+
+### What changed
+
+- **The human approves by answering a question.** Before every human-only step —
+  approving an HLD, a PRD, an FDD or an ADR, reopening an HLD, moving a ticket to
+  `Done` — the session asks the approval question: a single-choice question whose text
+  opens with `[kodi-approval] <action> <ID>`, with an option labelled exactly `Approve`
+  (`Reopen` to reopen an HLD). On that answer the session runs the command itself; the
+  human types no shell command.
+- **An approval token proves the answer.** A hook after the question reads the human's
+  real answer and, on `Approve` or `Reopen`, writes a one-use approval token for that ID
+  and action, valid 10 minutes, under `kodi-approvals/` in the repository's common git
+  dir, outside the working tree. The token is bound to the content the human saw:
+  changed content needs the question again (the front matter `kodi spec lint --fix`
+  rewrites does not count). A later answer other than the approving one deletes a
+  pending token; expired tokens are deleted whenever the hook or the CLI touches the
+  store.
+- **The CLI refuses a human-only step without a valid token.** Approving a document,
+  reopening an HLD and moving a ticket to `Done` check the token, and the first
+  successful command consumes it. A refused command leaves it for a retry within the
+  window, on unchanged content.
+- **Two guards protect the token.** A hook before the question refuses an approval
+  question that arrives with its answers already filled, and the existing guards refuse
+  any Edit, Write or Bash that writes into the approval store.
+- **The approver is recorded.** Approving a document or a local ticket writes
+  `approved_by` (the git user, `Name <email>`) and `approved_at` in its front matter;
+  reopening an HLD clears both. Azure DevOps tickets skip them.
+- **Approving needs a git identity.** When `git config user.name` or `user.email` is
+  not set, the approval is refused with the commands that set them.
+- **The board shows "Approved by".** A local ticket's sheet shows who approved it and
+  when.
+- The threat model is unchanged: the protection stops an agent's habit of approving
+  itself, not an adversarial agent with a shell.
+
+### Changed commands
+
+| Command                              | What it does now                                                      |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `kodi spec set-status <ID> <status>` | approving or reopening needs the approval token of the human's answer |
+| `kodi tickets set-status <key> Done` | needs the approval token of the human's answer                        |
+
+### New hooks
+
+| Hook                       | When                        | What it does                                                 |
+| -------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `kodi hook guard-approval` | before an `AskUserQuestion` | refuses an approval question with its answers pre-filled     |
+| `kodi hook approval`       | after an `AskUserQuestion`  | writes or deletes the approval token from the human's answer |
+
+### Removed
+
+| Gone                      | Instead                                 |
+| ------------------------- | --------------------------------------- |
+| `--human`, `KODI_HUMAN=1` | the human answers the approval question |
+| The human guard           | the approval token, checked by the CLI  |
+
+### Upgrading from 2.0.0
+
+```bash
+kodi upgrade
+```
+
+`kodi upgrade` wires the two new hooks in `.claude/settings.json` and reinstalls the
+skills, whose session laws now ask the approval question. Until a project is upgraded,
+every approval is refused. When the hook cannot read the human's answer, the step is
+refused with a message that names the hook; a release fixes it.
+
 ## 2.0.0
 
 **Every change in this release is breaking.** There is no compatibility with the 1.x
