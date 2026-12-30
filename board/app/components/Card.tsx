@@ -19,6 +19,7 @@ import {
   subTaskTone,
   type DependencyBadge,
 } from './ui';
+import { CheckIcon, LockIcon } from './icons';
 
 interface CardProps {
   ticket: BoardTicket;
@@ -34,6 +35,11 @@ interface CardProps {
   onOpen: (ticket: BoardTicket) => void;
 }
 
+/** The blocking tickets as "KEY (Status), KEY (Status)": the status in words, not colour alone. */
+function waitingOn(blockers: BoardTicket[]): string {
+  return blockers.map((b) => `${b.key} (${b.status})`).join(', ');
+}
+
 /** How many of a ticket's sub tasks are settled: done or promoted to their own ticket. */
 export function settledSubTasks(ticket: BoardTicket): number {
   return ticket.subTasks.filter((s) => isSettledSubTask(s.status)).length;
@@ -45,7 +51,7 @@ export function Card({ ticket, findTicket, arriving, onOpen }: CardProps) {
   const badge = dependencyBadge(ticket.dependsOn, findTicket);
   const label =
     badge?.kind === 'blocked'
-      ? `${ticket.key} ${ticket.name}, blocked by ${badge.blockers.map((b) => b.key).join(', ')}`
+      ? `${ticket.key} ${ticket.name}, blocked by ${waitingOn(badge.blockers)}`
       : `${ticket.key} ${ticket.name}`;
 
   return (
@@ -110,10 +116,10 @@ function Badge({ badge }: { badge: DependencyBadge }) {
     return (
       <span
         data-badge="blocked"
-        title={`Waiting on ${blockers.map((b) => b.key).join(', ')}`}
+        title={`Waiting on ${waitingOn(blockers)}`}
         className={`${PILL} gap-1.5 border-error/35 bg-error/10 py-[3px] pr-[9px] pl-[7px] leading-tight font-semibold text-error`}
       >
-        <LockIcon />
+        <LockIcon size={12} />
         Blocked by{' '}
         <span className="font-mono font-medium">
           {one ? one.key : `${blockers.length} tickets`}
@@ -131,48 +137,7 @@ function Badge({ badge }: { badge: DependencyBadge }) {
       }`}
     >
       after <span className="font-mono break-all">{badge.keys.join(', ')}</span>
-      {cleared && <CheckIcon />}
+      {cleared && <CheckIcon size={11} strokeWidth={3} className="text-success" />}
     </span>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      data-icon="lock"
-      className="flex-none"
-    >
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      width="11"
-      height="11"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      data-icon="check"
-      className="flex-none text-success"
-    >
-      <path d="M5 12l5 5L20 7" />
-    </svg>
   );
 }

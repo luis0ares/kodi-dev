@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { BoardTicket, CitedDocument } from '@/lib/tickets/types';
 import { IdLink, Inline, TicketChip, type TicketLinks } from './ArtifactSheet';
 import { StatusDot } from './Documents';
+import { CheckIcon, LinkIcon, LockIcon } from './icons';
 import { SubTaskTimeline } from './SubTaskTimeline';
 import { blockingDependencies, hasText, requirementLead, safeHttpUrl } from './ui';
 import type { SheetHistory } from './useArtifactHistory';
@@ -38,6 +39,15 @@ interface TicketSheetProps {
   covered: boolean;
   /** The ticket left the board while it was open: its last known content is shown. */
   gone: boolean;
+  /** The sub task rows open in this page, as `subTaskRowKey` values. */
+  openRows: ReadonlySet<string>;
+  /** Opens or closes a sub task row, by its `subTaskRowKey`. */
+  onToggleRow: (rowKey: string) => void;
+}
+
+/** A sub task row's key: its ticket's key and its own ID. */
+export function subTaskRowKey(ticketKey: string, id: string): string {
+  return `${ticketKey}\u0000${id}`;
 }
 
 const LINK = 'cursor-pointer rounded-md px-1.5 py-1 -mx-1.5 text-left hover:bg-base-200';
@@ -49,6 +59,8 @@ export function TicketSheet({
   onOpenDocument,
   covered,
   gone,
+  openRows,
+  onToggleRow,
 }: TicketSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -339,8 +351,9 @@ export function TicketSheet({
               )}
 
               <SubTaskTimeline
-                ticketKey={ticket.key}
                 subTasks={ticket.subTasks}
+                isOpen={(id) => openRows.has(subTaskRowKey(ticket.key, id))}
+                onToggle={(id) => onToggleRow(subTaskRowKey(ticket.key, id))}
                 resolveTicket={(key) => byKey.get(key)}
                 onOpenTicket={nav.go}
                 renderNote={text}
@@ -659,42 +672,5 @@ function SidePanel({
     >
       {groups}
     </aside>
-  );
-}
-
-const ICON = {
-  width: 14,
-  height: 14,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
-
-function LinkIcon() {
-  return (
-    <svg {...ICON} strokeWidth={2}>
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-    </svg>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg {...ICON} strokeWidth={2.4}>
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg {...ICON} strokeWidth={2.6} className={`shrink-0 ${className ?? ''}`}>
-      <path d="M5 12l5 5L20 7" />
-    </svg>
   );
 }

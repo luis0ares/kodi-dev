@@ -155,8 +155,9 @@ describe('Card face — the dependency badge', () => {
     expect(badge!.className).toMatch(/text-error/);
     expect(badge!.querySelector('[data-icon="lock"]')).not.toBeNull();
     expect(badge!.querySelector('.kd-status')).toHaveAttribute('data-status', 'In progress');
-    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003');
-    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003');
+    // The status is named in words in the tooltip and the name, not only by the dot.
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003 (In progress)');
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003 (In progress)');
   });
 
   it('two or more blocking: "Blocked by N tickets" with no dot, the keys in the tooltip', () => {
@@ -165,8 +166,10 @@ describe('Card face — the dependency badge', () => {
     expect(badge).toHaveTextContent(/^Blocked by 2 tickets$/);
     expect(badge!.querySelector('[data-icon="lock"]')).not.toBeNull();
     expect(badge!.querySelector('.kd-status')).toBeNull();
-    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0002, TASK-0003');
-    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0002, TASK-0003');
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0002 (Pending), TASK-0003 (In progress)');
+    expect(face).toHaveAccessibleName(
+      'TASK-0010 Waiter, blocked by TASK-0002 (Pending), TASK-0003 (In progress)',
+    );
   });
 
   it('blocks on the not-Done dependencies only; a duplicate key counts once', () => {
@@ -175,8 +178,8 @@ describe('Card face — the dependency badge', () => {
       [DONE_A, IN_PROGRESS],
     );
     expect(badge).toHaveTextContent(/^Blocked by TASK-0003$/);
-    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003');
-    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003');
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003 (In progress)');
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003 (In progress)');
   });
 
   it('every dependency Done on the board: neutral "after <keys>" with a green check', () => {
@@ -211,6 +214,29 @@ describe('Card face — the dependency badge', () => {
     expect(badge).toBeNull();
   });
 
+  it('draws every badge and segment in theme tokens, so the dark theme recolours them', () => {
+    const board = [PENDING, IN_PROGRESS, DONE_A];
+    const tickets = [
+      makeTicket({ key: 'TASK-0011', dependsOn: ['TASK-0003'], subTasks: RICH.subTasks }),
+      makeTicket({ key: 'TASK-0012', dependsOn: ['TASK-0002', 'TASK-0003'] }),
+      makeTicket({ key: 'TASK-0013', dependsOn: ['TASK-0004'] }),
+      makeTicket({ key: 'TASK-0014', dependsOn: ['TASK-0042'] }),
+    ];
+    for (const ticket of tickets) renderCard(ticket, { board });
+    const painted = document.querySelectorAll<HTMLElement>('[data-badge], [data-badge] *, [data-tone]');
+    expect(painted.length).toBeGreaterThan(0);
+    for (const el of painted) {
+      // No inline colour and no arbitrary colour value: only daisyUI theme tokens.
+      expect(el.getAttribute('style')).toBeNull();
+      const colours = (el.getAttribute('class') ?? '')
+        .split(/\s+/)
+        .filter((c) => /^(bg|text|border)-/.test(c) && !/^text-\[|^border-dashed$/.test(c));
+      for (const c of colours) {
+        expect(c).toMatch(/^(bg|text|border)-(error|success|info|primary|base-\d+|base-content)(\/\d+)?$/);
+      }
+    }
+  });
+
   it('keeps the badge inside the one button, never its own control', () => {
     const ticket = makeTicket({ key: 'TASK-0010', name: 'Waiter', dependsOn: ['TASK-0003'] });
     const { container } = renderCard(ticket, { board: [ticket, IN_PROGRESS] });
@@ -225,7 +251,9 @@ describe('Card face — the dependency badge', () => {
     render(<Board model={boardWith(dep, waiter)} />);
     const pending = screen.getByRole('group', { name: 'Pending' });
     expect(
-      within(pending).getByRole('button', { name: 'TASK-0010 Waiter, blocked by TASK-0002' }),
+      within(pending).getByRole('button', {
+        name: 'TASK-0010 Waiter, blocked by TASK-0002 (To review)',
+      }),
     ).toBeInTheDocument();
   });
 });

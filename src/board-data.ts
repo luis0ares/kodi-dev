@@ -122,7 +122,11 @@ function citedDocuments(ticket: Omit<BoardTicket, 'cited'>, index: SpecIndex): C
   return cited;
 }
 
-function toBoardTicket(t: TicketView, provider: ProviderName, index: SpecIndex): BoardTicket {
+function toBoardTicket(
+  t: TicketView,
+  provider: ProviderName,
+  index: SpecIndex | null,
+): BoardTicket {
   // Only a local ticket carries its approver; one on a remote board shows none.
   const approvedBy = provider === 'local' ? text(t.frontMatter.approved_by) : '';
   const approvedAt = provider === 'local' ? text(t.frontMatter.approved_at) : '';
@@ -158,7 +162,7 @@ function toBoardTicket(t: TicketView, provider: ProviderName, index: SpecIndex):
     ...(author ? { author } : {}),
     ...(created ? { created } : {}),
   };
-  return { ...ticket, cited: citedDocuments(ticket, index) };
+  return { ...ticket, cited: index ? citedDocuments(ticket, index) : [] };
 }
 
 /**
@@ -169,7 +173,14 @@ function toBoardTicket(t: TicketView, provider: ProviderName, index: SpecIndex):
 export async function boardModel(root: string): Promise<BoardModel> {
   const provider = loadBoardConfig(root).provider;
   const tickets = resolveProvider(root);
-  const index = loadIndex(hldRoot(root));
+  // The documents the tickets cite; when one cannot be read, no ticket cites any and
+  // the board still loads.
+  let index: SpecIndex | null;
+  try {
+    index = loadIndex(hldRoot(root));
+  } catch {
+    index = null;
+  }
   let views: TicketView[];
   let error: string | undefined;
   try {

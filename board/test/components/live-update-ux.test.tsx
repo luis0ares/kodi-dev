@@ -219,7 +219,7 @@ describe('live update — the dependency badge and segments follow the board', (
     const { container } = renderLive(boardWith(dep, waiter));
     const card = () => ticketNode(container, 'KODI-002')!;
     expect(within(card()).getByRole('button')).toHaveAccessibleName(
-      'KODI-002 Waits, blocked by KODI-001',
+      'KODI-002 Waits, blocked by KODI-001 (In progress)',
     );
     expect(card().querySelector('[data-badge]')).toHaveAttribute('data-badge', 'blocked');
     expect(card().querySelector('[data-tone]')).toHaveAttribute('data-tone', 'todo');

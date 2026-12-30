@@ -5,6 +5,7 @@
 // expansion by click or Enter, rows without notes, the empty list and hostile text.
 
 import '@testing-library/jest-dom/vitest';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,26 +38,45 @@ const SUBS: SubTask[] = [
   { id: 'ST-06', subTask: 'Move the old copy', status: 'promoted to TASK-0099' },
 ];
 
-let ticketSeq = 0;
+/** The timeline with its open rows held in state, as the board holds them. */
+function Timeline({
+  subTasks,
+  resolveTicket,
+  onOpenTicket,
+}: {
+  subTasks: SubTask[];
+  resolveTicket: (key: string) => BoardTicket | undefined;
+  onOpenTicket: (key: string) => void;
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string) =>
+    setOpen((rows) => {
+      const next = new Set(rows);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  return (
+    <SubTaskTimeline
+      subTasks={subTasks}
+      isOpen={(id) => open.has(id)}
+      onToggle={toggle}
+      resolveTicket={resolveTicket}
+      onOpenTicket={onOpenTicket}
+    />
+  );
+}
 
-/** Render a timeline under a fresh ticket key, so rows opened by one test stay closed in the next. */
 function renderTimeline(
   subTasks: SubTask[] = SUBS,
-  opts: { ticketKey?: string; onOpenTicket?: (key: string) => void; board?: BoardTicket[] } = {},
+  opts: { onOpenTicket?: (key: string) => void; board?: BoardTicket[] } = {},
 ) {
   const board = opts.board ?? [ON_BOARD];
-  const ticketKey = opts.ticketKey ?? `TASK-${String(9000 + ++ticketSeq)}`;
   const onOpenTicket = opts.onOpenTicket ?? vi.fn();
   const resolveTicket = (key: string) => board.find((t) => t.key === key);
   const utils = render(
-    <SubTaskTimeline
-      ticketKey={ticketKey}
-      subTasks={subTasks}
-      resolveTicket={resolveTicket}
-      onOpenTicket={onOpenTicket}
-    />,
+    <Timeline subTasks={subTasks} resolveTicket={resolveTicket} onOpenTicket={onOpenTicket} />,
   );
-  return { ...utils, ticketKey, onOpenTicket, resolveTicket };
+  return { ...utils, onOpenTicket, resolveTicket };
 }
 
 function row(id: string): HTMLElement {
@@ -136,10 +156,10 @@ describe('SubTaskTimeline', () => {
       'data-tone',
       'todo',
     );
-    expect(within(row('ST-05')).getByRole('img', { name: 'blocked' })).toHaveAttribute(
-      'data-tone',
-      'todo',
-    );
+    // Any other word is labelled as the state it is drawn as; the word stays in the tooltip.
+    const odd = within(row('ST-05')).getByRole('img', { name: 'todo' });
+    expect(odd).toHaveAttribute('data-tone', 'todo');
+    expect(odd).toHaveAttribute('title', 'blocked');
   });
 
   it('greens the rail below settled rows, and draws none below the last', () => {
@@ -212,8 +232,13 @@ describe('SubTaskTimeline', () => {
   it('opens a promoted target on the board through a chip with its status dot', async () => {
     const user = userEvent.setup();
     const { onOpenTicket } = renderTimeline();
-    const chip = within(row('ST-03')).getByRole('button', { name: /promoted to\s*TASK-0051/ });
+    // The status is in words in the chip's name and tooltip, not only in the dot's colour.
+    const chip = within(row('ST-03')).getByRole('button', {
+      name: 'promoted to TASK-0051 In progress',
+    });
+    expect(chip).toHaveAttribute('title', 'Open TASK-0051 · In progress');
     expect(chip.querySelector('.kd-status')).toHaveAttribute('data-status', 'In progress');
+    expect(chip.querySelector('.kd-status')).toHaveAttribute('aria-hidden', 'true');
     await user.click(chip);
     expect(onOpenTicket).toHaveBeenCalledWith('TASK-0051');
   });
@@ -272,33 +297,13 @@ describe('SubTaskTimeline', () => {
     expect(document.querySelector('[data-preview]')).toBeNull();
   });
 
-  it('keeps a row open per ticket key and sub task ID across remounts', async () => {
-    const user = userEvent.setup();
-    const first = renderTimeline(SUBS, { ticketKey: 'TASK-0700' });
-    await user.click(within(row('ST-02')).getByRole('button'));
-    first.unmount();
-
-    renderTimeline(SUBS, { ticketKey: 'TASK-0700' });
-    expect(within(row('ST-02')).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
-    expect(within(row('ST-04')).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
-    cleanup();
-
-    renderTimeline(SUBS, { ticketKey: 'TASK-0701' });
-    expect(within(row('ST-02')).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
-  });
-
   it('keeps an open row open when a live update brings new sub tasks', async () => {
     const user = userEvent.setup();
-    const { rerender, resolveTicket, onOpenTicket, ticketKey } = renderTimeline();
+    const { rerender, resolveTicket, onOpenTicket } = renderTimeline();
     await user.click(within(row('ST-04')).getByRole('button'));
     const updated = [...SUBS.slice(0, 3), { ...SUBS[3], status: 'done' }, ...SUBS.slice(4)];
     rerender(
-      <SubTaskTimeline
-        ticketKey={ticketKey}
-        subTasks={updated}
-        resolveTicket={resolveTicket}
-        onOpenTicket={onOpenTicket}
-      />,
+      <Timeline subTasks={updated} resolveTicket={resolveTicket} onOpenTicket={onOpenTicket} />,
     );
     expect(within(row('ST-04')).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('4 of 6 settled')).toBeInTheDocument();
@@ -310,7 +315,7 @@ describe('SubTaskTimeline', () => {
     renderTimeline([{ id: 'ST-01', subTask: hostile, status: hostile, notes: hostile }]);
     expect(within(screen.getByRole('button')).getByText(hostile)).toBeInTheDocument();
     expect(document.querySelector('[data-preview]')?.textContent).toBe(hostile);
-    expect(screen.getByRole('img', { name: hostile })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'todo' })).toHaveAttribute('title', hostile);
     await user.click(screen.getByRole('button'));
     expect(document.querySelector('[data-note]')?.textContent).toBe(hostile);
     expect(document.querySelector('script')).toBeNull();

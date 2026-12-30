@@ -10,9 +10,10 @@
 // Read-only. Every string renders as a text node; a note is drawn through the inline
 // renderer (bold, inline code, IDs), never as HTML.
 
-import { useId, useReducer, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { BoardTicket, SubTask } from '@/lib/tickets/types';
-import { Inline } from './ArtifactSheet';
+import { Inline, TicketChip } from './ArtifactSheet';
+import { ArrowIcon, CheckIcon } from './icons';
 import {
   SEGMENT_CLASS,
   isSettledSubTask,
@@ -35,14 +36,6 @@ export function notePreview(text: string): string {
   return text.replace(/`/g, '').replace(/\s+/g, ' ').trim();
 }
 
-// Rows opened in this page, keyed by ticket key and sub task ID. It lives as long as
-// the page does: never in the URL or history, and kept when the sheet switches tickets.
-const expandedRows = new Set<string>();
-
-function rowKey(ticketKey: string, id: string): string {
-  return `${ticketKey}\u0000${id}`;
-}
-
 const NO_IDS = new Set<string>();
 const noop = () => {};
 
@@ -50,25 +43,13 @@ function defaultRenderNote(text: string): ReactNode {
   return <Inline text={text} known={NO_IDS} onGo={noop} />;
 }
 
-const CHECK = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M5 12l5 5L20 7" />
-  </svg>
-);
-
-const ARROW = (
-  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M7 17L17 7M8 7h9v9" />
-  </svg>
-);
-
 function Marker({ tone, status }: { tone: SubTaskTone; status: string }) {
   const base = 'inline-flex size-5 flex-none items-center justify-center rounded-full';
   switch (tone) {
     case 'done':
       return (
         <span role="img" aria-label="done" data-tone={tone} className={`${base} bg-success text-success-content`}>
-          {CHECK}
+          <CheckIcon size={12} strokeWidth={3.2} />
         </span>
       );
     case 'progress':
@@ -80,14 +61,15 @@ function Marker({ tone, status }: { tone: SubTaskTone; status: string }) {
     case 'promoted':
       return (
         <span role="img" aria-label="promoted" data-tone={tone} className={`${base} border-2 border-primary text-primary`}>
-          {ARROW}
+          <ArrowIcon size={10} />
         </span>
       );
     default:
       return (
         <span
           role="img"
-          aria-label={status.trim() || 'todo'}
+          aria-label="todo"
+          title={status.trim() || undefined}
           data-tone={tone}
           className={`${base} border-2 border-base-content/35`}
         />
@@ -116,9 +98,11 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 interface SubTaskTimelineProps {
-  /** The ticket the sub tasks belong to; open rows are kept per ticket. */
-  ticketKey: string;
   subTasks: SubTask[];
+  /** Whether the note of the sub task with this ID is open. */
+  isOpen: (id: string) => boolean;
+  /** Opens or closes the note of the sub task with this ID. */
+  onToggle: (id: string) => void;
   /** The board ticket a key names, or undefined when it is not on the board. */
   resolveTicket: (key: string) => BoardTicket | undefined;
   /** Open a ticket in the same sheet. */
@@ -128,26 +112,19 @@ interface SubTaskTimelineProps {
 }
 
 export function SubTaskTimeline({
-  ticketKey,
   subTasks,
+  isOpen,
+  onToggle,
   resolveTicket,
   onOpenTicket,
   renderNote = defaultRenderNote,
 }: SubTaskTimelineProps) {
   const headingId = useId();
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   if (subTasks.length === 0) return null;
 
   const tones = subTasks.map((s) => subTaskTone(s.status));
   const settled = subTasks.filter((s) => isSettledSubTask(s.status)).length;
-
-  const toggle = (id: string) => {
-    const key = rowKey(ticketKey, id);
-    if (expandedRows.has(key)) expandedRows.delete(key);
-    else expandedRows.add(key);
-    rerender();
-  };
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -172,7 +149,7 @@ export function SubTaskTimeline({
           const isSettled = isSettledSubTask(sub.status);
           const note = readNote(sub.notes);
           const hasNote = note.text !== '';
-          const open = hasNote && expandedRows.has(rowKey(ticketKey, sub.id));
+          const open = hasNote && isOpen(sub.id);
           const target = promotedTarget(sub.status);
           const targetTicket = target ? resolveTicket(target) : undefined;
 
@@ -217,7 +194,7 @@ export function SubTaskTimeline({
                     <button
                       type="button"
                       aria-expanded={open}
-                      onClick={() => toggle(sub.id)}
+                      onClick={() => onToggle(sub.id)}
                       className={`${faceClass} cursor-pointer hover:bg-base-content/5`}
                     >
                       {face}
@@ -227,16 +204,9 @@ export function SubTaskTimeline({
                   )}
                   {tone === 'promoted' && target ? (
                     targetTicket ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenTicket(targetTicket.key)}
-                        title={`Open ${targetTicket.key}`}
-                        className="mr-1.5 inline-flex flex-none cursor-pointer items-center gap-[5px] rounded-md border border-base-300 bg-base-100 px-1.5 py-0.5 font-mono text-[11.5px] font-medium hover:border-base-content/30"
-                      >
-                        <span className="font-sans opacity-60">promoted to</span>
-                        <span className="kd-status kd-dot-only" data-status={targetTicket.status} />
-                        {targetTicket.key}
-                      </button>
+                      <span className="mr-1.5 flex-none">
+                        <TicketChip ticket={targetTicket} onOpen={onOpenTicket} prefix="promoted to" />
+                      </span>
                     ) : (
                       <span className="mr-1.5 flex-none text-[11.5px] opacity-60">
                         promoted to <span className="font-mono">{target}</span>

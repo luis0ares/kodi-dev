@@ -44,25 +44,33 @@ export function IdLink({
   );
 }
 
-/** A ticket on the board, as a chip with its status dot; opens that ticket. */
+/**
+ * A ticket on the board, as a chip with its status dot; opens that ticket. The status
+ * is also in its tooltip and its name, so it is never told by colour alone.
+ */
 export function TicketChip({
   ticket,
   onOpen,
   withStatus = false,
+  prefix,
 }: {
   ticket: { key: string; status: string };
   onOpen: (key: string) => void;
   /** Writes the status beside the dot; it is always part of the chip's name. */
   withStatus?: boolean;
+  /** Words drawn before the dot, and leading the chip's name. */
+  prefix?: string;
 }) {
+  const name = `${ticket.key} ${ticket.status}`;
   return (
     <button
       type="button"
       onClick={() => onOpen(ticket.key)}
-      title={`Open ${ticket.key}`}
-      aria-label={`${ticket.key} ${ticket.status}`}
+      title={`Open ${ticket.key} · ${ticket.status}`}
+      aria-label={prefix ? `${prefix} ${name}` : name}
       className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-base-300 bg-base-100 px-1.5 py-0.5 align-baseline font-mono text-[11.5px] leading-tight text-base-content hover:border-base-content/40"
     >
+      {prefix && <span className="font-sans opacity-60">{prefix}</span>}
       <span className="kd-status kd-dot-only" data-status={ticket.status} aria-hidden="true" />
       {ticket.key}
       {withStatus && <span className="font-sans opacity-70">{ticket.status}</span>}

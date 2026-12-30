@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -19,9 +19,17 @@ import {
   systemdUnit,
 } from '../src/server.js';
 
+// Every temporary folder a test makes, removed after it.
+const temps: string[] = [];
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+}
+
 /** A project with a kodi config and a design folder holding three kinds of artifact. */
 function project(name = 'my-app'): string {
-  const root = join(mkdtempSync(join(tmpdir(), 'kodi-server-')), name);
+  const root = join(tempDir('kodi-server-'), name);
   mkdirSync(join(root, '.claude'), { recursive: true });
   writeFileSync(join(root, '.claude', 'kodi-dev.yaml'), 'provider: local\n');
   const design = join(root, 'docs', 'artifacts');
@@ -68,11 +76,12 @@ function project(name = 'my-app'): string {
 
 let home: string;
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'kodi-home-'));
+  home = tempDir('kodi-home-');
   process.env.KODI_HOME = home;
 });
 afterEach(() => {
   delete process.env.KODI_HOME;
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe('the project registry', () => {
@@ -95,7 +104,7 @@ describe('the project registry', () => {
 describe('resolveInside', () => {
   it('finds files inside the folder and nothing outside it', () => {
     const dir = join(project(), 'docs', 'artifacts');
-    const outside = mkdtempSync(join(tmpdir(), 'kodi-outside-'));
+    const outside = tempDir('kodi-outside-');
     writeFileSync(join(outside, 'secret'), 's');
     symlinkSync(outside, join(dir, 'leak'));
     expect(resolveInside(dir, '/page/index.html')).toBe(join(dir, 'page', 'index.html'));

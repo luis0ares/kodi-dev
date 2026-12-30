@@ -46,6 +46,17 @@ export function Board({
   const ticketsByKey = useMemo(() => new Map(tickets.map((t) => [t.key, t])), [tickets]);
   const findTicket = useCallback((key: string) => ticketsByKey.get(key), [ticketsByKey]);
 
+  // Sub task rows opened in the ticket sheet, kept while the page lives: across tickets,
+  // the document sheet over it, and closing and reopening the sheet. Never in the URL.
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleRow = useCallback((rowKey: string) => {
+    setOpenRows((rows) => {
+      const next = new Set(rows);
+      if (!next.delete(rowKey)) next.add(rowKey);
+      return next;
+    });
+  }, []);
+
   // The open ticket as last seen on the board: one that leaves it on a live update
   // stays open with what it last held.
   const live = openKey ? ticketsByKey.get(openKey) : undefined;
@@ -253,6 +264,8 @@ export function Board({
           onOpenDocument={sheets.doc.open}
           covered={sheets.doc.current !== null}
           gone={!live}
+          openRows={openRows}
+          onToggleRow={toggleRow}
         />
       )}
       {shown && (

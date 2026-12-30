@@ -15,7 +15,7 @@ vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn() } })
 import { getArtifact } from '@/app/actions/board';
 import { Inline } from '@/app/components/ArtifactSheet';
 import { Board } from '@/app/components/Board';
-import { TicketSheet } from '@/app/components/TicketSheet';
+import { TicketSheet, subTaskRowKey } from '@/app/components/TicketSheet';
 import type { SheetHistory } from '@/app/components/useArtifactHistory';
 import type { ArtifactView, BoardTicket } from '@/lib/tickets/types';
 import { boardWith, makeTicket } from './fixtures';
@@ -83,10 +83,17 @@ function renderSheet(
     tickets = [ticket, DEP, WAITER],
     covered = false,
     gone = false,
-  }: { tickets?: BoardTicket[]; covered?: boolean; gone?: boolean } = {},
+    openRows = new Set<string>(),
+  }: {
+    tickets?: BoardTicket[];
+    covered?: boolean;
+    gone?: boolean;
+    openRows?: ReadonlySet<string>;
+  } = {},
 ) {
   const nav = fakeNav(ticket.key);
   const onOpenDocument = vi.fn();
+  const onToggleRow = vi.fn();
   const view = render(
     <TicketSheet
       ticket={ticket}
@@ -95,9 +102,11 @@ function renderSheet(
       onOpenDocument={onOpenDocument}
       covered={covered}
       gone={gone}
+      openRows={openRows}
+      onToggleRow={onToggleRow}
     />,
   );
-  return { ...view, nav, onOpenDocument, dialog: screen.getByRole('dialog') };
+  return { ...view, nav, onOpenDocument, onToggleRow, dialog: screen.getByRole('dialog') };
 }
 
 const panel = () => screen.getByRole('complementary', { name: 'Ticket details' });
@@ -105,6 +114,8 @@ const group = (label: string) => within(panel()).getByRole('group', { name: labe
 /** The numbered list of acceptance criteria in a sheet. */
 const criteriaList = (root: HTMLElement) =>
   root.querySelector<HTMLElement>('[aria-labelledby="ticket-sheet-criteria"] ol')!;
+/** The part of a ticket sheet that scrolls. */
+const scrollArea = (sheet: HTMLElement) => sheet.querySelector<HTMLElement>('.overflow-y-auto')!;
 const param = (name: string) => new URL(window.location.href).searchParams.get(name);
 
 beforeEach(() => {
@@ -197,15 +208,23 @@ describe('TicketSheet — layout and order', () => {
         { id: 'ST-02', subTask: 'Write the tests', status: 'promoted to TASK-0002' },
       ],
     });
-    const { dialog, nav, onOpenDocument } = renderSheet(ticket);
+    const { dialog, nav, onOpenDocument, onToggleRow } = renderSheet(ticket, {
+      openRows: new Set([subTaskRowKey(ticket.key, 'ST-01')]),
+    });
     const section = within(dialog).getByRole('region', { name: 'Sub tasks' });
     expect(within(section).getByText('2 of 2 settled')).toBeInTheDocument();
     expect(within(section).getAllByRole('listitem')).toHaveLength(2);
 
-    await user.click(within(section).getByRole('button', { name: /promoted to\s*TASK-0002/ }));
+    await user.click(
+      within(section).getByRole('button', { name: 'promoted to TASK-0002 To review' }),
+    );
     expect(nav.go).toHaveBeenCalledWith('TASK-0002');
 
-    await user.click(within(section).getByRole('button', { name: /Add the table/ }));
+    // The row is open because the page holds it open; activating it asks to toggle it.
+    const row = within(section).getByRole('button', { name: /Add the table/ });
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    await user.click(row);
+    expect(onToggleRow).toHaveBeenCalledWith(subTaskRowKey(ticket.key, 'ST-01'));
     const note = section.querySelector('[data-note]') as HTMLElement;
     await user.click(within(note).getByRole('button', { name: /ADR-0001/ }));
     expect(onOpenDocument).toHaveBeenCalledWith('ADR-0001');
@@ -334,7 +353,10 @@ describe('TicketSheet — tickets', () => {
     const what = within(dialog).getByText(/Per-channel opt-in/);
     const chip = within(what).getByRole('button', { name: /TASK-0002/ });
     expect(chip).toHaveAccessibleName('TASK-0002 To review');
+    // A sighted reader gets the status in words from the tooltip, not the dot's colour alone.
+    expect(chip).toHaveAttribute('title', 'Open TASK-0002 · To review');
     expect(chip.querySelector('.kd-status')).toHaveAttribute('data-status', 'To review');
+    expect(chip.querySelector('.kd-status')).toHaveAttribute('aria-hidden', 'true');
     await userEvent.setup().click(chip);
     expect(nav.go).toHaveBeenCalledWith('TASK-0002');
   });
@@ -467,6 +489,8 @@ describe('TicketSheet — header', () => {
         onOpenDocument={vi.fn()}
         covered={false}
         gone={false}
+        openRows={new Set()}
+        onToggleRow={vi.fn()}
       />,
     );
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
@@ -502,6 +526,8 @@ describe('TicketSheet — live states', () => {
         onOpenDocument={vi.fn()}
         covered={false}
         gone={gone}
+        openRows={new Set()}
+        onToggleRow={vi.fn()}
       />
     );
   }
@@ -730,6 +756,73 @@ describe('Board — the ticket sheet in the URL', () => {
     expect(within(sheet).getByText('was In progress')).toBeInTheDocument();
     expect(within(sheet).getByRole('note')).toHaveTextContent('Unblocked — TASK-0002 is Done');
     expect(criteriaList(sheet).children).toHaveLength(9);
+  });
+
+  it('keeps the scroll position on a live update', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Board model={boardWith(RICH, DEP, WAITER)} project="shop" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    const area = scrollArea(screen.getByRole('dialog'));
+    area.scrollTop = 240;
+
+    const moved = { ...RICH, status: 'To review' as const };
+    rerender(<Board model={boardWith(moved, { ...DEP, status: 'Done' }, WAITER)} project="shop" />);
+    expect(scrollArea(screen.getByRole('dialog'))).toBe(area);
+    expect(area.scrollTop).toBe(240);
+  });
+
+  it('keeps the scroll position while a document opens over it and closes', async () => {
+    serveDocuments();
+    const user = userEvent.setup();
+    render(<Board model={board()} project="shop" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    const area = scrollArea(screen.getByRole('dialog'));
+    area.scrollTop = 180;
+
+    await user.click(within(group('Derived from')).getByRole('button', { name: /PRD-0001/ }));
+    await screen.findByRole('heading', { name: 'Name of PRD-0001' });
+    expect(area.scrollTop).toBe(180);
+    await user.click(screen.getByRole('button', { name: 'Back to TASK-0010' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(scrollArea(screen.getByRole('dialog'))).toBe(area);
+    expect(area.scrollTop).toBe(180);
+  });
+
+  it('keeps a sub task row open per ticket while the page lives, and per board', async () => {
+    serveDocuments();
+    const user = userEvent.setup();
+    const isOpen = () =>
+      within(screen.getAllByRole('dialog')[0])
+        .getByRole('button', { name: /Add the table/ })
+        .getAttribute('aria-expanded');
+    const view = render(<Board model={board()} project="shop" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    await user.click(screen.getByRole('button', { name: /Add the table/ }));
+    expect(isOpen()).toBe('true');
+
+    // Another ticket, then back.
+    await user.click(within(group('Depends on')).getByRole('button', { name: /TASK-0002/ }));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('The dependency');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('Rich ticket'));
+    expect(isOpen()).toBe('true');
+
+    // A document over it, then back.
+    await user.click(within(group('Planning')).getByRole('button'));
+    await user.click(screen.getByRole('button', { name: 'Back to TASK-0010' }));
+    expect(isOpen()).toBe('true');
+
+    // Closed and opened again.
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    expect(isOpen()).toBe('true');
+
+    // Another board in its own page starts with every row closed.
+    view.unmount();
+    window.history.replaceState(null, '', '/other/tickets');
+    render(<Board model={board()} project="other" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    expect(isOpen()).toBe('false');
   });
 
   it('keeps the sheet open with a warning when its ticket leaves the board live', async () => {

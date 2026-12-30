@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { createKodiServer, registerProject } from '../src/server.js';
 // board process stops with it. Not mocked: this is the path a browser takes.
 
 let home: string;
+let projectDir: string;
 let server: http.Server;
 let board: Board;
 let port: number;
@@ -44,7 +45,8 @@ function get(path: string, headers: Record<string, string> = {}) {
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'kodi-home-'));
   process.env.KODI_HOME = home;
-  const root = join(mkdtempSync(join(tmpdir(), 'kodi-board-')), 'shop');
+  projectDir = mkdtempSync(join(tmpdir(), 'kodi-board-'));
+  const root = join(projectDir, 'shop');
   mkdirSync(join(root, '.claude'), { recursive: true });
   writeFileSync(join(root, '.claude', 'kodi-dev.yaml'), 'provider: local\n');
   const folder = join(root, 'docs', 'hld', '0001-checkout');
@@ -69,7 +71,11 @@ beforeAll(async () => {
 
 afterAll(() => {
   server?.close();
+  board?.stop();
   delete process.env.KODI_HOME;
+  for (const dir of [home, projectDir]) {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe('the board on the kodi server', () => {
