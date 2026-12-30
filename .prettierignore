@@ -13,4 +13,6 @@ eslint-suppressions.json
 .claude/
 # Design artifact snapshots: kept byte for byte as the tool saved them.
 docs/artifacts/*/
+# HLDs and what derives from them: the kodi CLI owns their shape (kodi spec lint).
+docs/hld/
 tests/fixtures/
