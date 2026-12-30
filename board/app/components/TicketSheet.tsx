@@ -538,9 +538,9 @@ function SidePanel({
               onClick={() => onOpenTicket(key)}
               className={`flex items-center gap-2 ${LINK}`}
             >
-              <span className="kd-status kd-dot-only" data-status={dep.status} aria-hidden="true" />
-              <span className="shrink-0 font-mono text-xs">{key}</span>
+              <span className="badge badge-sm badge-outline shrink-0 font-mono">{key}</span>
               <span className="min-w-0 flex-1 truncate text-xs">{dep.name}</span>
+              <span className="kd-status kd-dot-only" data-status={dep.status} aria-hidden="true" />
               <span
                 className={`shrink-0 text-[11.5px] font-medium ${dep.status === 'Done' ? 'text-success' : 'text-error'}`}
               >
@@ -562,9 +562,9 @@ function SidePanel({
             onClick={() => onOpenTicket(t.key)}
             className={`flex items-center gap-2 ${LINK}`}
           >
-            <StatusDot status={t.status} />
-            <span className="shrink-0 font-mono text-xs">{t.key}</span>
+            <span className="badge badge-sm badge-outline shrink-0 font-mono">{t.key}</span>
             <span className="min-w-0 flex-1 truncate text-xs">{t.name}</span>
+            <StatusDot status={t.status} />
           </button>
         ))}
       </Group>,

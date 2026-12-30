@@ -405,8 +405,8 @@ describe('TicketSheet — tickets', () => {
     const { nav } = renderSheet(RICH, { tickets: [WAITER, RICH, other, DEP] });
     const rows = within(group('Needed by')).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([
-      'PendingTASK-0020Waits on rich',
-      'PendingTASK-0030Also waits',
+      'TASK-0020Waits on richPending',
+      'TASK-0030Also waitsPending',
     ]);
     await userEvent.setup().click(rows[0]);
     expect(nav.go).toHaveBeenCalledWith('TASK-0020');
