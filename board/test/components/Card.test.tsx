@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 // Card + ticket sheet tests. The card FACE shows only identity (key + name) and a few
-// tags (HLD, dependency count, sub task progress); everything heavier is read in the
-// Board-level ticket sheet opened on click. Covers absence-renders-nothing, keyboard
-// operability, the sub task list, and the scheme allow-list of the pull request link.
+// tags (HLD, segmented sub task progress, the dependency badge in each of its states);
+// everything heavier is read in the Board-level ticket sheet opened on click. Covers
+// absence-renders-nothing, keyboard operability, the sub task timeline in the sheet,
+// and the scheme allow-list of the pull request link.
 //
 // The sheet is hosted by <Board> (it holds the sheet's history and mounts the one
 // sheet), so sheet behavior is asserted through a full Board render + a click,
@@ -55,26 +56,54 @@ async function openModal(ticket = RICH): Promise<HTMLElement> {
 }
 
 describe('Card face — identity and tags only', () => {
-  it('shows key, name, the HLD, the tickets it waits for and the sub task progress', () => {
+  it('shows key, name, the HLD and the sub task progress as one segment per sub task', () => {
     renderCard(RICH);
     const face = screen.getByRole('button');
 
     expect(within(face).getByText('TASK-0050')).toBeInTheDocument();
     expect(within(face).getByText('Rich ticket')).toBeInTheDocument();
     expect(within(face).getByText('HLD-0001')).toBeInTheDocument();
-    expect(within(face).getByText(RICH.dependsOn.join(', '))).toBeInTheDocument();
     // done and promoted both count as settled: 2 of 4
     expect(within(face).getByText('2/4')).toBeInTheDocument();
-    const bar = face.querySelector('progress');
-    expect(bar).toHaveAttribute('value', '2');
-    expect(bar).toHaveAttribute('max', '4');
-    // The button is named by its ticket alone, not by the tickets it waits for.
-    expect(face).toHaveAccessibleName(`${RICH.key} ${RICH.name}`);
+    expect(face.querySelector('progress')).toBeNull();
+    const segments = face.querySelector('[data-segments]') as HTMLElement;
+    expect(segments).toHaveAttribute('aria-hidden', 'true');
+    // Coloured as the timeline's markers, in table order.
+    expect(Array.from(segments.children).map((s) => s.getAttribute('data-tone'))).toEqual([
+      'done',
+      'progress',
+      'promoted',
+      'todo',
+    ]);
+    expect(Array.from(segments.children).map((s) => s.className.match(/bg-\S+/)?.[0])).toEqual([
+      'bg-success',
+      'bg-info',
+      'bg-primary',
+      'bg-base-300',
+    ]);
+    expect(segments.parentElement).toHaveAttribute('title', '2 of 4 sub tasks settled');
   });
 
   it('counts a sub task as settled when it is done or promoted', () => {
     expect(settledSubTasks(RICH)).toBe(2);
     expect(settledSubTasks(makeTicket())).toBe(0);
+  });
+
+  it('counts a bare "promoted to" as settled, as the sheet does', () => {
+    const ticket = makeTicket({
+      subTasks: [
+        { id: 'ST-01', subTask: 'Moved', status: 'promoted to' },
+        { id: 'ST-02', subTask: 'Odd word', status: 'blocked' },
+      ],
+    });
+    expect(settledSubTasks(ticket)).toBe(1);
+    renderCard(ticket);
+    const face = screen.getByRole('button');
+    expect(within(face).getByText('1/2')).toBeInTheDocument();
+    const tones = Array.from(face.querySelector('[data-segments]')!.children).map((s) =>
+      s.getAttribute('data-tone'),
+    );
+    expect(tones).toEqual(['promoted', 'todo']);
   });
 
   it('keeps every heavy field OFF the card face', () => {
@@ -83,7 +112,6 @@ describe('Card face — identity and tags only', () => {
 
     expect(within(face).queryByText('Per-channel opt-in.')).toBeNull();
     expect(within(face).queryByText('Criterion A')).toBeNull();
-    expect(within(face).queryByText('TASK-0002')).toBeNull();
     expect(within(face).queryByText('Add the table')).toBeNull();
     expect(within(face).queryByRole('link')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -92,9 +120,10 @@ describe('Card face — identity and tags only', () => {
   it('renders no tag at all for a ticket with nothing to tag', () => {
     renderCard(makeTicket());
     const face = screen.getByRole('button');
-    expect(face.querySelectorAll('.badge')).toHaveLength(0);
-    expect(within(face).queryByText(/after/)).toBeNull();
-    expect(face.querySelector('progress')).toBeNull();
+    expect(face.querySelector('[data-badge]')).toBeNull();
+    expect(face.querySelector('[data-segments]')).toBeNull();
+    expect(within(face).queryByText(/after|Blocked/)).toBeNull();
+    expect(face).toHaveAccessibleName('TASK-0001 A ticket name');
   });
 
   it('is a native button, so it opens from the keyboard', async () => {
@@ -103,6 +132,101 @@ describe('Card face — identity and tags only', () => {
     screen.getByRole('button', { name: /TASK-0050/ }).focus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+describe('Card face — the dependency badge', () => {
+  const PENDING = makeTicket({ key: 'TASK-0002', name: 'Pending dep', status: 'Pending' });
+  const IN_PROGRESS = makeTicket({ key: 'TASK-0003', name: 'Working dep', status: 'In progress' });
+  const DONE_A = makeTicket({ key: 'TASK-0004', name: 'Done dep', status: 'Done' });
+  const DONE_B = makeTicket({ key: 'TASK-0005', name: 'Done dep too', status: 'Done' });
+
+  function cardWaitingOn(dependsOn: string[], board: ReturnType<typeof makeTicket>[]) {
+    const ticket = makeTicket({ key: 'TASK-0010', name: 'Waiter', dependsOn });
+    renderCard(ticket, { board: [ticket, ...board] });
+    const face = screen.getByRole('button');
+    return { face, badge: face.querySelector<HTMLElement>('[data-badge]') };
+  }
+
+  it('one blocking dependency: red "Blocked by <key>" with a lock and its status dot', () => {
+    const { face, badge } = cardWaitingOn(['TASK-0003'], [IN_PROGRESS]);
+    expect(badge).toHaveAttribute('data-badge', 'blocked');
+    expect(badge).toHaveTextContent(/^Blocked by TASK-0003$/);
+    expect(badge!.className).toMatch(/text-error/);
+    expect(badge!.querySelector('[data-icon="lock"]')).not.toBeNull();
+    expect(badge!.querySelector('.kd-status')).toHaveAttribute('data-status', 'In progress');
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003');
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003');
+  });
+
+  it('two or more blocking: "Blocked by N tickets" with no dot, the keys in the tooltip', () => {
+    const { face, badge } = cardWaitingOn(['TASK-0002', 'TASK-0003'], [PENDING, IN_PROGRESS]);
+    expect(badge).toHaveAttribute('data-badge', 'blocked');
+    expect(badge).toHaveTextContent(/^Blocked by 2 tickets$/);
+    expect(badge!.querySelector('[data-icon="lock"]')).not.toBeNull();
+    expect(badge!.querySelector('.kd-status')).toBeNull();
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0002, TASK-0003');
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0002, TASK-0003');
+  });
+
+  it('blocks on the not-Done dependencies only; a duplicate key counts once', () => {
+    const { face, badge } = cardWaitingOn(
+      ['TASK-0004', 'TASK-0003', 'TASK-0999', 'TASK-0003'],
+      [DONE_A, IN_PROGRESS],
+    );
+    expect(badge).toHaveTextContent(/^Blocked by TASK-0003$/);
+    expect(badge).toHaveAttribute('title', 'Waiting on TASK-0003');
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter, blocked by TASK-0003');
+  });
+
+  it('every dependency Done on the board: neutral "after <keys>" with a green check', () => {
+    const { face, badge } = cardWaitingOn(['TASK-0004', 'TASK-0005'], [DONE_A, DONE_B]);
+    expect(badge).toHaveAttribute('data-badge', 'cleared');
+    expect(badge).toHaveTextContent(/^after TASK-0004, TASK-0005$/);
+    expect(badge!.className).not.toMatch(/error|dashed/);
+    expect(badge!.querySelector('[data-icon="check"]')).toHaveClass('text-success');
+    expect(badge!.querySelector('[data-icon="lock"]')).toBeNull();
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter');
+  });
+
+  it('a dependency off the board: dashed neutral "after <key>", no check, never red', () => {
+    const { face, badge } = cardWaitingOn(['TASK-0042'], []);
+    expect(badge).toHaveAttribute('data-badge', 'off-board');
+    expect(badge).toHaveTextContent(/^after TASK-0042$/);
+    expect(badge!.className).toMatch(/border-dashed/);
+    expect(badge!.className).not.toMatch(/error/);
+    expect(badge!.querySelector('svg')).toBeNull();
+    expect(face).toHaveAccessibleName('TASK-0010 Waiter');
+  });
+
+  it('off the board beside one Done on it: still dashed, with no check', () => {
+    const { badge } = cardWaitingOn(['TASK-0004', 'TASK-0042'], [DONE_A]);
+    expect(badge).toHaveAttribute('data-badge', 'off-board');
+    expect(badge).toHaveTextContent(/^after TASK-0004, TASK-0042$/);
+    expect(badge!.querySelector('[data-icon="check"]')).toBeNull();
+  });
+
+  it('no dependencies: no badge', () => {
+    const { badge } = cardWaitingOn([], [PENDING]);
+    expect(badge).toBeNull();
+  });
+
+  it('keeps the badge inside the one button, never its own control', () => {
+    const ticket = makeTicket({ key: 'TASK-0010', name: 'Waiter', dependsOn: ['TASK-0003'] });
+    const { container } = renderCard(ticket, { board: [ticket, IN_PROGRESS] });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button').querySelector('[data-badge]')).not.toBeNull();
+    expect(container.querySelectorAll('a, [tabindex]')).toHaveLength(0);
+  });
+
+  it('reads the board on the page: a blocked card names its blocker and stays in its column', () => {
+    const dep = makeTicket({ key: 'TASK-0002', name: 'Base', status: 'To review' });
+    const waiter = makeTicket({ key: 'TASK-0010', name: 'Waiter', dependsOn: ['TASK-0002'] });
+    render(<Board model={boardWith(dep, waiter)} />);
+    const pending = screen.getByRole('group', { name: 'Pending' });
+    expect(
+      within(pending).getByRole('button', { name: 'TASK-0010 Waiter, blocked by TASK-0002' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -157,18 +281,26 @@ describe('Ticket sheet — opens on card click and shows the ticket whole', () =
     expect(within(dialog).getByRole('link')).toHaveAttribute('href', 'https://example.com/pr/9');
   });
 
-  it('lists each sub task with its ID, where it stands and its notes', async () => {
+  it('draws the sub tasks as a timeline, one marker per sub task in table order', async () => {
     const dialog = await openModal();
-    const section = within(dialog).getByRole('heading', { name: 'Sub tasks' })
-      .parentElement as HTMLElement;
+    const section = within(dialog).getByRole('region', { name: 'Sub tasks' });
     const rows = within(section).getAllByRole('listitem');
 
-    expect(rows.map((r) => r.textContent)).toEqual([
-      'ST-01Add the tabledonebackend/migrations/',
-      'ST-02Build the screenin progress',
-      'ST-03Write the testspromoted to TASK-0051',
-      'ST-04Wire the routetodo',
+    expect(rows.map((r) => r.getAttribute('data-sub-task'))).toEqual([
+      'ST-01',
+      'ST-02',
+      'ST-03',
+      'ST-04',
     ]);
+    expect(rows.map((r) => within(r).getByRole('img').getAttribute('aria-label'))).toEqual([
+      'done',
+      'in progress',
+      'promoted',
+      'todo',
+    ]);
+    expect(within(section).getByText('2 of 4 settled')).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('backend/migrations/');
+    expect(rows[2]).toHaveTextContent('promoted to TASK-0051');
   });
 
   it('shows who approved the ticket and when', async () => {

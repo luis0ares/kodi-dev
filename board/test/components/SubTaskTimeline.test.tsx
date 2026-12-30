@@ -9,14 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { settledSubTasks } from '@/app/components/Card';
-import {
-  SubTaskTimeline,
-  isSettledSubTask,
-  notePreview,
-  promotedTarget,
-  readNote,
-  subTaskTone,
-} from '@/app/components/SubTaskTimeline';
+import { SubTaskTimeline, notePreview, readNote } from '@/app/components/SubTaskTimeline';
+import { isSettledSubTask, promotedTarget, subTaskTone } from '@/app/components/ui';
 import type { BoardTicket, SubTask } from '@/lib/tickets/types';
 import { makeTicket } from './fixtures';
 

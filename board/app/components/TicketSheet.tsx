@@ -13,26 +13,18 @@
 // Read-only. Every string renders as a text node; only bold, inline code, pills and
 // chips are drawn. Whatever has no value is not drawn at all.
 
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { BoardTicket, CitedDocument } from '@/lib/tickets/types';
 import { IdLink, Inline, TicketChip, type TicketLinks } from './ArtifactSheet';
 import { StatusDot } from './Documents';
-import { SUB_TASK_BADGE, blockingDependencies, hasText, requirementLead, safeHttpUrl } from './ui';
+import { SubTaskTimeline } from './SubTaskTimeline';
+import { blockingDependencies, hasText, requirementLead, safeHttpUrl } from './ui';
 import type { SheetHistory } from './useArtifactHistory';
 
 /** How many acceptance criteria show before "Show all". */
 const CRITERIA_SHOWN = 8;
 /** How long Copy link shows what happened. */
 const COPY_FEEDBACK_MS = 1600;
-
-/** What the Sub tasks section is given to draw a ticket's sub tasks. */
-export interface SubTasksSlotProps {
-  ticket: BoardTicket;
-  /** A line of the ticket's text, with its pills and chips. */
-  renderText: (text: string) => ReactNode;
-  /** A ticket key: a chip when the ticket is on the board, plain text otherwise. */
-  renderTicket: (key: string) => ReactNode;
-}
 
 interface TicketSheetProps {
   ticket: BoardTicket;
@@ -46,8 +38,6 @@ interface TicketSheetProps {
   covered: boolean;
   /** The ticket left the board while it was open: its last known content is shown. */
   gone: boolean;
-  /** Draws the Sub tasks section. */
-  SubTasks?: ComponentType<SubTasksSlotProps>;
 }
 
 const LINK = 'cursor-pointer rounded-md px-1.5 py-1 -mx-1.5 text-left hover:bg-base-200';
@@ -59,7 +49,6 @@ export function TicketSheet({
   onOpenDocument,
   covered,
   gone,
-  SubTasks = SubTaskList,
 }: TicketSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -162,15 +151,6 @@ export function TicketSheet({
   const text = (t: string) => (
     <Inline text={t} known={known} onGo={onOpenDocument} tickets={links} />
   );
-  const ticketRef = (key: string) => {
-    const target = byKey.get(key);
-    return target ? (
-      <TicketChip ticket={target} onOpen={nav.go} />
-    ) : (
-      <span className="font-mono text-[0.92em]">{key}</span>
-    );
-  };
-
   const showAll = showAllFor === ticket.key;
   const criteria =
     showAll || ticket.acceptanceCriteria.length <= CRITERIA_SHOWN
@@ -358,9 +338,13 @@ export function TicketSheet({
                 </section>
               )}
 
-              {ticket.subTasks.length > 0 && (
-                <SubTasks ticket={ticket} renderText={text} renderTicket={ticketRef} />
-              )}
+              <SubTaskTimeline
+                ticketKey={ticket.key}
+                subTasks={ticket.subTasks}
+                resolveTicket={(key) => byKey.get(key)}
+                onOpenTicket={nav.go}
+                renderNote={text}
+              />
 
               {ticket.acceptanceCriteria.length > 0 && (
                 <section aria-labelledby="ticket-sheet-criteria" className="flex flex-col gap-2.5">
@@ -491,31 +475,6 @@ function Criterion({
       )}{' '}
       {render(lead.rest)}
     </>
-  );
-}
-
-/** The sub tasks as a flat list, until the timeline draws them. */
-function SubTaskList({ ticket, renderText }: SubTasksSlotProps) {
-  return (
-    <section aria-labelledby="ticket-sheet-subtasks" className="flex flex-col gap-2">
-      <h3 id="ticket-sheet-subtasks" className="font-semibold">
-        Sub tasks
-      </h3>
-      <ul className="flex flex-col gap-1">
-        {ticket.subTasks.map((sub) => (
-          <li key={sub.id} className="flex flex-wrap items-baseline gap-2 break-words">
-            <span className="font-mono text-xs opacity-70">{sub.id}</span>
-            <span>{sub.subTask}</span>
-            <span className={`badge badge-sm ${SUB_TASK_BADGE[sub.status] ?? 'badge-ghost'}`}>
-              {sub.status}
-            </span>
-            {hasText(sub.notes) && (
-              <span className="w-full pl-12 text-xs opacity-70">{renderText(sub.notes)}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

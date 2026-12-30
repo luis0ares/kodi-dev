@@ -13,39 +13,15 @@
 import { useId, useReducer, type ReactNode } from 'react';
 import type { BoardTicket, SubTask } from '@/lib/tickets/types';
 import { Inline } from './ArtifactSheet';
+import {
+  SEGMENT_CLASS,
+  isSettledSubTask,
+  promotedTarget,
+  subTaskTone,
+  type SubTaskTone,
+} from './ui';
 
-/** The four ways a sub task is drawn; any unknown status word is drawn as `todo`. */
-export type SubTaskTone = 'done' | 'progress' | 'promoted' | 'todo';
-
-const PROMOTED = 'promoted to';
 const PARALLEL = /^parallel:\s*/;
-
-/** How a sub task's status is drawn. */
-export function subTaskTone(status: string): SubTaskTone {
-  if (status === 'done') return 'done';
-  if (status === 'in progress') return 'progress';
-  if (status === PROMOTED || status.startsWith(`${PROMOTED} `)) return 'promoted';
-  return 'todo';
-}
-
-/** A sub task is settled when it is done or was promoted to its own ticket. */
-export function isSettledSubTask(status: string): boolean {
-  const tone = subTaskTone(status);
-  return tone === 'done' || tone === 'promoted';
-}
-
-/** The ticket key a promoted status names, or '' when it names none. */
-export function promotedTarget(status: string): string {
-  return subTaskTone(status) === 'promoted' ? status.slice(PROMOTED.length).trim() : '';
-}
-
-/** Background class of a progress segment, coloured as its sub task's marker. */
-export const SEGMENT_CLASS: Record<SubTaskTone, string> = {
-  done: 'bg-success',
-  progress: 'bg-info',
-  promoted: 'bg-primary',
-  todo: 'bg-base-300',
-};
 
 /** A note split into its parallel tag and the text shown; whitespace only is no note. */
 export function readNote(notes: string | undefined): { parallel: boolean; text: string } {
@@ -164,7 +140,7 @@ export function SubTaskTimeline({
   if (subTasks.length === 0) return null;
 
   const tones = subTasks.map((s) => subTaskTone(s.status));
-  const settled = tones.filter((t) => t === 'done' || t === 'promoted').length;
+  const settled = subTasks.filter((s) => isSettledSubTask(s.status)).length;
 
   const toggle = (id: string) => {
     const key = rowKey(ticketKey, id);
@@ -193,7 +169,7 @@ export function SubTaskTimeline({
         {subTasks.map((sub, i) => {
           const tone = tones[i];
           const last = i === subTasks.length - 1;
-          const isSettled = tone === 'done' || tone === 'promoted';
+          const isSettled = isSettledSubTask(sub.status);
           const note = readNote(sub.notes);
           const hasNote = note.text !== '';
           const open = hasNote && expandedRows.has(rowKey(ticketKey, sub.id));

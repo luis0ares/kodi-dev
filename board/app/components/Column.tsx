@@ -14,11 +14,13 @@ interface ColumnProps {
   headingId: string;
   /** Ephemeral set of ticket.key values currently showing the arrival highlight. */
   arrivingKeys: Set<string>;
-  /** Open the detail modal for a ticket (Board owns the selection state). */
+  /** The board ticket a key names, or undefined when it is not on the board. */
+  findTicket: (key: string) => BoardTicket | undefined;
+  /** Open the ticket sheet for a ticket (Board owns the selection state). */
   onOpen: (ticket: BoardTicket) => void;
 }
 
-export function Column({ column, headingId, arrivingKeys, onOpen }: ColumnProps) {
+export function Column({ column, headingId, arrivingKeys, findTicket, onOpen }: ColumnProps) {
   const count = column.tickets.length;
 
   return (
@@ -47,6 +49,7 @@ export function Column({ column, headingId, arrivingKeys, onOpen }: ColumnProps)
             <Card
               key={ticket.key}
               ticket={ticket}
+              findTicket={findTicket}
               arriving={arrivingKeys.has(ticket.key)}
               onOpen={onOpen}
             />

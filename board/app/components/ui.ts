@@ -21,11 +21,36 @@ export const STATUS_ARRIVE: Record<TicketStatus, string> = {
   Done: 'arrive-success',
 };
 
-/** Badge color of a sub task's status; `promoted to …` and anything else stay neutral. */
-export const SUB_TASK_BADGE: Record<string, string> = {
-  todo: 'badge-ghost',
-  'in progress': 'badge-info',
-  done: 'badge-success',
+/** The four ways a sub task is drawn; any unknown status word is drawn as `todo`. */
+export type SubTaskTone = 'done' | 'progress' | 'promoted' | 'todo';
+
+const PROMOTED = 'promoted to';
+
+/** How a sub task's status is drawn. */
+export function subTaskTone(status: string): SubTaskTone {
+  if (status === 'done') return 'done';
+  if (status === 'in progress') return 'progress';
+  if (status === PROMOTED || status.startsWith(`${PROMOTED} `)) return 'promoted';
+  return 'todo';
+}
+
+/** A sub task is settled when it is done or was promoted to its own ticket. */
+export function isSettledSubTask(status: string): boolean {
+  const tone = subTaskTone(status);
+  return tone === 'done' || tone === 'promoted';
+}
+
+/** The ticket key a promoted status names, or '' when it names none. */
+export function promotedTarget(status: string): string {
+  return subTaskTone(status) === 'promoted' ? status.slice(PROMOTED.length).trim() : '';
+}
+
+/** Background class of a progress segment, coloured as its sub task's marker. */
+export const SEGMENT_CLASS: Record<SubTaskTone, string> = {
+  done: 'bg-success',
+  progress: 'bg-info',
+  promoted: 'bg-primary',
+  todo: 'bg-base-300',
 };
 
 /**
@@ -75,16 +100,37 @@ export function hasText(value: string | undefined | null): value is string {
 
 /**
  * The dependencies that hold a ticket back: those on the board whose status is not
- * Done, in the ticket's order. A key the board does not have never blocks.
+ * Done, in the ticket's order, each once. A key the board does not have never blocks.
  */
 export function blockingDependencies(
   dependsOn: string[],
   find: (key: string) => BoardTicket | undefined,
 ): BoardTicket[] {
-  return dependsOn.flatMap((key) => {
+  return [...new Set(dependsOn)].flatMap((key) => {
     const dep = find(key);
     return dep && dep.status !== 'Done' ? [dep] : [];
   });
+}
+
+/** The state of a card's dependency badge. */
+export type DependencyBadge =
+  | { kind: 'blocked'; blockers: BoardTicket[] }
+  | { kind: 'cleared' | 'off-board'; keys: string[] };
+
+/**
+ * What a card says about the tickets it waits for: blocked while one on the board is
+ * not Done; otherwise "after" its keys, cleared when every one is Done on the board
+ * and off-board when any is not on it. Null when it waits for nothing.
+ */
+export function dependencyBadge(
+  dependsOn: string[],
+  find: (key: string) => BoardTicket | undefined,
+): DependencyBadge | null {
+  const keys = [...new Set(dependsOn)];
+  if (keys.length === 0) return null;
+  const blockers = blockingDependencies(keys, find);
+  if (blockers.length > 0) return { kind: 'blocked', blockers };
+  return { kind: keys.every((key) => find(key)) ? 'cleared' : 'off-board', keys };
 }
 
 /** A requirement reference that leads a line, as `PRD-0001#FR-01: the rest`. */

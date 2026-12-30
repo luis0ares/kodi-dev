@@ -199,6 +199,42 @@ describe('live update — column count badges track the move', () => {
   });
 });
 
+describe('live update — the dependency badge and segments follow the board', () => {
+  it('turns a blocked badge into "after … ✓" when the dependency moves to Done', async () => {
+    const dep = makeTicket({ key: 'KODI-001', name: 'Base', status: 'In progress' });
+    const waiter = makeTicket({
+      key: 'KODI-002',
+      name: 'Waits',
+      status: 'Pending',
+      dependsOn: ['KODI-001'],
+      subTasks: [{ id: 'ST-01', subTask: 'One', status: 'todo' }],
+    });
+    getBoardMock.mockResolvedValue(
+      boardWith(
+        { ...dep, status: 'Done' },
+        { ...waiter, subTasks: [{ id: 'ST-01', subTask: 'One', status: 'done' }] },
+      ),
+    );
+
+    const { container } = renderLive(boardWith(dep, waiter));
+    const card = () => ticketNode(container, 'KODI-002')!;
+    expect(within(card()).getByRole('button')).toHaveAccessibleName(
+      'KODI-002 Waits, blocked by KODI-001',
+    );
+    expect(card().querySelector('[data-badge]')).toHaveAttribute('data-badge', 'blocked');
+    expect(card().querySelector('[data-tone]')).toHaveAttribute('data-tone', 'todo');
+
+    await move();
+
+    expect(within(card()).getByRole('button')).toHaveAccessibleName('KODI-002 Waits');
+    expect(card().querySelector('[data-badge]')).toHaveAttribute('data-badge', 'cleared');
+    expect(card().querySelector('[data-icon="check"]')).not.toBeNull();
+    expect(card().querySelector('[data-tone]')).toHaveAttribute('data-tone', 'done');
+    // Blocked moves no card: the waiter stays in its own column.
+    expect(within(column('Pending')).getByText('KODI-002')).toBeInTheDocument();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 3. ONE-SHOT ARRIVAL HIGHLIGHT (self-decays, no persistence, no alerting)
 // ---------------------------------------------------------------------------

@@ -15,7 +15,7 @@ vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn() } })
 import { getArtifact } from '@/app/actions/board';
 import { Inline } from '@/app/components/ArtifactSheet';
 import { Board } from '@/app/components/Board';
-import { TicketSheet, type SubTasksSlotProps } from '@/app/components/TicketSheet';
+import { TicketSheet } from '@/app/components/TicketSheet';
 import type { SheetHistory } from '@/app/components/useArtifactHistory';
 import type { ArtifactView, BoardTicket } from '@/lib/tickets/types';
 import { boardWith, makeTicket } from './fixtures';
@@ -102,6 +102,9 @@ function renderSheet(
 
 const panel = () => screen.getByRole('complementary', { name: 'Ticket details' });
 const group = (label: string) => within(panel()).getByRole('group', { name: label });
+/** The numbered list of acceptance criteria in a sheet. */
+const criteriaList = (root: HTMLElement) =>
+  root.querySelector<HTMLElement>('[aria-labelledby="ticket-sheet-criteria"] ol')!;
 const param = (name: string) => new URL(window.location.href).searchParams.get(name);
 
 beforeEach(() => {
@@ -185,28 +188,29 @@ describe('TicketSheet — layout and order', () => {
     expect(within(dialog).queryByRole('note')).toBeNull();
   });
 
-  it('draws the sub tasks through the slot it is given', () => {
-    function Slot({ ticket, renderText, renderTicket }: SubTasksSlotProps) {
-      return (
-        <section aria-label="slot">
-          {ticket.subTasks.length} {renderText('see `x`')} {renderTicket('TASK-0002')}
-        </section>
-      );
-    }
-    render(
-      <TicketSheet
-        ticket={RICH}
-        tickets={[RICH, DEP]}
-        nav={fakeNav(RICH.key)}
-        onOpenDocument={vi.fn()}
-        covered={false}
-        gone={false}
-        SubTasks={Slot}
-      />,
-    );
-    const slot = screen.getByRole('region', { name: 'slot' });
-    expect(slot.querySelector('code')).toHaveTextContent('x');
-    expect(within(slot).getByRole('button', { name: /TASK-0002/ })).toBeInTheDocument();
+  it('draws the sub tasks as a timeline whose notes and promoted targets link', async () => {
+    const user = userEvent.setup();
+    const ticket = makeTicket({
+      ...RICH,
+      subTasks: [
+        { id: 'ST-01', subTask: 'Add the table', status: 'done', notes: 'see ADR-0001 and TASK-0002' },
+        { id: 'ST-02', subTask: 'Write the tests', status: 'promoted to TASK-0002' },
+      ],
+    });
+    const { dialog, nav, onOpenDocument } = renderSheet(ticket);
+    const section = within(dialog).getByRole('region', { name: 'Sub tasks' });
+    expect(within(section).getByText('2 of 2 settled')).toBeInTheDocument();
+    expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+
+    await user.click(within(section).getByRole('button', { name: /promoted to\s*TASK-0002/ }));
+    expect(nav.go).toHaveBeenCalledWith('TASK-0002');
+
+    await user.click(within(section).getByRole('button', { name: /Add the table/ }));
+    const note = section.querySelector('[data-note]') as HTMLElement;
+    await user.click(within(note).getByRole('button', { name: /ADR-0001/ }));
+    expect(onOpenDocument).toHaveBeenCalledWith('ADR-0001');
+    await user.click(within(note).getByRole('button', { name: 'TASK-0002 To review' }));
+    expect(nav.go).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -302,7 +306,7 @@ describe('TicketSheet — documents', () => {
 
   it('draws a criterion led by a requirement reference with its leading pill', async () => {
     const { dialog, onOpenDocument } = renderSheet();
-    const first = within(dialog.querySelector('ol')!).getAllByRole('listitem')[0];
+    const first = within(criteriaList(dialog)).getAllByRole('listitem')[0];
     const pill = within(first).getByRole('button', { name: 'PRD-0001·FR-01' });
     expect(first).toHaveTextContent('1PRD-0001·FR-01 The opt-in is saved.');
     expect(first).not.toHaveTextContent('FR-01:');
@@ -314,7 +318,7 @@ describe('TicketSheet — documents', () => {
     const many = Array.from({ length: 10 }, (_, i) => `Criterion ${i + 1}`);
     const { dialog } = renderSheet({ ...RICH, acceptanceCriteria: many });
     expect(within(dialog).getByRole('heading', { name: 'Acceptance criteria 10' })).toBeVisible();
-    const list = dialog.querySelector('ol')!;
+    const list = criteriaList(dialog);
     expect(within(list).getAllByRole('listitem')).toHaveLength(8);
     await userEvent
       .setup()
@@ -651,7 +655,7 @@ describe('Board — the ticket sheet in the URL', () => {
     await user.click(within(group('Planning')).getByRole('button'));
     await user.click(screen.getByRole('button', { name: 'Back to TASK-0010' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByRole('dialog').querySelector('ol')!.children).toHaveLength(9);
+    expect(criteriaList(screen.getByRole('dialog')).children).toHaveLength(9);
   });
 
   it('shows the document error inside the document sheet', async () => {
@@ -725,7 +729,7 @@ describe('Board — the ticket sheet in the URL', () => {
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByText('was In progress')).toBeInTheDocument();
     expect(within(sheet).getByRole('note')).toHaveTextContent('Unblocked — TASK-0002 is Done');
-    expect(sheet.querySelector('ol')!.children).toHaveLength(9);
+    expect(criteriaList(sheet).children).toHaveLength(9);
   });
 
   it('keeps the sheet open with a warning when its ticket leaves the board live', async () => {

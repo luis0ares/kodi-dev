@@ -10,7 +10,7 @@
 // stays keyed by ticket.key so it survives a move. Nothing here touches the
 // SSE transport (that is LiveBoard) or adds a field to the model.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BoardModel, BoardTicket, TicketStatus } from '@/lib/tickets/types';
 import { ArtifactSheet } from './ArtifactSheet';
 import { Column } from './Column';
@@ -44,6 +44,7 @@ export function Board({
   // Every ticket in board order (column, then card) and by key.
   const tickets = useMemo(() => model.columns.flatMap((column) => column.tickets), [model]);
   const ticketsByKey = useMemo(() => new Map(tickets.map((t) => [t.key, t])), [tickets]);
+  const findTicket = useCallback((key: string) => ticketsByKey.get(key), [ticketsByKey]);
 
   // The open ticket as last seen on the board: one that leaves it on a live update
   // stays open with what it last held.
@@ -237,6 +238,7 @@ export function Board({
             column={column}
             headingId={`col-heading-${i}`}
             arrivingKeys={arrivingKeys}
+            findTicket={findTicket}
             // Opening a card from the board starts a new trail holding only it.
             onOpen={(ticket) => sheets.ticket.open(ticket.key)}
           />

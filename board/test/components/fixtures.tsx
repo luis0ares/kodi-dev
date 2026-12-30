@@ -55,13 +55,25 @@ const noop = () => {};
 
 /**
  * Render a single `Card` with a controlled `arriving` prop and a no-op open handler.
+ * `board` is the tickets its dependencies are looked up in (none by default).
  * `arriving` defaults to false (the one-shot arrival highlight is off unless a test
  * opts in). The card face is identity + tags only; the heavier fields live in the
  * Board-level ticket sheet, so single-Card tests assert the face, and sheet behavior
  * is covered through the full <Board> render.
  */
-export function renderCard(ticket: BoardTicket, arriving = false) {
-  return render(<Card ticket={ticket} arriving={arriving} onOpen={noop} />);
+export function renderCard(
+  ticket: BoardTicket,
+  { board = [], arriving = false }: { board?: BoardTicket[]; arriving?: boolean } = {},
+) {
+  const byKey = new Map(board.map((t) => [t.key, t]));
+  return render(
+    <Card
+      ticket={ticket}
+      findTicket={(key) => byKey.get(key)}
+      arriving={arriving}
+      onOpen={noop}
+    />,
+  );
 }
 
 /** Cast a Next segment component (typed as prop-less) so tests may pass props. */
