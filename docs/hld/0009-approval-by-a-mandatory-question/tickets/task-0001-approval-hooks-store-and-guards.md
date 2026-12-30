@@ -4,7 +4,7 @@ slug: approval-hooks-store-and-guards
 name: Approval hooks, store and guards
 artifact: ticket
 type: task
-status: To review
+status: Done
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 11:23 (UTC-03:00)
 open_questions: 0
