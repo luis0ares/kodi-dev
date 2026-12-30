@@ -5,8 +5,10 @@ import { artifactPaths, loadBoardConfig, stateFilePath, findProjectRoot } from '
 import { existsSync } from 'node:fs';
 import { version as KODI_VERSION } from '../../package.json';
 import {
+  approvalHook,
   formatFile,
   guardAdr,
+  guardApproval,
   guardPush,
   stopGate,
   type HookInput,
@@ -37,9 +39,27 @@ export function registerHookCommand(program: Command) {
 
   const handlers: Array<[string, string, (input: HookInput) => HookResult]> = [
     ['stop-gate', 'Stop: run the scoped checks for what this slice changed', stopGate],
-    ['guard-push', 'PreToolUse Bash: refuse a forced push off a slice branch', guardPush],
-    ['guard-adr', 'PreToolUse Edit|Write: refuse an edit to an approved ADR', guardAdr],
+    [
+      'guard-push',
+      'PreToolUse Bash: refuse a forced push off a slice branch, or a command naming the approval store',
+      guardPush,
+    ],
+    [
+      'guard-adr',
+      'PreToolUse Edit|Write: refuse an edit to an approved ADR, or a write into the approval store',
+      guardAdr,
+    ],
     ['format', "PostToolUse Edit|Write: run the project's formatter on the file", formatFile],
+    [
+      'guard-approval',
+      'PreToolUse AskUserQuestion: refuse an approval question pre-answered or not in format',
+      guardApproval,
+    ],
+    [
+      'approval',
+      "PostToolUse AskUserQuestion: record or withdraw an approval from the human's answer",
+      approvalHook,
+    ],
   ];
   for (const [name, description, handler] of handlers) {
     hook
