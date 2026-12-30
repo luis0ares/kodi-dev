@@ -68,6 +68,8 @@ export const Approver = {
   approved_by: Author.optional(),
   approved_at: Created.optional(),
 };
+/** The front-matter keys of {@link Approver}, in the order the file writes them. */
+export const APPROVER_FIELDS = Object.keys(Approver);
 export const DocumentStatus = z.enum(['draft', 'review', 'approved', 'deprecated']);
 export const OTHER_DIAGRAMS = [
   'flowchart',

@@ -1,6 +1,6 @@
 import { parse as parseYaml } from 'yaml';
 import type { z } from 'zod';
-import type { Mode } from '../templates/artifact.js';
+import { APPROVER_FIELDS, type Mode } from '../templates/artifact.js';
 import { hasComment, splitFrontMatter } from '../templates/markdown.js';
 import { isEmpty, type ParsedArtifact } from '../templates/parse.js';
 import type { TemplateDef } from '../templates/registry.js';
@@ -210,17 +210,15 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
 
 type Add = (rule: string, severity: Severity, message: string) => void;
 
-const APPROVER_KEYS = ['approved_by', 'approved_at'];
-
 /**
  * The approver and the approval date come as a pair. A document carries them only
  * once approved or deprecated; `status` is undefined for a ticket.
  */
 function lintApprover(fm: Record<string, unknown>, status: string | undefined, add: Add): void {
-  const present = APPROVER_KEYS.filter((k) => k in fm);
+  const present = APPROVER_FIELDS.filter((k) => k in fm);
   if (!present.length) return;
   if (present.length === 1) {
-    const missing = APPROVER_KEYS.find((k) => !present.includes(k));
+    const missing = APPROVER_FIELDS.find((k) => !present.includes(k));
     add('FM-07', 'error', `${present[0]} is set without ${missing}; the approval writes both`);
   }
   if (status === 'draft' || status === 'review') {
@@ -275,7 +273,7 @@ function ruleFor(kind: SpecKind, issue: z.ZodIssue): string {
     if (field === 'id') return 'FM-03';
     if (field === 'slug') return 'FM-04';
     if (field === 'artifact' || field === 'type' || field === 'status') return 'FM-05';
-    if (['author', 'created', ...APPROVER_KEYS].includes(String(field))) return 'FM-06';
+    if (['author', 'created', ...APPROVER_FIELDS].includes(String(field))) return 'FM-06';
     if (field === 'derived_from') return own('01');
     if (field === 'related_adrs' || field === 'depends_on') return 'REF-01';
     if (field === 'superseded_by') return kind === 'adr' ? 'ADR-09' : own('08');

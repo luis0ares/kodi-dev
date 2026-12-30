@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listOf, statusOf } from '../src/spec/artifacts.js';
 import { currentDerivedRows } from '../src/spec/chain.js';
+import { formatCreated } from '../src/spec/dates.js';
 import {
   changeLinks,
-  formatCreated,
   readiness,
   setStatus,
   slugify,

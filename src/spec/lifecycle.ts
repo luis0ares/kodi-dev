@@ -43,8 +43,6 @@ export function slugify(name: string): string {
     .replace(/-+$/g, '');
 }
 
-export { formatCreated };
-
 export interface NewDocument {
   kind: DocumentKind;
   type: string;

@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { ApproverFields } from '../approval.js';
 import { loadIndex, mustGet, statusOf, type SpecArtifact } from '../spec/artifacts.js';
 import { rootHldOf } from '../spec/chain.js';
+import { formatCreated } from '../spec/dates.js';
 import { writeFileAtomic } from '../spec/files.js';
-import { formatCreated, readiness, Refused, slugify } from '../spec/lifecycle.js';
+import { readiness, Refused, slugify } from '../spec/lifecycle.js';
 import { openQuestionCount, schemaIssues } from '../spec/lint.js';
 import {
   artifactPathIn,
