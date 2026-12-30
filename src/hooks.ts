@@ -1,7 +1,18 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { isApprovalQuestion, readApprovalQuestion, type AskQuestion } from './approval.js';
+import {
+  approvalStoreDir,
+  approvalTarget,
+  cleanStore,
+  contentFingerprint,
+  deleteToken,
+  isApprovalQuestion,
+  newToken,
+  readApprovalQuestion,
+  writeToken,
+  type AskQuestion,
+} from './approval.js';
 import { artifactPaths, loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
 import {
@@ -292,4 +303,94 @@ export function guardApproval(input: HookInput): HookResult {
     }
   }
   return ALLOW;
+}
+
+const UNREADABLE_ANSWER =
+  "kodi approval hook: could not read the human's answer; no approval recorded. " +
+  'The Claude Code payload may have changed; a kodi release fixes it.';
+
+function nonEmpty(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/**
+ * PostToolUse AskUserQuestion: turns the human's answer to each approval question into
+ * the store. The approving label writes a token for that ID and action, replacing any
+ * earlier one; any other answer deletes it. An answer it cannot read records nothing
+ * and is reported, naming this hook.
+ */
+export function approvalHook(input: HookInput, deps: HookDeps = {}): HookResult {
+  if (input.tool_name !== undefined && input.tool_name !== ASK_USER_QUESTION) return ALLOW;
+  const response = isRecord(input.tool_response) ? input.tool_response : undefined;
+  const questions = Array.isArray(response?.questions)
+    ? response.questions
+    : input.tool_input?.questions;
+  if (input.tool_name === undefined || !Array.isArray(questions)) {
+    return { code: 2, stderr: UNREADABLE_ANSWER };
+  }
+  const approvals = questions.filter(isApprovalQuestion) as AskQuestion[];
+  if (!approvals.length) return ALLOW;
+
+  const cwd = input.cwd ?? process.cwd();
+  const dir = approvalStoreDir(cwd, deps.read);
+  if (!dir) {
+    return {
+      code: 2,
+      stderr:
+        'kodi approval hook: no git repository holds the approval store; no approval recorded.',
+    };
+  }
+  const now = deps.now?.() ?? new Date();
+  const answers =
+    isRecord(response?.answers) && nonEmpty(input.session_id) && nonEmpty(input.tool_use_id)
+      ? response.answers
+      : undefined;
+  const errors = new Set<string>();
+  try {
+    cleanStore(dir, now);
+    for (const q of approvals) {
+      const read = readApprovalQuestion(q);
+      if (!read.ok) {
+        errors.add(
+          `kodi approval hook: the approval question for ${read.id} is not in kodi's format: ` +
+            `${read.problem}; no approval recorded.`,
+        );
+        continue;
+      }
+      const answer = answers?.[q.question as string];
+      if (answer !== read.label) deleteToken(dir, read.id, read.action);
+      if (typeof answer !== 'string') {
+        errors.add(UNREADABLE_ANSWER);
+        continue;
+      }
+      if (answer !== read.label) continue;
+      const file = approvalTarget(cwd, read.id);
+      if (!file) {
+        errors.add(`kodi approval hook: ${read.id} not found; no approval recorded.`);
+        continue;
+      }
+      writeToken(
+        dir,
+        newToken({
+          id: read.id,
+          action: read.action,
+          fingerprint: contentFingerprint(readFileSync(file, 'utf-8')),
+          answer,
+          session_id: input.session_id as string,
+          tool_use_id: input.tool_use_id as string,
+          now,
+        }),
+      );
+    }
+  } catch (err) {
+    errors.add(
+      `kodi approval hook: could not update the approval store (${(err as Error).message}); ` +
+        'no approval recorded.',
+    );
+  }
+  return errors.size ? { code: 2, stderr: [...errors].join('\n') } : ALLOW;
 }
