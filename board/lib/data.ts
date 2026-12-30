@@ -58,6 +58,8 @@ function toTicket(raw: unknown, status: TicketStatus): BoardTicket | null {
   const hld = text(r.hld);
   const pr = text(r.pr);
   const iteration = text(r.iteration);
+  const approvedBy = text(r.approvedBy);
+  const approvedAt = text(r.approvedAt);
   return {
     key,
     name: text(r.name) || key,
@@ -76,6 +78,8 @@ function toTicket(raw: unknown, status: TicketStatus): BoardTicket | null {
     ...(pr ? { pr } : {}),
     ...(typeof r.workItem === 'number' ? { workItem: r.workItem } : {}),
     ...(iteration ? { iteration } : {}),
+    ...(approvedBy ? { approvedBy } : {}),
+    ...(approvedAt ? { approvedAt } : {}),
   };
 }
 

@@ -37,6 +37,10 @@ export interface BoardTicket {
   pr?: string;
   workItem?: number;
   iteration?: string;
+  /** Who moved a local ticket to Done, as `Full Name <email>`. */
+  approvedBy?: string;
+  /** When a local ticket was moved to Done. */
+  approvedAt?: string;
 }
 
 export interface BoardModel {
@@ -74,7 +78,10 @@ function subTaskLabel(state: SubTaskState): string {
   return typeof state === 'string' ? state : `promoted to ${state.promotedTo}`;
 }
 
-function toBoardTicket(t: TicketView): BoardTicket {
+function toBoardTicket(t: TicketView, provider: ProviderName): BoardTicket {
+  // Only a local ticket carries its approver; one on a remote board shows none.
+  const approvedBy = provider === 'local' ? text(t.frontMatter.approved_by) : '';
+  const approvedAt = provider === 'local' ? text(t.frontMatter.approved_at) : '';
   return {
     key: t.key,
     name: t.name,
@@ -98,6 +105,8 @@ function toBoardTicket(t: TicketView): BoardTicket {
     ...(t.pr ? { pr: t.pr } : {}),
     ...(t.workItem ? { workItem: t.workItem } : {}),
     ...(t.iteration ? { iteration: t.iteration } : {}),
+    ...(approvedBy ? { approvedBy } : {}),
+    ...(approvedAt ? { approvedAt } : {}),
   };
 }
 
@@ -121,7 +130,7 @@ export async function boardModel(root: string): Promise<BoardModel> {
     provider,
     columns: TICKET_STATUSES.map((status) => ({
       status,
-      tickets: views.filter((t) => t.status === status).map(toBoardTicket),
+      tickets: views.filter((t) => t.status === status).map((t) => toBoardTicket(t, provider)),
     })),
     ...(error ? { error } : {}),
   };

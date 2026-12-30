@@ -87,6 +87,30 @@ describe('the board of a project', () => {
     expect((await boardModel(p.dir)).columns[3].tickets.map((t) => t.key)).toEqual(['TASK-0001']);
   });
 
+  it('shows who approved a local ticket and when, and nothing for one without them', async () => {
+    const tickets = new LocalTicketProvider(p.dir);
+    await tickets.create(ticketDraft(), { hld, author: AUTHOR });
+    await tickets.create(ticketDraft({ name: 'Second' }), { hld, author: AUTHOR });
+    const [approved] = tickets.fileViews().filter((t) => t.key === 'TASK-0001');
+    writeFileSync(
+      approved.path,
+      readFileSync(approved.path, 'utf8').replace(
+        /^---\n/,
+        '---\napproved_by: Ada Lovelace <ada@example.com>\napproved_at: 2026-12-30 10:00 (UTC+00:00)\n',
+      ),
+    );
+
+    const [first, second] = (await boardModel(p.dir)).columns[0].tickets;
+    expect(first).toMatchObject({
+      key: 'TASK-0001',
+      approvedBy: 'Ada Lovelace <ada@example.com>',
+      approvedAt: '2026-12-30 10:00 (UTC+00:00)',
+    });
+    expect(second.key).toBe('TASK-0002');
+    expect(second).not.toHaveProperty('approvedBy');
+    expect(second).not.toHaveProperty('approvedAt');
+  });
+
   it('still shows the tickets when the remote board cannot be reached, and says why', async () => {
     // A project whose board is on Azure DevOps, with one ticket file naming its issue.
     writeFileSync(
@@ -100,11 +124,21 @@ describe('the board of a project', () => {
     writeFileSync(
       path,
       renderArtifact(
-        { ...doc, frontMatter: { ...doc.frontMatter, depends_on: [], azure: { work_item: 1196 } } },
+        {
+          ...doc,
+          frontMatter: {
+            ...doc.frontMatter,
+            depends_on: [],
+            azure: { work_item: 1196 },
+            approved_by: 'Ada Lovelace <ada@example.com>',
+            approved_at: '2026-12-30 10:00 (UTC+00:00)',
+          },
+        },
         def,
-        def.frontMatterFields,
+        [...new Set([...def.frontMatterFields, 'approved_by', 'approved_at'])],
       ),
     );
+    expect(readFileSync(path, 'utf8')).toMatch(/^approved_by: /m);
     // No `az` on the PATH: Boards cannot be asked where the ticket stands.
     const before = process.env.PATH;
     process.env.PATH = '';
@@ -115,6 +149,9 @@ describe('the board of a project', () => {
       expect(model.columns[0].tickets.map((t) => [t.key, t.workItem])).toEqual([
         ['TASK-0001', 1196],
       ]);
+      // An Azure DevOps ticket shows no approver, whatever its file holds.
+      expect(model.columns[0].tickets[0]).not.toHaveProperty('approvedBy');
+      expect(model.columns[0].tickets[0]).not.toHaveProperty('approvedAt');
     } finally {
       process.env.PATH = before;
     }

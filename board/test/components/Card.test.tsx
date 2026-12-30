@@ -42,6 +42,8 @@ const RICH = makeTicket({
   pr: 'https://example.com/pr/9',
   workItem: 1196,
   iteration: 'Sprint 12',
+  approvedBy: 'Ada Lovelace <ada@example.com>',
+  approvedAt: '2026-12-30 10:00 (UTC+00:00)',
 });
 
 /** Render a one-ticket Board, click the card, and return the opened dialog. */
@@ -138,6 +140,7 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
       'Acceptance criteria',
       'Sub tasks',
       'Technical notes',
+      'Approved by',
     ]) {
       expect(within(dialog).getByRole('heading', { name: heading })).toBeInTheDocument();
     }
@@ -159,6 +162,20 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
     expect(within(rows[0]).getByText('done').className).toContain('badge-success');
     expect(within(rows[1]).getByText('in progress').className).toContain('badge-info');
     expect(within(rows[2]).getByText('promoted to TASK-0051').className).toContain('badge-ghost');
+  });
+
+  it('shows who approved the ticket and when', async () => {
+    const dialog = await openModal();
+    const section = within(dialog).getByRole('heading', { name: 'Approved by' })
+      .parentElement as HTMLElement;
+    expect(within(section).getByText('Ada Lovelace <ada@example.com>')).toBeInTheDocument();
+    expect(within(section).getByText('2026-12-30 10:00 (UTC+00:00)')).toBeInTheDocument();
+  });
+
+  it('shows no approver for a ticket that has none', async () => {
+    const dialog = await openModal(makeTicket({ key: 'TASK-0060', name: 'Unapproved' }));
+    expect(within(dialog).queryByRole('heading', { name: 'Approved by' })).toBeNull();
+    expect(within(dialog).queryByText(/<.+@.+>/)).toBeNull();
   });
 
   it('omits every section the ticket has nothing for', async () => {
