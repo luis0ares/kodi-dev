@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { parseId, type SpecKind } from './spec/store.js';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { execRead } from './exec.js';
+import { writeFileAtomic } from './spec/files.js';
+import { hldRoot, parseId, resolveId, type SpecKind } from './spec/store.js';
 
 /**
  * The approval question: a single-choice AskUserQuestion whose text opens with
@@ -95,4 +99,207 @@ function kindName(kind: SpecKind): string {
 export function contentFingerprint(text: string): string {
   const body = text.replace(/\r\n/g, '\n').replace(/^---\n(?:[\s\S]*?\n)?---(?:\n|$)/, '');
   return createHash('sha256').update(body).digest('hex');
+}
+
+/** The folder of the approval store, inside the repository's common git dir. */
+export const APPROVAL_STORE = 'kodi-approvals';
+
+/** How long an approval token stays valid after it is written. */
+export const APPROVAL_TTL_MS = 10 * 60 * 1000;
+
+/** One approval token: `<ID>.<action>.json` in the store. */
+export interface ApprovalToken {
+  id: string;
+  action: ApprovalAction;
+  fingerprint: string;
+  answer: string;
+  created: string;
+  expires: string;
+  /** Kept for audit only; never checked. */
+  session_id: string;
+  /** Kept for audit only; never checked. */
+  tool_use_id: string;
+}
+
+export interface StoreDeps {
+  read?: (args: string[]) => string;
+  now?: () => Date;
+}
+
+/**
+ * The approval store of the repository `cwd` is in: `kodi-approvals` in the common
+ * git dir, so every worktree resolves the same folder. Undefined outside a repository.
+ */
+export function approvalStoreDir(cwd: string, read = execRead): string | undefined {
+  try {
+    const common = read([
+      'git',
+      '-C',
+      cwd,
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+    ]).trim();
+    return common ? join(common, APPROVAL_STORE) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function tokenFileName(id: string, action: ApprovalAction): string {
+  return `${id}.${action}.json`;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
+/** A token file read whole and valid, or undefined when it cannot be trusted. */
+function readToken(path: string, name: string): ApprovalToken | undefined {
+  let t: Partial<Record<keyof ApprovalToken, unknown>>;
+  try {
+    t = JSON.parse(readFileSync(path, 'utf-8'));
+  } catch {
+    return undefined;
+  }
+  if (!t || typeof t !== 'object') return undefined;
+  const strings = [
+    t.id,
+    t.action,
+    t.fingerprint,
+    t.answer,
+    t.created,
+    t.expires,
+    t.session_id,
+    t.tool_use_id,
+  ];
+  if (!strings.every((v) => typeof v === 'string' && v.length > 0)) return undefined;
+  const token = t as ApprovalToken;
+  if (!(APPROVAL_ACTIONS as readonly string[]).includes(token.action)) return undefined;
+  if (name !== tokenFileName(token.id, token.action)) return undefined;
+  if (!/^[0-9a-f]{64}$/.test(token.fingerprint)) return undefined;
+  if (!ISO.test(token.created) || !ISO.test(token.expires)) return undefined;
+  return token;
+}
+
+function isExpired(token: ApprovalToken, now: Date): boolean {
+  return Date.parse(token.expires) <= now.getTime();
+}
+
+/**
+ * Delete every expired or unreadable approval token in the store. Returns the names
+ * of the expired ones, so a check can say its token expired rather than vanished.
+ */
+export function cleanStore(dir: string, now = new Date()): string[] {
+  if (!existsSync(dir)) return [];
+  const expired: string[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(dir, name);
+    const token = readToken(path, name);
+    if (token && !isExpired(token, now)) continue;
+    rmSync(path, { force: true });
+    if (token) expired.push(name);
+  }
+  return expired;
+}
+
+/** A token for an approving answer, valid from `now` for the window. */
+export function newToken(fields: {
+  id: string;
+  action: ApprovalAction;
+  fingerprint: string;
+  answer: string;
+  session_id: string;
+  tool_use_id: string;
+  now?: Date;
+}): ApprovalToken {
+  const { now = new Date(), ...rest } = fields;
+  return {
+    id: rest.id,
+    action: rest.action,
+    fingerprint: rest.fingerprint,
+    answer: rest.answer,
+    created: now.toISOString(),
+    expires: new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(),
+    session_id: rest.session_id,
+    tool_use_id: rest.tool_use_id,
+  };
+}
+
+/** Write a token, replacing any earlier one for the same ID and action. */
+export function writeToken(dir: string, token: ApprovalToken): string {
+  const path = join(dir, tokenFileName(token.id, token.action));
+  writeFileAtomic(path, JSON.stringify(token, null, 2) + '\n');
+  return path;
+}
+
+export function deleteToken(dir: string, id: string, action: ApprovalAction): void {
+  rmSync(join(dir, tokenFileName(id, action)), { force: true });
+}
+
+/** The artifact or ticket file an ID names in the project `cwd` is in. */
+export function approvalTarget(cwd: string, id: string): string | undefined {
+  try {
+    return resolveId(hldRoot(cwd), id)?.path;
+  } catch {
+    return undefined;
+  }
+}
+
+export type ApprovalCheck = { ok: true; token: ApprovalToken } | { ok: false; message: string };
+
+/** The refusal for a move with no approval token. */
+export function missingApprovalMessage(id: string, action: ApprovalAction): string {
+  return (
+    `refused: ${id} needs the human's "${approvingLabel(action)}" on the approval question ` +
+    `(${action}). Ask it, then run this command again. If it was answered, the approval ` +
+    `hook recorded nothing: check it is wired (kodi upgrade).`
+  );
+}
+
+/**
+ * Whether a human-only move of `ref` may run: after the store is cleaned, its token
+ * must exist, name the same ID and action, be unexpired, and carry the fingerprint of
+ * the file as it is now. A fingerprint mismatch deletes the token. A passing check
+ * leaves the token in place; {@link consumeApproval} deletes it once the move is written.
+ */
+export function checkApproval(
+  cwd: string,
+  ref: string,
+  action: ApprovalAction,
+  deps: StoreDeps = {},
+): ApprovalCheck {
+  const id = parseId(ref)?.id ?? ref;
+  const refuse = (message: string): ApprovalCheck => ({ ok: false, message });
+  const dir = approvalStoreDir(cwd, deps.read);
+  if (!dir) return refuse(missingApprovalMessage(id, action));
+  const name = tokenFileName(id, action);
+  if (cleanStore(dir, deps.now?.()).includes(name)) {
+    return refuse(
+      `refused: the approval of ${id} (${action}) expired. Ask the approval question again.`,
+    );
+  }
+  const token = readToken(join(dir, name), name);
+  if (!token || token.id !== id || token.action !== action) {
+    return refuse(missingApprovalMessage(id, action));
+  }
+  const file = approvalTarget(cwd, id);
+  if (!file) return refuse(`refused: ${id} not found.`);
+  if (contentFingerprint(readFileSync(file, 'utf-8')) !== token.fingerprint) {
+    deleteToken(dir, id, action);
+    return refuse(
+      `refused: ${id} changed after the human approved it. Ask the approval question again.`,
+    );
+  }
+  return { ok: true, token };
+}
+
+/** Delete the token of a move once the move is written: a token is single-use. */
+export function consumeApproval(
+  cwd: string,
+  ref: string,
+  action: ApprovalAction,
+  deps: StoreDeps = {},
+): void {
+  const dir = approvalStoreDir(cwd, deps.read);
+  if (dir) deleteToken(dir, parseId(ref)?.id ?? ref, action);
 }
