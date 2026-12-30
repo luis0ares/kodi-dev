@@ -4,9 +4,11 @@ slug: release-2-1-0-and-regenerated-playgrounds
 name: Release 2.1.0 and regenerated playgrounds
 artifact: ticket
 type: task
-status: To review
+status: Done
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 11:23 (UTC-03:00)
+approved_by: LuisMSoares <luisedu.soares@outlook.com>
+approved_at: 2026-12-30 16:09 (UTC-03:00)
 open_questions: 0
 derived_from:
   - PRD-0010
