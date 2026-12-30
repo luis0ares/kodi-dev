@@ -56,9 +56,9 @@ open_questions: 0
 - Built: `kodi spec link` adds or removes a link, such as `--adr`; `kodi spec index` rewrites an HLD's Derived Artifacts table from the links (`src/spec/lifecycle.ts`, line 335; `src/spec/chain.ts`, line 124).
 - Built: `kodi spec set-status` allows `draft → review → approved → deprecated` and `review → draft`; an HLD goes `draft → approved` and back (`src/spec/lifecycle.ts`, line 255).
 - Built: leaving `draft` needs a clean lint and no open question; `approved` also needs every ADR in `related_adrs` approved, and, for an FDD, every PRD it derives from (`src/spec/lifecycle.ts`).
-- Built: `approved`, and reopening an HLD, require both `--human` and `KODI_HUMAN=1` (`src/human.ts`). The decision is ADR-0003.
+- Planned (HLD-0009): `approved`, and reopening an HLD, are refused without the human's answer to the mandatory approval question; on Approve a hook mints a one-use approval token that `kodi spec set-status` requires and consumes. The decision is ADR-0003 (to be superseded by HLD-0009's ADR).
 - Built: reopening an approved HLD leaves what derives from it as it is, and blocks new derived documents and tickets until it is approved again (`src/spec/lifecycle.ts`).
-- Built: `kodi spec supersede <old> --by <new>` names a replacement of the same kind for an approved PRD, FDD or ADR in `superseded_by`; it needs neither `--human` nor `KODI_HUMAN=1`; the old one stays `approved` until the replacement is approved, then becomes `deprecated`; `--cancel` withdraws a replacement that is not approved (`src/spec/lifecycle.ts`, lines 372-403).
+- Built: `kodi spec supersede <old> --by <new>` names a replacement of the same kind for an approved PRD, FDD or ADR in `superseded_by`; it needs no human approval; the old one stays `approved` until the replacement is approved, then becomes `deprecated`; `--cancel` withdraws a replacement that is not approved (`src/spec/lifecycle.ts`, lines 372-403).
 - Built: a document becomes `deprecated` only through the approval of its replacement (`src/spec/lifecycle.ts`).
 - Built: `kodi spec ready <HLD>` walks `derived_from` from the HLD and exits non-zero unless everything is `approved` with no open question; a `deprecated` artifact in the chain fails it (`src/spec/lifecycle.ts`, line 429; `src/spec/chain.ts`, line 25).
 - Built: `kodi tickets create` runs the check of `kodi spec ready`, so no ticket exists before the whole chain is approved (`src/providers/base.ts`, `src/spec/lifecycle.ts`, line 429).
@@ -110,7 +110,7 @@ open_questions: 0
 | Lint (`src/spec/lint.ts`) | Front-matter and section checks; the fix | existing |
 | Chain (`src/spec/chain.ts`) | The root HLD of an artifact, the chain of an HLD, the Derived Artifacts table | existing |
 | Context (`src/spec/context.ts`) | A ticket and what it cites | existing |
-| Human guard (`src/human.ts`) | Refuses a human-only step without `--human` and `KODI_HUMAN=1` | existing |
+| Human guard (`src/human.ts`) | Refuses a human-only step without the human's answer to the mandatory approval question | existing |
 
 ### Interactions
 
@@ -121,7 +121,7 @@ open_questions: 0
 | Lifecycle | Store | The next number and the file path |
 | Agent | Artifact file | The body only |
 | Agent | `kodi spec set-status` | `draft → review` |
-| Human | `kodi spec set-status` | `approved`, with `--human` and `KODI_HUMAN=1` |
+| Human | `kodi spec set-status` | `approved`, by answering the mandatory approval question |
 | `kodi spec set-status` | Lint and human guard | Lint findings, open questions, the human check |
 | `kodi tickets create` | `kodi spec ready` | The chain check before a ticket is created |
 
@@ -145,7 +145,7 @@ open_questions: 0
 | Category | Consideration |
 |---|---|
 | Determinism | The CLI computes every number from what exists; there is one `ADR-0007` in a project, whatever HLD folder holds it. |
-| Security | `approved`, and reopening an HLD, require both `--human` and `KODI_HUMAN=1`, so no single habit of an agent reaches them. |
+| Security | Only the human approves: `approved`, and reopening an HLD, are refused without the human's answer to the mandatory approval question. |
 | Integrity | `kodi spec lint` rejects any front-matter shape the CLI did not write; `--fix` rewrites only what the CLI owns. |
 | Integrity | A document is deprecated only through its replacement's approval, so an approved document is never left without a successor. |
 
@@ -194,7 +194,7 @@ C4Context
     System(spec, "Spec engine", "kodi spec")
     System_Ext(git, "git", "Author from git config")
     Rel(agent, spec, "Creates, lints, moves to review")
-    Rel(human, spec, "Approves with --human and KODI_HUMAN=1")
+    Rel(human, spec, "Approves by answering the approval question")
     Rel(spec, git, "Reads the author")
 ```
 
@@ -209,7 +209,7 @@ C4Container
         Container(life, "Lifecycle", "src/spec/lifecycle.ts", "Create, move, supersede, ready")
         Container(lint, "Lint", "src/spec/lint.ts", "Checks and fix")
         Container(chain, "Chain", "src/spec/chain.ts", "Root HLD, chain, Derived Artifacts")
-        Container(guard, "Human guard", "src/human.ts", "--human and KODI_HUMAN=1")
+        Container(guard, "Human guard", "src/human.ts", "Refuses a human-only step without the approval answer")
         ContainerDb(files, "HLD folders", "src/spec/store.ts", "One folder per HLD")
     }
     Rel(human, cmd, "Runs set-status approved")

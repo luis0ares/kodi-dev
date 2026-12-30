@@ -44,7 +44,7 @@ open_questions: 0
 - Built: `kodi init` installs the harness into a project and denies agents the raw board and PR commands (`src/commands/init.ts`, lines 157-185).
 - Built: a board web UI lives in `board/` and is served by the CLI (`board/package.json`).
 - Built: the artifact lifecycle gates every derivation on an approved HLD (`src/spec/lifecycle.ts`).
-- Built: a human-only step requires both `--human` and `KODI_HUMAN=1` (`src/human.ts`).
+- Planned (HLD-0009): a human-only step is refused without the human's answer to the mandatory approval question; the session asks it, and on Approve a hook mints a one-use approval token that the CLI requires and consumes.
 - Built: the board providers are `local` and `azure`; `github` is refused (`src/config.ts`, lines 177-192).
 
 ## 3. Goals and Non-Goals
@@ -104,7 +104,7 @@ open_questions: 0
 | Session and agents | `kodi` CLI | Artifact, ticket and pull request operations |
 | `kodi` CLI | Ticket board | Ticket reads and writes |
 | `kodi` CLI | Pull request host | Pull requests |
-| Human | `kodi` CLI | Approvals, with `--human` and `KODI_HUMAN=1` |
+| Human | `kodi` CLI | Approvals, by answering the mandatory approval question |
 
 ## 6. External Dependencies and Integrations
 
@@ -129,7 +129,7 @@ open_questions: 0
 | Category | Consideration |
 |---|---|
 | Availability | Every hand-off is a durable artifact; a command can be re-run or resumed after a `/clear` or `/compact`. |
-| Security | Agents cannot reach the board or a pull request except through the CLI. A human-only step is refused unless both `--human` and `KODI_HUMAN=1` are present. |
+| Security | Agents cannot reach the board or a pull request except through the CLI. A human-only step is refused without the human's answer to the mandatory approval question. |
 | Security | The reviewer checks each ticket's diff for security breaches. |
 | Determinism | The CLI is deterministic: it creates every artifact, picks its number and writes its front matter. |
 | Performance | The full gate can take hours, so the flow runs only the checks scoped to what a ticket changes. |
@@ -157,7 +157,7 @@ open_questions: 0
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | An agent touches the board or a pull request directly | Low | High | `kodi init` denies agents the raw board and PR commands. |
-| An agent approves its own work | Low | High | Approval requires both `--human` and `KODI_HUMAN=1`; the session gives the command and never runs it. |
+| An agent approves its own work | Low | High | Only the human approves; the human-only step is refused without the human's answer to the mandatory approval question (ADR-0003, to be superseded by HLD-0009's ADR). |
 
 ## 11. Derived Artifacts
 
@@ -184,7 +184,7 @@ C4Context
     System_Ext(npm, "npm registry", "Distributes kodi-dev")
     Rel(human, claude, "Runs phase commands in")
     Rel(claude, kodi, "Loads the harness, calls the CLI")
-    Rel(human, kodi, "Approves with --human")
+    Rel(human, kodi, "Approves by answering the approval question")
     Rel(kodi, board, "Reads and writes tickets")
     Rel(kodi, prhost, "Opens pull requests")
     Rel(npm, kodi, "Distributes")

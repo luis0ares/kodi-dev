@@ -58,7 +58,7 @@ open_questions: 0
 - Built: `subtask promote` turns a sub task too big to be one into a ticket of its own, and the original ticket then depends on the new one (`src/providers/base.ts`, lines 637-690).
 - Built: `Pending → In progress` needs every ticket in `depends_on` `Done`; `kodi tickets start` refuses before any branch is cut (`src/commands/tickets.ts`, lines 251-260; `src/providers/base.ts`, lines 553-564).
 - Built: `In progress → To review` needs every sub task `done` or promoted; `kodi tickets hand-off` and `kodi tickets set-status` both check it (`src/providers/base.ts`, lines 573-578).
-- Built: `To review → Done` needs a human: `--human` and `KODI_HUMAN=1`, as ADR-0003 decides (`src/commands/tickets.ts`, line 213).
+- Planned (HLD-0009): `To review → Done` needs a human: it is refused without the human's answer to the mandatory approval question; on Approve a hook mints a one-use approval token that `kodi tickets set-status` requires and consumes, as ADR-0003 (to be superseded by HLD-0009's ADR) decides.
 - Built: `kodi tickets hand-off` moves a ticket to `To review` and is the close on `local`; on `azure` the close is `kodi pr create`, which belongs to the "Pull requests" HLD (`src/commands/tickets.ts`, lines 359-375).
 - Built: `kodi tickets start` moves a ticket to `In progress` and, on `azure`, assigns it to you (`src/commands/tickets.ts`, lines 222-289).
 - Built: `start` always cuts or reuses a `slice/<key>` branch, the key in lower case (`slice/task-0012`); one ticket, one branch (`src/git.ts`, lines 14 and 49-50).
@@ -140,7 +140,7 @@ open_questions: 0
 | Azure provider | Azure DevOps Boards through `az` | Issues, Tasks, Predecessor links, statuses, iterations |
 | `kodi tickets start` | Slice git | The ticket key, `sourceBranch`, `worktreesDir`, `--worktree`, `--push` |
 | Slice git | git | Branch, worktree and push commands at the project root |
-| Human | `kodi tickets set-status` | `Done`, with `--human` and `KODI_HUMAN=1` |
+| Human | `kodi tickets set-status` | `Done`, by answering the mandatory approval question |
 
 ## 6. External Dependencies and Integrations
 
@@ -167,7 +167,7 @@ open_questions: 0
 | Category | Consideration |
 |---|---|
 | Security | Auth is inherited from the logged-in `az` CLI; kodi never stores credentials. |
-| Security | A move to `Done` requires both `--human` and `KODI_HUMAN=1`. |
+| Security | Only the human moves a ticket to `Done`: the move is refused without the human's answer to the mandatory approval question. |
 | Safety | Every remote board mutation and branch step is a dry run unless `--yes`, so a mistaken call changes nothing. |
 | Performance | Listings stop at the `Done` column, the one column that only grows; on `azure` the filter runs inside the WIQL. |
 | Integrity | On `azure` the file wins on content and Boards alone holds status, so each fact has one home. |
@@ -223,7 +223,7 @@ C4Context
     System_Ext(boards, "Azure DevOps Boards", "Status on the azure provider")
     System_Ext(git, "git", "Slice branches and worktrees")
     Rel(agent, tickets, "Creates, starts, hands off")
-    Rel(human, tickets, "Sets Done with --human and KODI_HUMAN=1")
+    Rel(human, tickets, "Approves Done by answering the approval question")
     Rel(tickets, boards, "Mirrors tickets through az")
     Rel(tickets, git, "Cuts slice branches")
 ```
@@ -259,7 +259,7 @@ stateDiagram-v2
     [*] --> Pending: kodi tickets create, chain ready
     Pending --> InProgress: start, every dependency Done
     InProgress --> ToReview: hand-off, every sub task done or promoted
-    ToReview --> Done: human, --human and KODI_HUMAN=1
+    ToReview --> Done: human answers the approval question
 ```
 
 ## 13. Open Questions

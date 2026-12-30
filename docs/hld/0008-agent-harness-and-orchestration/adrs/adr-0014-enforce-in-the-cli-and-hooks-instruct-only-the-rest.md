@@ -4,13 +4,13 @@ slug: enforce-in-the-cli-and-hooks-instruct-only-the-rest
 name: Enforce in the CLI and hooks, instruct only the rest
 artifact: adr
 type: lightweight
-status: approved
+status: deprecated
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 21:55 (UTC-03:00)
 open_questions: 0
 derived_from:
   - HLD-0008
-superseded_by:
+superseded_by: ADR-0017
 ---
 
 # Enforce in the CLI and hooks, instruct only the rest

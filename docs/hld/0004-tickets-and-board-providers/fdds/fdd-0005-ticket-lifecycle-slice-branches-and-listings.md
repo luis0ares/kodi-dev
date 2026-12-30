@@ -4,7 +4,7 @@ slug: ticket-lifecycle-slice-branches-and-listings
 name: Ticket lifecycle, slice branches and listings
 artifact: fdd
 type: module
-status: approved
+status: deprecated
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 21:06 (UTC-03:00)
 open_questions: 0
@@ -17,7 +17,7 @@ related_adrs:
   - ADR-0006
   - ADR-0008
   - ADR-0009
-superseded_by:
+superseded_by: FDD-0015
 ---
 
 # Ticket lifecycle, slice branches and listings
