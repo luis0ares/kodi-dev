@@ -31,9 +31,13 @@ export function readNote(notes: string | undefined): { parallel: boolean; text: 
   return { parallel, text: parallel ? trimmed.replace(PARALLEL, '').trim() : trimmed };
 }
 
-/** The note on one line with its backticks removed. */
+/** The note on one line, with its bold markers and backticks removed. */
 export function notePreview(text: string): string {
-  return text.replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 const NO_IDS = new Set<string>();

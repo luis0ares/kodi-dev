@@ -121,6 +121,7 @@ describe('status rules', () => {
 
   it('previews the note on one line without backticks', () => {
     expect(notePreview('run `pnpm build`\n  then\tgo')).toBe('run pnpm build then go');
+    expect(notePreview('**Careful** run X')).toBe('Careful run X');
   });
 });
 
@@ -256,8 +257,9 @@ describe('SubTaskTimeline', () => {
     const r = row('ST-02');
     const control = within(r).getByRole('button');
     expect(control).toHaveAttribute('aria-expanded', 'false');
+    // Bold is drawn in the open note, so the preview shows its words without the asterisks.
     expect(r.querySelector('[data-preview]')).toHaveTextContent(
-      'Runs **pnpm build** then kodi upgrade',
+      /^Runs pnpm build then kodi upgrade$/,
     );
     expect(r.querySelector('[data-preview]')).toHaveClass('truncate');
     expect(r.querySelector('[data-chevron]')).toHaveAttribute('data-chevron', 'closed');

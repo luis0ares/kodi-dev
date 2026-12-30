@@ -54,7 +54,11 @@ function toSubTask(raw: unknown): SubTask {
   };
 }
 
-/** The cited documents of an answer; an entry without a document ID, a name or a status is dropped, and so is a repeated ID. */
+/**
+ * The cited documents of an answer. An entry is dropped when its ID is not a document
+ * ID, when its name or status is not a string (an empty string is kept), or when its
+ * ID repeats one already taken.
+ */
 function toCited(raw: unknown): CitedDocument[] {
   const cited: CitedDocument[] = [];
   for (const entry of list(raw)) {
