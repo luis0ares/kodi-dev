@@ -1,14 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -145,17 +137,15 @@ describe('the board of a project', () => {
       /prd-0001[^/]*\.md$/.test(f),
     );
     expect(file).toBeDefined();
+    // A folder under the document's file name: no reader gets past it, root included.
     const path = join(docs, file!);
-    chmodSync(path, 0o000);
-    try {
-      const model = await boardModel(p.dir);
-      expect(model.error).toBeUndefined();
-      const [ticket] = model.columns[0].tickets;
-      expect(ticket.key).toBe('TASK-0001');
-      expect(ticket.cited).toEqual([]);
-    } finally {
-      chmodSync(path, 0o644);
-    }
+    rmSync(path);
+    mkdirSync(path);
+    const model = await boardModel(p.dir);
+    expect(model.error).toBeUndefined();
+    const [ticket] = model.columns[0].tickets;
+    expect(ticket.key).toBe('TASK-0001');
+    expect(ticket.cited).toEqual([]);
   });
 
   it('leaves out slug, author and created when the ticket does not carry them', async () => {

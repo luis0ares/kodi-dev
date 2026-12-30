@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getArtifact } from '@/app/actions/board';
 import type { ArtifactBlock, ArtifactResult, ArtifactView } from '@/lib/tickets/types';
 import { MermaidDiagram } from './MermaidDiagram';
+import { SheetHistoryBar } from './SheetHistoryBar';
 import type { ArtifactHistory } from './useArtifactHistory';
 import { usePageScrollLock } from './usePageScrollLock';
 
@@ -378,44 +379,7 @@ export function ArtifactSheet({
           </header>
         ) : (
           <header className="flex flex-wrap items-center gap-2 border-b border-base-300 px-4 py-2">
-            <button
-              type="button"
-              className="btn btn-square btn-ghost btn-sm"
-              onClick={nav.back}
-              disabled={!nav.canBack}
-              aria-label="Back"
-              title="Back"
-            >
-              ←
-            </button>
-            <button
-              type="button"
-              className="btn btn-square btn-ghost btn-sm"
-              onClick={nav.forward}
-              disabled={!nav.canForward}
-              aria-label="Forward"
-              title="Forward"
-            >
-              →
-            </button>
-            <span className="text-xs opacity-60">
-              {nav.at + 1} / {nav.history.length}
-            </span>
-            <nav aria-label="History" className="ml-2 flex flex-wrap items-center gap-1">
-              {nav.history.map((id, i) => (
-                <span key={i} className="flex items-center gap-1">
-                  {i > 0 && <span className="text-xs opacity-40">›</span>}
-                  <button
-                    type="button"
-                    onClick={() => nav.jump(i)}
-                    aria-current={i === nav.at ? 'page' : undefined}
-                    className={`rounded px-1.5 py-0.5 font-mono text-xs ${i === nav.at ? 'bg-neutral text-neutral-content' : 'opacity-60 hover:opacity-100'}`}
-                  >
-                    {id}
-                  </button>
-                </span>
-              ))}
-            </nav>
+            <SheetHistoryBar nav={nav} label="History" />
             <button
               ref={closeRef}
               type="button"

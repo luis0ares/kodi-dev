@@ -18,6 +18,7 @@ import type { BoardTicket, CitedDocument } from '@/lib/tickets/types';
 import { IdLink, Inline, TicketChip, type TicketLinks } from './ArtifactSheet';
 import { StatusDot } from './Documents';
 import { CheckIcon, LinkIcon, LockIcon } from './icons';
+import { SheetHistoryBar } from './SheetHistoryBar';
 import { SubTaskTimeline } from './SubTaskTimeline';
 import { blockingDependencies, hasText, requirementLead, safeHttpUrl } from './ui';
 import type { SheetHistory } from './useArtifactHistory';
@@ -185,47 +186,7 @@ export function TicketSheet({
         className="fixed top-0 right-0 bottom-0 z-50 flex w-[80%] min-w-80 flex-col border-l border-base-300 bg-base-100 shadow-2xl max-sm:w-full max-sm:min-w-0"
       >
         <header className="flex flex-wrap items-center gap-1 border-b border-base-300 px-3 py-2">
-          <button
-            type="button"
-            className="btn btn-square btn-ghost btn-sm"
-            onClick={nav.back}
-            disabled={!nav.canBack}
-            aria-label="Back"
-            title="Back"
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            className="btn btn-square btn-ghost btn-sm max-sm:hidden"
-            onClick={nav.forward}
-            disabled={!nav.canForward}
-            aria-label="Forward"
-            title="Forward"
-          >
-            →
-          </button>
-          <span className="mx-1.5 text-xs opacity-60">
-            {nav.at + 1} / {nav.history.length}
-          </span>
-          <nav
-            aria-label="Ticket trail"
-            className="flex flex-wrap items-center gap-1 max-sm:hidden"
-          >
-            {nav.history.map((key, i) => (
-              <span key={i} className="flex items-center gap-1">
-                {i > 0 && <span className="text-xs opacity-40">›</span>}
-                <button
-                  type="button"
-                  onClick={() => nav.jump(i)}
-                  aria-current={i === nav.at ? 'page' : undefined}
-                  className={`rounded px-1.5 py-0.5 font-mono text-xs ${i === nav.at ? 'bg-neutral text-neutral-content' : 'opacity-60 hover:opacity-100'}`}
-                >
-                  {key}
-                </button>
-              </span>
-            ))}
-          </nav>
+          <SheetHistoryBar nav={nav} label="Ticket trail" compact />
           <button
             type="button"
             onClick={copyLink}
