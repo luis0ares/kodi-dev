@@ -4,7 +4,7 @@ slug: approve-by-answering-cli-skills-and-laws-switch
 name: "Approve by answering: CLI, skills and laws switch"
 artifact: ticket
 type: task
-status: Pending
+status: Done
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 11:23 (UTC-03:00)
 open_questions: 0
@@ -143,16 +143,16 @@ depends_on:
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
-| ST-01 | Add approved_by and approved_at to the front-matter schemas | todo | src/templates/registry.ts (FRONT_MATTER_FIELDS and the ticket fields), src/templates/hld.ts, src/templates/prd/base.ts, src/templates/fdd/base.ts, src/templates/adr/full.ts, src/templates/adr/lightweight.ts, src/templates/ticket.ts, src/spec/lint.ts: optional; accepted on approved or deprecated, rejected on draft or review |
-| ST-02 | Build the approver fields from git | todo | src/approval.ts: `Full Name <email>` from git config, `approved_at` in the format of `created` (formatCreated in src/spec/lifecycle.ts); unset identity refuses before anything is written, token kept; author pattern at src/commands/spec.ts lines 51-56 |
-| ST-03 | Require the approval token in the document lifecycle | todo | src/spec/lifecycle.ts: replace mustBeHuman/proof with the K1 check (approve or reopen) before the preconditions; write status plus approver; remove approver on reopen; consume after the write. src/commands/spec.ts: drop the `--human` option and HUMAN_ENV |
-| ST-04 | Require the approval token for Done | todo | src/commands/tickets.ts: drop `--human`, HUMAN_ENV and assertDoneConfirmed; run the check for `done`, consume after the move; src/providers/local.ts or src/providers/base.ts writes the approver on local; src/providers/azure.ts writes none |
-| ST-05 | Remove the human guard | todo | src/human.ts (delete), tests/done-policy.test.ts (delete or replace with the token refusal) |
-| ST-06 | Show the approver on the board ticket view | todo | parallel: src/board-data.ts (BoardTicket, toBoardTicket), board/lib/tickets/types.ts, board/lib/data.ts, board/app/components/TicketModal.tsx; local tickets only |
-| ST-07 | Rewrite session Law 2 and the everyday flow | todo | parallel: src/bootstrap.ts lines 65-66 and 81-101 |
-| ST-08 | Make the skills ask the approval question | todo | parallel: assets/skills/kodi-plan/SKILL.md (git-identity check before plan-investigator; HLD and derived approvals; Change it loops), assets/skills/kodi-clarify/SKILL.md, assets/skills/kodi-discover/SKILL.md, assets/skills/kodi-reconciliate/SKILL.md, assets/skills/kodi-build/SKILL.md (Done question; Change it adds a sub task), assets/skills/kodi-cli/SKILL.md, assets/skills/kodi-cli/references/lifecycle.md, assets/skills/kodi-cli/references/tickets.md, assets/skills/kodi-cli/references/hld.md, assets/agents/planning/plan-writer.md (revise on Change it) |
-| ST-09 | Describe the approval question in the README | todo | parallel: README.md line 103 and the flow section; state the threat model as it is |
-| ST-10 | Move the tests to approval tokens | todo | tests/helpers/spec-project.ts and tests/tickets-commands.test.ts (approve through a token in the temp repo's store), tests/spec-lifecycle.test.ts, tests/spec-commands.test.ts, tests/spec-lint.test.ts, tests/local-tickets.test.ts, tests/azure-tickets.test.ts, tests/board-data.test.ts, board/test/data.test.ts: no token, expired, other ID or action, changed content, unset git identity, approver written and cleared |
+| ST-01 | Add approved_by and approved_at to the front-matter schemas | done | src/templates/registry.ts (FRONT_MATTER_FIELDS and the ticket fields), src/templates/hld.ts, src/templates/prd/base.ts, src/templates/fdd/base.ts, src/templates/adr/full.ts, src/templates/adr/lightweight.ts, src/templates/ticket.ts, src/spec/lint.ts: optional; accepted on approved or deprecated, rejected on draft or review |
+| ST-02 | Build the approver fields from git | done | src/approval.ts: `Full Name <email>` from git config, `approved_at` in the format of `created` (formatCreated in src/spec/lifecycle.ts); unset identity refuses before anything is written, token kept; author pattern at src/commands/spec.ts lines 51-56 |
+| ST-03 | Require the approval token in the document lifecycle | done | src/spec/lifecycle.ts: replace mustBeHuman/proof with the K1 check (approve or reopen) before the preconditions; write status plus approver; remove approver on reopen; consume after the write. src/commands/spec.ts: drop the `--human` option and HUMAN_ENV |
+| ST-04 | Require the approval token for Done | done | src/commands/tickets.ts: drop `--human`, HUMAN_ENV and assertDoneConfirmed; run the check for `done`, consume after the move; src/providers/local.ts or src/providers/base.ts writes the approver on local; src/providers/azure.ts writes none |
+| ST-05 | Remove the human guard | done | src/human.ts (delete), tests/done-policy.test.ts (delete or replace with the token refusal) |
+| ST-06 | Show the approver on the board ticket view | done | parallel: src/board-data.ts (BoardTicket, toBoardTicket), board/lib/tickets/types.ts, board/lib/data.ts, board/app/components/TicketModal.tsx; local tickets only |
+| ST-07 | Rewrite session Law 2 and the everyday flow | done | parallel: src/bootstrap.ts lines 65-66 and 81-101 |
+| ST-08 | Make the skills ask the approval question | done | parallel: assets/skills/kodi-plan/SKILL.md (git-identity check before plan-investigator; HLD and derived approvals; Change it loops), assets/skills/kodi-clarify/SKILL.md, assets/skills/kodi-discover/SKILL.md, assets/skills/kodi-reconciliate/SKILL.md, assets/skills/kodi-build/SKILL.md (Done question; Change it adds a sub task), assets/skills/kodi-cli/SKILL.md, assets/skills/kodi-cli/references/lifecycle.md, assets/skills/kodi-cli/references/tickets.md, assets/skills/kodi-cli/references/hld.md, assets/agents/planning/plan-writer.md (revise on Change it) |
+| ST-09 | Describe the approval question in the README | done | parallel: README.md line 103 and the flow section; state the threat model as it is |
+| ST-10 | Move the tests to approval tokens | done | tests/helpers/spec-project.ts and tests/tickets-commands.test.ts (approve through a token in the temp repo's store), tests/spec-lifecycle.test.ts, tests/spec-commands.test.ts, tests/spec-lint.test.ts, tests/local-tickets.test.ts, tests/azure-tickets.test.ts, tests/board-data.test.ts, board/test/data.test.ts: no token, expired, other ID or action, changed content, unset git identity, approver written and cleared |
 
 ## 5. Technical Notes
 
