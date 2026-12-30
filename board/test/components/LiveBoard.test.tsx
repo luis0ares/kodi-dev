@@ -2,7 +2,7 @@
 
 // LiveBoard — the CLIENT live-wiring wrapper.
 //
-// This slice is the FUNCTIONAL transport: the browser opens a same-origin
+// The FUNCTIONAL transport: the browser opens a same-origin
 // EventSource to the project's event stream, and on each bare `change` trigger it refetches the
 // model via the getBoard() server action and re-renders the pure <Board> — a
 // plain re-render, no page refresh, no Board remount. This suite proves exactly

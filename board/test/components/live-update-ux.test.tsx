@@ -2,14 +2,14 @@
 
 // live-update-ux — the live-update UX polish suite.
 //
-// This slice sits ON TOP of the SSE transport: a move is detected by
+// The polish sits ON TOP of the SSE transport: a move is detected by
 // ticket.key, the landed card runs a FLIP + a one-shot arrival highlight, and a
 // SINGLE polite ARIA-live region announces the move. This file drives the REAL
 // integrated live path (LiveBoard + a fake EventSource + a mocked getBoard) so the
 // polish is exercised through the same render pipeline the browser uses — mirroring
 // the existing LiveBoard.test.tsx patterns (FakeEventSource / column()).
 //
-// jsdom scope (per the ticket): we assert CLASSES / ATTRIBUTES / live-region TEXT /
+// jsdom scope: we assert CLASSES / ATTRIBUTES / live-region TEXT /
 // STATE / TIMERS — never pixels. jsdom's getBoundingClientRect returns zeros, so the
 // FLIP produces no measurable slide; that is expected and does not weaken the checks
 // below (the arrival marker is the observable proxy that "the move was detected by
