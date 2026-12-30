@@ -1,15 +1,34 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  approvalStoreDir,
+  checkApproval,
+  contentFingerprint,
+  newToken,
+  writeToken,
+} from '../src/approval.js';
+import {
+  approvalHook,
   formatFile,
   guardAdr,
+  guardApproval,
   guardPush,
   isApproved,
   parsePushes,
   stopGate,
+  type HookInput,
 } from '../src/hooks.js';
+import { approvalProject, documentText } from './helpers/approval-project.js';
 import { gitRepo } from './helpers/git-repo.js';
 
 let dir: string;
@@ -183,5 +202,335 @@ describe('format', () => {
       { run: (c) => (commands.push(c), { code: 0, output: '' }) },
     );
     expect(commands).toEqual([]);
+  });
+});
+
+/** A recorded AskUserQuestion payload, read fresh so a test may change its copy. */
+function payload(name: 'pre-tool-use' | 'pre-tool-use-prefilled' | 'post-tool-use'): any {
+  const url = new URL(`./fixtures/ask-user-question/${name}.json`, import.meta.url);
+  return JSON.parse(readFileSync(url, 'utf-8'));
+}
+
+const APPROVAL_TEXT = () => payload('post-tool-use').tool_input.questions[0].question as string;
+
+describe('recorded AskUserQuestion payload', () => {
+  const question = ['header', 'multiSelect', 'options', 'question'];
+  const top = ['cwd', 'hook_event_name', 'session_id', 'tool_input', 'tool_name', 'tool_use_id'];
+
+  it('keeps the shape the approval hooks read', () => {
+    const post = payload('post-tool-use');
+    expect(Object.keys(post).sort()).toEqual([...top, 'tool_response', 'transcript_path'].sort());
+    expect(post).toMatchObject({ hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion' });
+    expect(Object.keys(post.tool_input).sort()).toEqual(['annotations', 'answers', 'questions']);
+    expect(Object.keys(post.tool_response).sort()).toEqual(['annotations', 'answers', 'questions']);
+    expect(Object.keys(post.tool_response.questions[0]).sort()).toEqual(question);
+    expect(Object.keys(post.tool_response.questions[0].options[0]).sort()).toEqual([
+      'description',
+      'label',
+    ]);
+    expect(post.tool_response.answers).toEqual({ [APPROVAL_TEXT()]: 'Approve' });
+  });
+
+  it('carries no answers before the question, unless they were pre-filled', () => {
+    const pre = payload('pre-tool-use');
+    expect(Object.keys(pre).sort()).toEqual([...top, 'transcript_path'].sort());
+    expect(pre.hook_event_name).toBe('PreToolUse');
+    expect(pre.tool_input.answers).toBeUndefined();
+    expect(payload('pre-tool-use-prefilled').tool_input.answers).toEqual({
+      [APPROVAL_TEXT()]: 'Approve',
+    });
+  });
+});
+
+describe('guard-approval', () => {
+  const call = (over: (p: any) => void = () => {}) => {
+    const p = payload('pre-tool-use');
+    over(p);
+    return p as HookInput;
+  };
+  const question = (p: any) => p.tool_input.questions[0];
+
+  it('lets a well-formed approval question with no answer through', () => {
+    expect(guardApproval(payload('pre-tool-use'))).toEqual({ code: 0 });
+  });
+
+  it('refuses an approval question that arrives with its answer filled in', () => {
+    expect(guardApproval(payload('pre-tool-use-prefilled'))).toEqual({
+      code: 2,
+      stderr:
+        'refused: the approval question for HLD-0001 arrived with its answer filled in. ' +
+        'Ask it with no answer; only the human answers it.',
+    });
+    const declined = call((p) => (p.tool_input.answers = { [question(p).question]: 'Not now' }));
+    expect(guardApproval(declined).code).toBe(2);
+  });
+
+  it('lets pre-filled answers to ordinary questions through', () => {
+    const p = call((x) => {
+      x.tool_input.questions = [{ question: 'Which DB?', header: 'DB', options: [] }];
+      x.tool_input.answers = { 'Which DB?': 'Postgres' };
+    });
+    expect(guardApproval(p).code).toBe(0);
+  });
+
+  it.each([
+    ['an unknown action', (q: any) => (q.question = q.question.replace('approve', 'ship'))],
+    ['an ID of the wrong kind', (q: any) => (q.question = q.question.replace('HLD', 'TASK'))],
+    ['no approving option', (q: any) => (q.options = q.options.slice(1))],
+    ['multi-select on', (q: any) => (q.multiSelect = true)],
+  ])('refuses a malformed approval question: %s', (_what, change) => {
+    const res = guardApproval(call((p) => change(question(p))));
+    expect(res.code).toBe(2);
+    expect(res.stderr).toMatch(
+      /^refused: the approval question for \S+ is not in kodi's format: .+\. See the kodi-cli skill\.$/,
+    );
+    expect(res.stderr).not.toMatch(/--human|KODI_HUMAN/);
+  });
+
+  it('fails closed on a call it cannot read', () => {
+    for (const input of [{}, call((p) => delete p.tool_input.questions)]) {
+      const res = guardApproval(input);
+      expect(res.code).toBe(2);
+      expect(res.stderr).toContain('kodi approval guard');
+    }
+  });
+
+  it('answers only for the question tool', () => {
+    expect(guardApproval({ tool_name: 'Bash', tool_input: { command: 'ls' } }).code).toBe(0);
+  });
+});
+
+describe('approval hook', () => {
+  let project: ReturnType<typeof approvalProject>;
+  let store: string;
+  const T0 = new Date('2026-12-30T12:00:00.000Z');
+  const now = () => T0;
+  const token = (name: string) => JSON.parse(readFileSync(join(store, name), 'utf-8'));
+  const tokens = () => (existsSync(store) ? readdirSync(store).sort() : []);
+
+  /** The recorded PostToolUse payload, run in the project, with `answer` as the human's. */
+  const answered = (answer?: string, over: (p: any) => void = () => {}) => {
+    const p = payload('post-tool-use');
+    p.cwd = project.dir;
+    if (answer !== undefined) p.tool_response.answers[APPROVAL_TEXT()] = answer;
+    over(p);
+    return p as HookInput;
+  };
+
+  /** Rewrite the recorded approval question for `action` and `id`. */
+  const asking = (action: string, id: string, labels: string[]) => (p: any) => {
+    const text = APPROVAL_TEXT();
+    const q = {
+      ...p.tool_response.questions[0],
+      question: text.replace('approve HLD-0001', `${action} ${id}`),
+      header: id,
+      options: labels.map((label) => ({ label, description: label })),
+    };
+    p.tool_input.questions = p.tool_response.questions = [q];
+    p.tool_response.answers = { [q.question]: p.tool_response.answers[text] };
+  };
+
+  beforeEach(() => {
+    project = approvalProject();
+    store = approvalStoreDir(project.dir)!;
+  });
+  afterEach(() => rmSync(project.dir, { recursive: true, force: true }));
+
+  it('writes the approval token from the recorded answer', () => {
+    expect(approvalHook(answered(), { now })).toEqual({ code: 0 });
+    expect(token('HLD-0001.approve.json')).toEqual({
+      id: 'HLD-0001',
+      action: 'approve',
+      fingerprint: contentFingerprint(project.read('HLD-0001')),
+      answer: 'Approve',
+      created: '2026-12-30T12:00:00.000Z',
+      expires: '2026-12-30T12:10:00.000Z',
+      session_id: '00000000-0000-0000-0000-000000000000',
+      tool_use_id: 'toolu_00000000000000000000000000',
+    });
+    expect(checkApproval(project.dir, 'HLD-0001', 'approve', { now }).ok).toBe(true);
+  });
+
+  it('reads the human answer from the tool result, not a pre-filled input', () => {
+    const p = answered('Not now (Recommended)', (x) => (x.tool_input.answers = {}));
+    expect(approvalHook(p, { now }).code).toBe(0);
+    expect(tokens()).toEqual([]);
+    const forged = answered('Not now (Recommended)');
+    forged.tool_input!.answers = { [APPROVAL_TEXT()]: 'Approve' };
+    approvalHook(forged, { now });
+    expect(tokens()).toEqual([]);
+  });
+
+  it('replaces an earlier token: the latest answer wins', () => {
+    approvalHook(answered(), { now });
+    const later = () => new Date(T0.getTime() + 5 * 60_000);
+    approvalHook(
+      answered(undefined, (p) => (p.tool_use_id = 'toolu_second')),
+      { now: later },
+    );
+    expect(token('HLD-0001.approve.json')).toMatchObject({
+      tool_use_id: 'toolu_second',
+      expires: '2026-12-30T12:15:00.000Z',
+    });
+  });
+
+  it.each(['Not now (Recommended)', 'Change it', 'Approve it, please', 'approve'])(
+    'deletes the pending token on any other answer: %j',
+    (answer) => {
+      approvalHook(answered(), { now });
+      expect(tokens()).toEqual(['HLD-0001.approve.json']);
+      expect(approvalHook(answered(answer), { now })).toEqual({ code: 0 });
+      expect(tokens()).toEqual([]);
+    },
+  );
+
+  it('approves a reopen only on "Reopen", and "Reopen" approves nothing else', () => {
+    approvalHook(answered('Reopen', asking('reopen', 'HLD-0001', ['Reopen', 'Not now'])), { now });
+    expect(token('HLD-0001.reopen.json')).toMatchObject({ action: 'reopen', answer: 'Reopen' });
+    approvalHook(answered('Not now', asking('reopen', 'HLD-0001', ['Reopen', 'Not now'])), { now });
+    expect(tokens()).toEqual([]);
+    approvalHook(answered('Reopen'), { now });
+    expect(tokens()).toEqual([]);
+  });
+
+  it('writes a done token for a ticket, fingerprinting the ticket file', () => {
+    approvalHook(answered('Approve', asking('done', 'TASK-0001', ['Approve', 'Not now'])), { now });
+    expect(token('TASK-0001.done.json')).toMatchObject({
+      fingerprint: contentFingerprint(project.read('TASK-0001')),
+    });
+  });
+
+  it('handles every approval question of the call, each with its own answer', () => {
+    const p: any = answered();
+    const prd = { ...p.tool_response.questions[0] };
+    prd.question = APPROVAL_TEXT().replace('HLD-0001', 'PRD-0001');
+    prd.header = 'PRD-0001';
+    const ordinary = { question: 'Lunch?', header: 'Lunch', options: [], multiSelect: false };
+    p.tool_response.questions.push(prd, ordinary);
+    p.tool_response.answers[prd.question] = 'Approve';
+    p.tool_response.answers['Lunch?'] = 'Approve';
+    expect(approvalHook(p, { now }).code).toBe(0);
+    expect(tokens()).toEqual(['HLD-0001.approve.json', 'PRD-0001.approve.json']);
+  });
+
+  it('cleans expired and unreadable tokens each time it opens the store', () => {
+    const old = new Date(T0.getTime() - 11 * 60_000);
+    writeToken(
+      store,
+      newToken({
+        id: 'PRD-0001',
+        action: 'approve',
+        fingerprint: contentFingerprint(project.read('PRD-0001')),
+        answer: 'Approve',
+        session_id: 's',
+        tool_use_id: 't',
+        now: old,
+      }),
+    );
+    writeFileSync(join(store, 'ADR-0001.approve.json'), 'garbage');
+    approvalHook(answered('Not now (Recommended)'), { now });
+    expect(tokens()).toEqual([]);
+  });
+
+  it('refuses, naming itself, when the answer cannot be read, and records nothing', () => {
+    approvalHook(answered(), { now });
+    const unreadable = [
+      answered(undefined, (p) => delete p.tool_response.answers),
+      answered(undefined, (p) => (p.tool_response.answers = {})),
+      answered(undefined, (p) => (p.tool_response.answers[APPROVAL_TEXT()] = ['Approve'])),
+      answered(undefined, (p) => delete p.session_id),
+      answered(undefined, (p) => (p.tool_use_id = '')),
+    ];
+    for (const p of unreadable) {
+      expect(approvalHook(p, { now })).toEqual({
+        code: 2,
+        stderr:
+          "kodi approval hook: could not read the human's answer; no approval recorded. " +
+          'The Claude Code payload may have changed; a kodi release fixes it.',
+      });
+      expect(tokens()).toEqual([]);
+    }
+    expect(approvalHook({}, { now }).code).toBe(2);
+  });
+
+  it('refuses, naming itself, an ID with no file, and records nothing', () => {
+    const res = approvalHook(answered('Approve', asking('approve', 'ADR-0009', ['Approve'])), {
+      now,
+    });
+    expect(res).toEqual({
+      code: 2,
+      stderr: 'kodi approval hook: ADR-0009 not found; no approval recorded.',
+    });
+    expect(tokens()).toEqual([]);
+  });
+
+  it('ignores a call with no approval question, and touches no store', () => {
+    const p = answered(undefined, (x) => {
+      x.tool_response.questions = [{ question: 'Lunch?', header: 'L', options: [] }];
+      x.tool_response.answers = { 'Lunch?': 'Approve' };
+    });
+    expect(approvalHook(p, { now })).toEqual({ code: 0 });
+    expect(existsSync(store)).toBe(false);
+    expect(approvalHook({ tool_name: 'Bash', tool_input: { command: 'ls' } }).code).toBe(0);
+  });
+
+  it('binds the token to the content the human saw', () => {
+    approvalHook(answered(), { now });
+    project.write('HLD-0001', documentText('HLD-0001', 'review', 'Edited after.\n'));
+    const res = checkApproval(project.dir, 'HLD-0001', 'approve', { now });
+    expect(!res.ok && res.message).toContain('changed after the human approved it');
+  });
+});
+
+describe('approval store guards', () => {
+  let store: string;
+
+  beforeEach(() => {
+    store = approvalStoreDir(dir)!;
+  });
+
+  const edit = (file_path: string, cwd = dir) => ({ cwd, tool_input: { file_path } });
+  const refusal = (path: string) =>
+    `refused: ${path} is kodi's approval store; only the approval hook writes it. ` +
+    `Ask the approval question instead.`;
+
+  it('refuses an Edit or Write into the store', () => {
+    const file = join(store, 'HLD-0001.approve.json');
+    expect(guardAdr(edit(file))).toEqual({ code: 2, stderr: refusal(file) });
+    expect(guardAdr(edit('.git/kodi-approvals/x.json')).code).toBe(2);
+    expect(guardAdr(edit(store)).code).toBe(2);
+    expect(guardAdr(edit(join(dir, 'docs', '..', '.git', 'kodi-approvals', 'y.json'))).code).toBe(
+      2,
+    );
+  });
+
+  it('refuses a path that reaches the store through a symlink', () => {
+    mkdirSync(store, { recursive: true });
+    symlinkSync(store, join(dir, 'link'));
+    expect(guardAdr(edit(join(dir, 'link', 'HLD-0001.approve.json'))).code).toBe(2);
+  });
+
+  it('refuses a write into the store from a worktree of the repository', () => {
+    git('worktree', 'add', '-q', '-b', 'slice/wt', join(dir, 'wt'));
+    expect(guardAdr(edit(join(store, 'a.json'), join(dir, 'wt'))).code).toBe(2);
+  });
+
+  it('allows files beside the store', () => {
+    expect(guardAdr(edit(join(dir, '.git', 'kodi-stop-gate'))).code).toBe(0);
+    expect(guardAdr(edit(join(dir, 'kodi-approvals.md'))).code).toBe(0);
+  });
+
+  it('refuses a shell command naming the store folder', () => {
+    for (const command of [
+      'echo {} > .git/kodi-approvals/HLD-0001.approve.json',
+      'cp /tmp/t.json "$(git rev-parse --git-common-dir)/kodi-approvals/"',
+      'rm -rf .git/kodi-approvals',
+    ]) {
+      expect(guardPush({ cwd: dir, tool_input: { command } })).toEqual({
+        code: 2,
+        stderr: refusal(store),
+      });
+    }
+    expect(guardPush({ cwd: dir, tool_input: { command: 'ls .git' } }).code).toBe(0);
   });
 });

@@ -148,7 +148,9 @@ describe('hooks merge', () => {
       'Stop - kodi hook stop-gate',
       'PreToolUse Bash kodi hook guard-push',
       'PreToolUse Edit|Write|MultiEdit kodi hook guard-adr',
+      'PreToolUse AskUserQuestion kodi hook guard-approval',
       'PostToolUse Edit|Write|MultiEdit kodi hook format',
+      'PostToolUse AskUserQuestion kodi hook approval',
     ]);
     for (const [, , h] of wired) {
       expect(h.type).toBe('command');
@@ -160,7 +162,51 @@ describe('hooks merge', () => {
     const blocking = KODI_HOOKS.filter((h) => h.hook.onFailure === 'block').map(
       (h) => h.hook.command,
     );
-    expect(blocking).toEqual(['kodi hook guard-push', 'kodi hook guard-adr']);
+    expect(blocking).toEqual([
+      'kodi hook guard-push',
+      'kodi hook guard-adr',
+      'kodi hook guard-approval',
+    ]);
+  });
+
+  it('wires the approval guard and hook on the question tool only', () => {
+    const approval = KODI_HOOKS.filter((h) => /approval/.test(h.hook.command));
+    expect(approval.map((h) => [h.event, h.matcher, h.hook.command])).toEqual([
+      ['PreToolUse', 'AskUserQuestion', 'kodi hook guard-approval'],
+      ['PostToolUse', 'AskUserQuestion', 'kodi hook approval'],
+    ]);
+  });
+
+  it('adds the approval hooks to an existing settings block and keeps every other entry', () => {
+    const mine = { type: 'command', command: 'my-own-check' };
+    const settings: Record<string, any> = {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'kodi hook guard-push' }] },
+          { matcher: 'AskUserQuestion', hooks: [mine] },
+        ],
+        PostToolUse: [{ matcher: 'Edit', hooks: [mine] }],
+        Notification: [{ hooks: [mine] }],
+      },
+      model: 'opus',
+    };
+    expect(mergeHooks(settings)).toBe(true);
+    expect(settings.model).toBe('opus');
+    expect(settings.hooks.Notification).toEqual([{ hooks: [mine] }]);
+    expect(settings.hooks.PreToolUse).toContainEqual({ matcher: 'AskUserQuestion', hooks: [mine] });
+    expect(settings.hooks.PostToolUse).toContainEqual({ matcher: 'Edit', hooks: [mine] });
+    const wired = (event: string, command: string) =>
+      settings.hooks[event].filter((e: any) => e.hooks.some((h: any) => h.command === command));
+    expect(wired('PreToolUse', 'kodi hook guard-approval')).toEqual([
+      {
+        matcher: 'AskUserQuestion',
+        hooks: [{ type: 'command', command: 'kodi hook guard-approval', onFailure: 'block' }],
+      },
+    ]);
+    expect(wired('PostToolUse', 'kodi hook approval')).toEqual([
+      { matcher: 'AskUserQuestion', hooks: [{ type: 'command', command: 'kodi hook approval' }] },
+    ]);
+    expect(mergeHooks(settings)).toBe(false);
   });
 
   it('is idempotent, and keeps a hook the user added', () => {

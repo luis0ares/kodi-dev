@@ -167,6 +167,26 @@ describe('upgrade', () => {
     expect(existsSync(join(dir, '.claude', 'settings.json'))).toBe(true);
   });
 
+  it('merges the approval hooks into existing settings, keeping every other entry', async () => {
+    seed('provider: local\nkodiVersion: 2.0.0\n');
+    const settingsPath = join(dir, '.claude', 'settings.json');
+    const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-check' }] };
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({ hooks: { PreToolUse: [mine] }, permissions: { allow: ['Bash(ls:*)'] } }),
+    );
+    await upgradeProject(dir, '9.9.9', scripted().prompter, { assetsDir: ASSETS });
+    const settings = JSON.parse(readFileSync(settingsPath, 'utf-8'));
+    expect(settings.hooks.PreToolUse).toContainEqual(mine);
+    expect(settings.permissions.allow).toContain('Bash(ls:*)');
+    const on = (event: string) =>
+      (settings.hooks[event] as any[])
+        .filter((e) => e.matcher === 'AskUserQuestion')
+        .flatMap((e) => e.hooks.map((h: any) => h.command));
+    expect(on('PreToolUse')).toEqual(['kodi hook guard-approval']);
+    expect(on('PostToolUse')).toEqual(['kodi hook approval']);
+  });
+
   it('runs init again when the project records no version', async () => {
     seed('provider: local\nworktreesDir: wt\n');
     const { prompter, asked } = scripted();
