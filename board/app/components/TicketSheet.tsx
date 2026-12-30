@@ -21,6 +21,7 @@ import { CheckIcon, LinkIcon, LockIcon } from './icons';
 import { SubTaskTimeline } from './SubTaskTimeline';
 import { blockingDependencies, hasText, requirementLead, safeHttpUrl } from './ui';
 import type { SheetHistory } from './useArtifactHistory';
+import { usePageScrollLock } from './usePageScrollLock';
 
 /** How many acceptance criteria show before "Show all". */
 const CRITERIA_SHOWN = 8;
@@ -112,14 +113,7 @@ export function TicketSheet({
   }, []);
 
   // The page under the sheet does not scroll while it is open.
-  useEffect(() => {
-    const { style } = document.documentElement;
-    const before = style.overflow;
-    style.overflow = 'hidden';
-    return () => {
-      style.overflow = before;
-    };
-  }, []);
+  usePageScrollLock(true);
 
   // Another ticket is read from its top.
   useEffect(() => {

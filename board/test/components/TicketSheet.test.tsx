@@ -788,6 +788,25 @@ describe('Board — the ticket sheet in the URL', () => {
     expect(area.scrollTop).toBe(180);
   });
 
+  it('lets the page scroll again when one history step closes both sheets', async () => {
+    serveDocuments();
+    const user = userEvent.setup();
+    const before = window.history.state;
+    render(<Board model={board()} project="shop" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    await user.click(within(group('Derived from')).getByRole('button', { name: /PRD-0001/ }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    expect(document.documentElement.style.overflow).toBe('hidden');
+
+    // A jump straight back to the entry with no sheet, as history.go(-2) makes.
+    act(() => {
+      window.history.replaceState(before, '', '/shop/tickets');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: before }));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
   it('keeps a sub task row open per ticket while the page lives, and per board', async () => {
     serveDocuments();
     const user = userEvent.setup();

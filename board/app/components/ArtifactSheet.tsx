@@ -17,10 +17,12 @@ import { getArtifact } from '@/app/actions/board';
 import type { ArtifactBlock, ArtifactResult, ArtifactView } from '@/lib/tickets/types';
 import { MermaidDiagram } from './MermaidDiagram';
 import type { ArtifactHistory } from './useArtifactHistory';
+import { usePageScrollLock } from './usePageScrollLock';
 
-const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b)/g;
-const INLINE_TICKET_RE =
-  /(\*\*[^*]+\*\*|`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b|\bTASK-\d{4}\b)/g;
+// Bold, inline code and document IDs; the ticket form also takes ticket keys.
+const INLINE_PARTS = String.raw`\*\*[^*]+\*\*|` + '`[^`]+`' + String.raw`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b`;
+const INLINE_RE = new RegExp(`(${INLINE_PARTS})`, 'g');
+const INLINE_TICKET_RE = new RegExp(String.raw`(${INLINE_PARTS}|\bTASK-\d{4}\b)`, 'g');
 
 /** A document ID drawn as a link pill. */
 export function IdLink({
@@ -323,15 +325,7 @@ export function ArtifactSheet({
   }, [isOpen]);
 
   // The page under the sheet does not scroll while it is open.
-  useEffect(() => {
-    if (!isOpen) return;
-    const { style } = document.documentElement;
-    const before = style.overflow;
-    style.overflow = 'hidden';
-    return () => {
-      style.overflow = before;
-    };
-  }, [isOpen]);
+  usePageScrollLock(isOpen);
 
   const { close } = nav;
   useEffect(() => {
