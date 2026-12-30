@@ -136,6 +136,7 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
 
   const ticket = a.kind === 'ticket';
   const as = opts.as ?? statusOf(a);
+  lintApprover(fm, ticket ? undefined : as, add);
   const strict = ticket || as !== 'draft';
   const mode: Mode = strict ? 'complete' : 'draft';
   const parsed = parseOf(a, def);
@@ -209,6 +210,29 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
 
 type Add = (rule: string, severity: Severity, message: string) => void;
 
+const APPROVER_KEYS = ['approved_by', 'approved_at'];
+
+/**
+ * The approver and the approval date come as a pair. A document carries them only
+ * once approved or deprecated; `status` is undefined for a ticket.
+ */
+function lintApprover(fm: Record<string, unknown>, status: string | undefined, add: Add): void {
+  const present = APPROVER_KEYS.filter((k) => k in fm);
+  if (!present.length) return;
+  if (present.length === 1) {
+    const missing = APPROVER_KEYS.find((k) => !present.includes(k));
+    add('FM-07', 'error', `${present[0]} is set without ${missing}; the approval writes both`);
+  }
+  if (status === 'draft' || status === 'review') {
+    add(
+      'FM-07',
+      'error',
+      `${present.join(' and ')}: a ${status} document has no approver; ` +
+        'they are written on approval and removed on reopen',
+    );
+  }
+}
+
 /** What a document fails of its type, one line each, in the words of the document. */
 export function schemaIssues(def: TemplateDef, error: z.ZodError): string[] {
   return error.issues.flatMap(flatten).map((issue) => `${where(def, issue.path)}${issue.message}`);
@@ -251,7 +275,7 @@ function ruleFor(kind: SpecKind, issue: z.ZodIssue): string {
     if (field === 'id') return 'FM-03';
     if (field === 'slug') return 'FM-04';
     if (field === 'artifact' || field === 'type' || field === 'status') return 'FM-05';
-    if (field === 'author' || field === 'created') return 'FM-06';
+    if (['author', 'created', ...APPROVER_KEYS].includes(String(field))) return 'FM-06';
     if (field === 'derived_from') return own('01');
     if (field === 'related_adrs' || field === 'depends_on') return 'REF-01';
     if (field === 'superseded_by') return kind === 'adr' ? 'ADR-09' : own('08');

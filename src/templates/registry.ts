@@ -62,8 +62,12 @@ const COMMON_FIELDS = [
   'status',
   'author',
   'created',
+  'approved_by',
+  'approved_at',
   'open_questions',
 ];
+/** Written on approval and removed on reopen, so a document may leave them out. */
+const APPROVER_FIELDS = ['approved_by', 'approved_at'];
 const LINKED_FIELDS = [...COMMON_FIELDS, 'derived_from', 'related_adrs'];
 const ADR_FIELDS = [...COMMON_FIELDS, 'derived_from', 'superseded_by'];
 const REPLACEABLE_FIELDS = [...LINKED_FIELDS, 'superseded_by'];
@@ -141,13 +145,16 @@ export function templateDef(
       template: 'tickets/task.md',
       headings: TICKET_HEADINGS,
       layout: ticketLayout(provider),
+      // With Azure DevOps the file records neither the status nor who approved it.
       frontMatterFields: [
-        ...LINKED_FIELDS.filter((f) => provider === 'local' || f !== 'status'),
+        ...LINKED_FIELDS.filter(
+          (f) => provider === 'local' || (f !== 'status' && !APPROVER_FIELDS.includes(f)),
+        ),
         'depends_on',
         'azure',
       ],
       // On a local board the block is there only once a pull request is recorded.
-      optionalFrontMatterFields: provider === 'local' ? ['azure'] : [],
+      optionalFrontMatterFields: provider === 'local' ? [...APPROVER_FIELDS, 'azure'] : [],
       schema: () => ticket(provider),
     };
   }
@@ -163,6 +170,7 @@ export function templateDef(
     // Both HLD types share one template file.
     template: artifact === 'hld' ? 'hld/hld.md' : `${artifact}/${type}.md`,
     frontMatterFields: FRONT_MATTER_FIELDS[artifact],
+    optionalFrontMatterFields: APPROVER_FIELDS,
     ...entry,
   };
 }

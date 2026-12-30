@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalTicketProvider } from '../src/providers/local.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
 import { lintArtifact } from '../src/spec/lint.js';
-import { AUTHOR, specProject } from './helpers/spec-project.js';
+import { APPROVER, AUTHOR, specProject } from './helpers/spec-project.js';
 import { ticketDraft } from './helpers/ticket-draft.js';
 
 let p: ReturnType<typeof specProject>;
@@ -180,6 +180,21 @@ describe('moving a ticket', () => {
     );
     await provider.setSubTask('TASK-0001', 'ST-02', 'done');
     expect((await provider.setStatus('TASK-0001', 'To review')).status).toBe('To review');
+  });
+
+  it('records the approver on Done, and drops it when the ticket leaves Done', async () => {
+    await create();
+    const approver = { approved_by: APPROVER, approved_at: '2026-12-27 14:30 (UTC-03:00)' };
+    const done = await provider.setStatus('TASK-0001', 'Done', approver);
+    expect(done.frontMatter).toMatchObject({ status: 'Done', ...approver });
+    expect(readFileSync(done.path, 'utf-8')).toMatch(
+      /\ncreated: .*\napproved_by: Grace Hopper <grace@example.com>\napproved_at: 2026-12-27 14:30 \(UTC-03:00\)\nopen_questions/,
+    );
+    expect(lint('TASK-0001').filter((f) => f.severity === 'error')).toEqual([]);
+
+    const back = await provider.setStatus('TASK-0001', 'Pending');
+    expect(back.frontMatter).not.toHaveProperty('approved_by');
+    expect(back.frontMatter).not.toHaveProperty('approved_at');
   });
 });
 

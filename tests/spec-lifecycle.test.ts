@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listOf, statusOf } from '../src/spec/artifacts.js';
 import { currentDerivedRows } from '../src/spec/chain.js';
 import {
@@ -13,16 +14,20 @@ import {
   cancelSupersede,
 } from '../src/spec/lifecycle.js';
 import { hasComment } from '../src/templates/markdown.js';
-import { AGENT, AUTHOR, HUMAN, specProject } from './helpers/spec-project.js';
+import { hasApproval } from './helpers/approval-project.js';
+import { APPROVER, AUTHOR, specProject } from './helpers/spec-project.js';
 
 let p: ReturnType<typeof specProject>;
 beforeEach(() => {
   p = specProject();
 });
-afterEach(() => rmSync(p.dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(p.dir, { recursive: true, force: true });
+});
 
 const status = (id: string) => statusOf(p.get(id));
-const move = (id: string, to: string, proof = AGENT) => setStatus(p.index(), p.get(id), to, proof);
+const move = (id: string, to: string) => setStatus(p.index(), p.get(id), to);
 
 describe('creating an HLD', () => {
   it('gets its own folder, the first number, a draft status and the front matter of the CLI', () => {
@@ -157,7 +162,7 @@ describe('creation gates', () => {
     const hld = p.approvedHld();
     const prd = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] });
     p.approve(prd);
-    move(hld, 'draft', HUMAN);
+    p.human(hld, 'draft');
     expect(status(prd)).toBe('approved');
     expect(() => p.create({ kind: 'prd', type: 'feature', name: 'More', from: [hld] })).toThrow(
       /HLD-0001 is draft/,
@@ -219,12 +224,10 @@ describe('the status of an HLD', () => {
   it('is approved by a human only, straight from draft', () => {
     const hld = p.create({ kind: 'hld', type: 'feature', name: 'Notifications' });
     p.fill(hld);
-    expect(() => move(hld, 'approved')).toThrow(/only a human moves HLD-0001 to approved/);
-    expect(() => move(hld, 'approved', { human: true, env: {} })).toThrow(/KODI_HUMAN=1/);
-    expect(() => move(hld, 'approved', { human: false, env: { KODI_HUMAN: '1' } })).toThrow(
-      /--human/,
+    expect(() => move(hld, 'approved')).toThrow(
+      /HLD-0001 needs the human's "Approve" on the approval question \(approve\)/,
     );
-    move(hld, 'approved', HUMAN);
+    p.human(hld, 'approved');
     expect(status(hld)).toBe('approved');
   });
 
@@ -236,17 +239,19 @@ describe('the status of an HLD', () => {
 
   it('cannot be approved with an open question, or unfilled', () => {
     const hld = p.create({ kind: 'hld', type: 'feature', name: 'Notifications' });
-    expect(() => move(hld, 'approved', HUMAN)).toThrow(/HLD-0001 cannot move to approved/);
+    expect(() => p.human(hld, 'approved')).toThrow(/HLD-0001 cannot move to approved/);
     p.fill(hld, { openQuestions: [{ question: 'Which channels?', owner: 'Ada', due: '' }] });
     expect(p.get(hld).frontMatter.open_questions).toBe(1);
-    expect(() => move(hld, 'approved', HUMAN)).toThrow(/OQ-01/);
+    expect(() => p.human(hld, 'approved')).toThrow(/OQ-01/);
     expect(status(hld)).toBe('draft');
   });
 
   it('is reopened by a human only', () => {
     const hld = p.approvedHld();
-    expect(() => move(hld, 'draft')).toThrow(/only a human/);
-    move(hld, 'draft', HUMAN);
+    expect(() => move(hld, 'draft')).toThrow(
+      /HLD-0001 needs the human's "Reopen" on the approval question \(reopen\)/,
+    );
+    p.human(hld, 'draft');
     expect(status(hld)).toBe('draft');
   });
 });
@@ -277,10 +282,10 @@ describe('the status of a PRD, an FDD or an ADR', () => {
 
   it('is approved by a human only, and only from review', () => {
     p.fill(prd);
-    expect(() => move(prd, 'approved', HUMAN)).toThrow(/is draft and cannot move to "approved"/);
+    expect(() => move(prd, 'approved')).toThrow(/is draft and cannot move to "approved"/);
     move(prd, 'review');
-    expect(() => move(prd, 'approved')).toThrow(/only a human moves PRD-0001 to approved/);
-    move(prd, 'approved', HUMAN);
+    expect(() => move(prd, 'approved')).toThrow(/PRD-0001 needs the human's "Approve"/);
+    p.human(prd, 'approved');
     expect(status(prd)).toBe('approved');
   });
 
@@ -294,24 +299,24 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     });
     p.fill(prd);
     move(prd, 'review');
-    expect(() => move(prd, 'approved', HUMAN)).toThrow(
+    expect(() => p.human(prd, 'approved')).toThrow(
       /PRD-0001 cannot be approved before ADR-0001 \(draft\)/,
     );
     p.approve(adr);
-    move(prd, 'approved', HUMAN);
+    p.human(prd, 'approved');
     expect(status(prd)).toBe('approved');
   });
 
   it('cannot be approved with a TBD left', () => {
     p.fill(prd, { usersAndUseCases: [{ user: 'Admin', need: 'TBD', useCase: 'Set it' }] });
     move(prd, 'review');
-    expect(() => move(prd, 'approved', HUMAN)).toThrow(/SEC-04.*TBD/s);
+    expect(() => p.human(prd, 'approved')).toThrow(/SEC-04.*TBD/s);
   });
 
   it('is deprecated only when its replacement is approved, and that is final', () => {
     p.fill(prd);
     move(prd, 'review');
-    move(prd, 'approved', HUMAN);
+    p.human(prd, 'approved');
     expect(() => move(prd, 'deprecated')).toThrow(
       /becomes deprecated when the artifact that replaces it is approved.*kodi spec supersede PRD-0001 --by/,
     );
@@ -321,10 +326,10 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     p.fill(by);
     move(by, 'review');
     expect(status(prd)).toBe('approved');
-    move(by, 'approved', HUMAN);
+    p.human(by, 'approved');
     expect(p.get(prd).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: by });
     for (const to of ['draft', 'review', 'approved']) {
-      expect(() => move(prd, to, HUMAN)).toThrow(/deprecated is final/);
+      expect(() => p.human(prd, to)).toThrow(/deprecated is final/);
     }
   });
 
@@ -342,14 +347,127 @@ describe('the status of a PRD, an FDD or an ADR', () => {
       functionalRequirements: [{ id: 'FR-01', requirement: 'Opt in', source: `${prd}#FR-01` }],
     });
     move(fdd, 'review');
-    expect(() => move(fdd, 'approved', HUMAN)).toThrow(/before ADR-0001 \(draft\)/);
+    expect(() => p.human(fdd, 'approved')).toThrow(/before ADR-0001 \(draft\)/);
     p.approve(adr);
     p.deprecate(prd);
-    expect(() => move(fdd, 'approved', HUMAN)).toThrow(/before PRD-0001 \(deprecated\)/);
+    expect(() => p.human(fdd, 'approved')).toThrow(/before PRD-0001 \(deprecated\)/);
   });
 
   it('refuses a status that does not exist', () => {
     expect(() => move(prd, 'accepted')).toThrow(/cannot move to "accepted"/);
+  });
+});
+
+describe('the approval token of a human-only move', () => {
+  let hld: string;
+  beforeEach(() => {
+    hld = p.create({ kind: 'hld', type: 'feature', name: 'Notifications' });
+    p.fill(hld);
+  });
+  const git = (...args: string[]) => execFileSync('git', ['-C', p.dir, ...args], { stdio: 'pipe' });
+
+  it('refuses without one, naming the question and the hook, never a flag', () => {
+    let message = '';
+    try {
+      move(hld, 'approved');
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/HLD-0001 needs the human's "Approve" on the approval question/);
+    expect(message).toMatch(/the approval hook recorded nothing/);
+    expect(message).not.toMatch(/(^|\s)--[a-z]/);
+    expect(status(hld)).toBe('draft');
+  });
+
+  it('refuses an expired one and deletes it', () => {
+    p.grant(hld, 'approve', new Date(Date.now() - 11 * 60 * 1000));
+    expect(() => move(hld, 'approved')).toThrow(
+      /the approval of HLD-0001 \(approve\) expired. Ask the approval question again/,
+    );
+    expect(hasApproval(p.dir, hld, 'approve')).toBe(false);
+    expect(status(hld)).toBe('draft');
+  });
+
+  it('refuses one for another ID or another action', () => {
+    const other = p.create({ kind: 'hld', type: 'feature', name: 'Billing' });
+    p.grant(other, 'approve');
+    p.grant(hld, 'reopen');
+    expect(() => move(hld, 'approved')).toThrow(/HLD-0001 needs the human's "Approve"/);
+    expect(status(hld)).toBe('draft');
+  });
+
+  it('refuses one whose content changed after the answer, and deletes it', () => {
+    p.grant(hld, 'approve');
+    p.write(hld, p.read(hld) + '\nOne more line.\n');
+    expect(() => move(hld, 'approved')).toThrow(
+      /HLD-0001 changed after the human approved it. Ask the approval question again/,
+    );
+    expect(hasApproval(p.dir, hld, 'approve')).toBe(false);
+  });
+
+  it('records the git user and the date on approval, and consumes the token', () => {
+    const now = new Date(2026, 11, 27, 14, 30);
+    p.grant(hld, 'approve', now);
+    setStatus(p.index(), p.get(hld), 'approved', { now: () => now });
+    expect(p.get(hld).frontMatter).toMatchObject({
+      status: 'approved',
+      approved_by: APPROVER,
+      approved_at: formatCreated(now),
+    });
+    expect(p.read(hld)).toMatch(/\ncreated: .*\napproved_by: .*\napproved_at: .*\nopen_questions/);
+    expect(hasApproval(p.dir, hld, 'approve')).toBe(false);
+    expect(() => move(hld, 'draft')).toThrow(/needs the human's "Reopen"/);
+  });
+
+  it('clears the approver when an HLD is reopened, and consumes the reopen token', () => {
+    p.human(hld, 'approved');
+    p.human(hld, 'draft');
+    const fm = p.get(hld).frontMatter;
+    expect(fm.status).toBe('draft');
+    expect(fm).not.toHaveProperty('approved_by');
+    expect(fm).not.toHaveProperty('approved_at');
+    expect(hasApproval(p.dir, hld, 'reopen')).toBe(false);
+  });
+
+  it('refuses before writing when the git identity is unset, and keeps the token for a retry', () => {
+    p.grant(hld, 'approve');
+    // Only the repository's own identity counts: no global or system one to fall back on.
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(p.dir, 'no-global-config'));
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    git('config', '--unset', 'user.email');
+    expect(() => move(hld, 'approved')).toThrow(
+      /HLD-0001 cannot record its approver: git user.name or user.email is not set. Run git config user.name/,
+    );
+    expect(status(hld)).toBe('draft');
+    expect(hasApproval(p.dir, hld, 'approve')).toBe(true);
+    git('config', 'user.email', 'grace@example.com');
+    move(hld, 'approved');
+    expect(p.get(hld).frontMatter.approved_by).toBe(APPROVER);
+  });
+
+  it('keeps the token when a precondition refuses the move', () => {
+    p.approve(hld);
+    const prd = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] });
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [prd] });
+    changeLinks(p.index(), p.get(prd), { adrs: [adr] });
+    p.fill(prd);
+    move(prd, 'review');
+    p.grant(prd, 'approve');
+    expect(() => move(prd, 'approved')).toThrow(/before ADR-0001 \(draft\)/);
+    expect(hasApproval(p.dir, prd, 'approve')).toBe(true);
+    p.approve(adr);
+    move(prd, 'approved');
+    expect(status(prd)).toBe('approved');
+    expect(hasApproval(p.dir, prd, 'approve')).toBe(false);
+  });
+
+  it('is needed by no agent move', () => {
+    const prd =
+      (p.approve(hld), p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] }));
+    p.fill(prd);
+    move(prd, 'review');
+    move(prd, 'draft');
+    expect(status(prd)).toBe('draft');
   });
 });
 
@@ -530,7 +648,7 @@ describe('ready for tickets', () => {
   it('fails while the HLD is reopened', () => {
     p.approve(adr);
     p.approve(fdd);
-    setStatus(p.index(), p.get(hld), 'draft', HUMAN);
+    p.human(hld, 'draft');
     expect(blocking()[hld]).toBe('draft, not approved');
   });
 

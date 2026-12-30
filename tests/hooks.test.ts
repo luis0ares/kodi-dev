@@ -284,7 +284,7 @@ describe('guard-approval', () => {
     expect(res.stderr).toMatch(
       /^refused: the approval question for \S+ is not in kodi's format: .+\. See the kodi-cli skill\.$/,
     );
-    expect(res.stderr).not.toMatch(/--human|KODI_HUMAN/);
+    expect(res.stderr).not.toMatch(/(^|\s)--[a-z]/);
   });
 
   it('fails closed on a call it cannot read', () => {

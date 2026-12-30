@@ -1,3 +1,4 @@
+import type { ApproverFields } from '../approval.js';
 import type { SubTaskStatus, TicketStatus } from '../templates/ticket.js';
 import {
   FileTicketProvider,
@@ -37,8 +38,20 @@ export class LocalTicketProvider extends FileTicketProvider {
     // Nothing follows a local ticket: the file is all there is.
   }
 
-  protected async writeStatus(file: TicketFile, status: TicketStatus): Promise<void> {
-    file.doc.frontMatter.status = status;
+  /** The status, and the approver once Done; a ticket that leaves Done loses its approver. */
+  protected async writeStatus(
+    file: TicketFile,
+    status: TicketStatus,
+    _assign: boolean,
+    approver?: ApproverFields,
+  ): Promise<void> {
+    const fm = file.doc.frontMatter;
+    fm.status = status;
+    if (status === 'Done' && approver) Object.assign(fm, approver);
+    else if (status !== 'Done') {
+      delete fm.approved_by;
+      delete fm.approved_at;
+    }
   }
 
   protected async writeSubTaskStatus(

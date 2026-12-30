@@ -8,6 +8,7 @@ import { ticketContext } from '../src/spec/context.js';
 import { artifactPathIn } from '../src/spec/store.js';
 import { templateDef } from '../src/templates/registry.js';
 import { renderArtifact, type ArtifactDocument } from '../src/templates/render.js';
+import { grantApproval, hasApproval } from './helpers/approval-project.js';
 import { gitRepo } from './helpers/git-repo.js';
 import { sample } from './helpers/sample.js';
 import { specProject } from './helpers/spec-project.js';
@@ -31,6 +32,11 @@ describe('kodi spec, from the command line', () => {
     return { stdout, stderr, code };
   }
   const json = async (...args: string[]) => JSON.parse((await spec(...args, '--json')).stdout);
+  const specCommand = () => {
+    const program = new Command();
+    registerSpecCommand(program);
+    return program.commands.find((c) => c.name() === 'spec')!;
+  };
 
   beforeEach(() => {
     cwd = process.cwd();
@@ -46,7 +52,6 @@ describe('kodi spec, from the command line', () => {
       stderr += String(chunk);
       return true;
     });
-    vi.stubEnv('KODI_HUMAN', '');
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -54,6 +59,22 @@ describe('kodi spec, from the command line', () => {
     process.chdir(cwd);
     rmSync(dir, { recursive: true, force: true });
   });
+
+  /** Fill an HLD so it is complete, as the plan-writer leaves it. */
+  function fillHld(id: string) {
+    const a = mustGet(loadIndex(join(dir, 'docs', 'hld')), id);
+    const def = templateDef('hld', 'feature');
+    const doc = sample(def.schema('complete')) as ArtifactDocument;
+    const body: ArtifactDocument = {
+      frontMatter: a.frontMatter,
+      skeleton: doc.skeleton,
+      sections: {
+        ...doc.sections,
+        derivedArtifacts: [{ artifact: 'prd', type: 'feature', name: 'Planned' }],
+      },
+    };
+    writeFileSync(a.path, renderArtifact(body, def, def.frontMatterFields));
+  }
 
   it('new hld prints the ID and the path, with the author from git', async () => {
     const created = await json('new', 'hld', '--type', 'feature', '--name', 'Notifications');
@@ -136,17 +157,39 @@ describe('kodi spec, from the command line', () => {
     expect((await json('get', 'HLD-0001')).frontMatter.open_questions).toBe(1);
   });
 
-  it('set-status keeps approval for a human: --human and KODI_HUMAN=1', async () => {
+  it('set-status approves only on the approval token of the human answer', async () => {
     await spec('new', 'hld', '--type', 'feature', '--name', 'Notifications');
     const agent = await spec('set-status', 'HLD-0001', 'approved');
     expect(agent.code).toBe(1);
-    expect(agent.stderr).toContain('only a human moves HLD-0001 to approved');
-    const flagOnly = await spec('set-status', 'HLD-0001', 'approved', '--human');
-    expect(flagOnly.stderr).toContain('KODI_HUMAN=1');
-    vi.stubEnv('KODI_HUMAN', '1');
-    const unfilled = await spec('set-status', 'HLD-0001', 'approved', '--human');
+    expect(agent.stderr).toContain(
+      `HLD-0001 needs the human's "Approve" on the approval question (approve)`,
+    );
+    expect(agent.stderr).not.toMatch(/(^|\s)--[a-z]/);
+    // No option stands in for the token.
+    const setStatus = specCommand().commands.find((c) => c.name() === 'set-status')!;
+    expect(setStatus.options.map((o) => o.long)).toEqual(['--json']);
+
+    grantApproval(dir, 'HLD-0001', 'approve');
+    const unfilled = await spec('set-status', 'HLD-0001', 'approved');
     expect(unfilled.code).toBe(1);
     expect(unfilled.stderr).toContain('HLD-0001 cannot move to approved');
+    expect(hasApproval(dir, 'HLD-0001', 'approve')).toBe(true);
+
+    fillHld('HLD-0001');
+    grantApproval(dir, 'HLD-0001', 'approve');
+    expect((await spec('set-status', 'HLD-0001', 'approved')).stdout).toBe('HLD-0001 → approved\n');
+    expect((await json('get', 'HLD-0001')).frontMatter).toMatchObject({
+      status: 'approved',
+      approved_by: 't <t@example.com>',
+    });
+    expect(hasApproval(dir, 'HLD-0001', 'approve')).toBe(false);
+
+    expect((await spec('set-status', 'HLD-0001', 'draft')).stderr).toContain(
+      `HLD-0001 needs the human's "Reopen" on the approval question (reopen)`,
+    );
+    grantApproval(dir, 'HLD-0001', 'reopen');
+    expect((await spec('set-status', 'HLD-0001', 'draft')).stdout).toBe('HLD-0001 → draft\n');
+    expect((await json('get', 'HLD-0001')).frontMatter).not.toHaveProperty('approved_by');
   });
 
   it('ready exits 1 until the chain is approved, and says what blocks', async () => {
@@ -172,7 +215,7 @@ describe('kodi spec, from the command line', () => {
     expect((await spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--cancel')).stderr).toBe(
       'supersede takes --by or --cancel, not both\n',
     );
-    await expect(spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--human')).rejects.toThrow(
+    await expect(spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--force')).rejects.toThrow(
       /unknown option/,
     );
     expect((await spec('set-status', 'HLD-0001', 'deprecated')).stderr).toContain(

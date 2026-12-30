@@ -63,6 +63,11 @@ export const Created = z
     /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/,
     'must look like 2026-12-27 14:30 (UTC-03:00)',
   );
+/** Who approved an artifact and when: written together on approval, absent before. */
+export const Approver = {
+  approved_by: Author.optional(),
+  approved_at: Created.optional(),
+};
 export const DocumentStatus = z.enum(['draft', 'review', 'approved', 'deprecated']);
 export const OTHER_DIAGRAMS = [
   'flowchart',

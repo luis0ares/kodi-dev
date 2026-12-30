@@ -1,5 +1,11 @@
 import { join } from 'node:path';
-import { assertHuman } from '../human.js';
+import {
+  approverFields,
+  checkApproval,
+  consumeApproval,
+  type ApprovalAction,
+  type StoreDeps,
+} from '../approval.js';
 import { Slug } from '../templates/artifact.js';
 import { templateDef, typesOf } from '../templates/registry.js';
 import { scaffold } from '../templates/scaffold.js';
@@ -18,21 +24,13 @@ import {
   type SpecIndex,
 } from './artifacts.js';
 import { chainOf, rootHldOf, syncDerivedTable } from './chain.js';
+import { formatCreated } from './dates.js';
 import { writeFileAtomic } from './files.js';
 import { lintArtifact, LINK_KINDS, openQuestionCount, type Finding } from './lint.js';
 import { artifactPathIn, formatId, hldFolderName, ID_PREFIX, nextNumber } from './store.js';
 
 /** A step the CLI refuses, with what stands in its way. */
 export class Refused extends Error {}
-
-/** Refuse a human-only step when the caller has not proved to be one. */
-function mustBeHuman(what: string, proof: HumanProof): void {
-  try {
-    assertHuman(what, proof.human, proof.env);
-  } catch (e) {
-    throw new Refused(e instanceof Error ? e.message : String(e));
-  }
-}
 
 export function slugify(name: string): string {
   return name
@@ -45,14 +43,7 @@ export function slugify(name: string): string {
     .replace(/-+$/g, '');
 }
 
-/** `YYYY-MM-DD HH:MM (UTC±HH:MM)`, on the local clock. */
-export function formatCreated(now = new Date()): string {
-  const two = (n: number) => String(Math.trunc(Math.abs(n))).padStart(2, '0');
-  const offset = -now.getTimezoneOffset();
-  const date = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const time = `${two(now.getHours())}:${two(now.getMinutes())}`;
-  return `${date} ${time} (UTC${offset < 0 ? '-' : '+'}${two(offset / 60)}:${two(offset % 60)})`;
-}
+export { formatCreated };
 
 export interface NewDocument {
   kind: DocumentKind;
@@ -242,21 +233,19 @@ export function renderFindings(findings: Finding[]): string {
     .join('\n');
 }
 
-export interface HumanProof {
-  human?: boolean;
-  env: NodeJS.ProcessEnv;
-}
-
 /**
- * Move a document to another status. The move must be one its kind allows, a human
- * must make the ones that are theirs, and the document must be clean for the status
- * it is moving to. Approval also needs what binds the document already approved.
+ * Move a document to another status. The move must be one its kind allows, and the
+ * document must be clean for the status it is moving to. Approval also needs what
+ * binds the document already approved. A move that is the human's (approving, and
+ * reopening an HLD) needs the approval token of the human's answer: it is checked
+ * first, the approver is recorded with the move, and the token is consumed once the
+ * move is written. Reopening an HLD removes its approver.
  */
 export function setStatus(
   index: SpecIndex,
   a: SpecArtifact,
   to: string,
-  proof: HumanProof,
+  deps: StoreDeps = {},
 ): SpecArtifact {
   assertDocument(a);
   const from = statusOf(a);
@@ -271,8 +260,14 @@ export function setStatus(
           : `${from} is final.`),
     );
   }
-  if (move.human) {
-    mustBeHuman(`only a human moves ${a.id} to ${to}`, proof);
+  const action: ApprovalAction | undefined = move.human
+    ? to === 'approved'
+      ? 'approve'
+      : 'reopen'
+    : undefined;
+  if (action) {
+    const check = checkApproval(index.root, a.id, action, deps);
+    if (!check.ok) throw new Refused(check.message);
   }
   if (to === 'deprecated') {
     throw new Refused(
@@ -302,9 +297,19 @@ export function setStatus(
     }
   }
 
+  const next: Record<string, unknown> = { ...a.frontMatter, status: to };
+  if (action === 'approve') {
+    const approver = approverFields(index.root, a.id, deps);
+    if (!approver.ok) throw new Refused(approver.message);
+    Object.assign(next, approver.fields);
+  } else {
+    delete next.approved_by;
+    delete next.approved_at;
+  }
   const def = defOf(a, index.provider)!;
-  writeFrontMatter(a, def, { ...a.frontMatter, status: to });
+  writeFrontMatter(a, def, next);
   if (to === 'approved') deprecateReplaced(index, a);
+  if (action) consumeApproval(index.root, a.id, action, deps);
   return a;
 }
 

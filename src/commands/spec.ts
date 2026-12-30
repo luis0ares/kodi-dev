@@ -1,8 +1,8 @@
 import { relative } from 'node:path';
 import { Command } from 'commander';
+import { gitIdentity } from '../approval.js';
 import { findProjectRoot } from '../config.js';
 import { execRead } from '../exec.js';
-import { HUMAN_ENV } from '../human.js';
 import {
   DOCUMENT_KINDS,
   listOf,
@@ -41,15 +41,7 @@ function collect(value: string, previous: string[]): string[] {
 
 /** `Full Name <email>` from the git identity of the repository at `cwd`. */
 export function gitAuthor(cwd: string, read: (args: string[]) => string = execRead): string {
-  const get = (key: string) => {
-    try {
-      return read(['git', '-C', cwd, 'config', key]).trim();
-    } catch {
-      return '';
-    }
-  };
-  const name = get('user.name');
-  const email = get('user.email');
+  const { name, email } = gitIdentity(cwd, read);
   if (!name || !email) {
     throw new Error(
       'the author of an artifact comes from git: set user.name and user.email ' +
@@ -237,21 +229,15 @@ export function registerSpecCommand(program: Command) {
   spec
     .command('set-status <id> <status>')
     .description(
-      'Move a document: draft, review, approved (an HLD: draft, approved). Approving one ' +
+      'Move a document: draft, review, approved (an HLD: draft, approved). Approving and ' +
+        "reopening need the human's answer to the approval question; approving one " +
         'deprecates what it supersedes',
-    )
-    .option(
-      '--human',
-      `confirm a step only a human takes: approved, reopening an HLD (also needs ${HUMAN_ENV}=1)`,
     )
     .option('--json', 'machine-readable output', false)
     .action((id: string, status: string, o) =>
       guarded(() => {
         const { index } = context();
-        const a = setStatus(index, mustGetOrRefuse(index, id), status, {
-          human: o.human,
-          env: process.env,
-        });
+        const a = setStatus(index, mustGetOrRefuse(index, id), status);
         const deprecated =
           statusOf(a) === 'approved'
             ? loadIndex(index.root)
