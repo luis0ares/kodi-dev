@@ -4,7 +4,7 @@ slug: approval-hooks-store-and-guards
 name: Approval hooks, store and guards
 artifact: ticket
 type: task
-status: Pending
+status: To review
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 11:23 (UTC-03:00)
 open_questions: 0
@@ -113,15 +113,15 @@ depends_on: []
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
-| ST-01 | Build the AskUserQuestion payload fixtures from the captured shape | todo | parallel: tests/fixtures/ask-user-question/ (new): post-tool-use.json (approval question answered), pre-tool-use.json (answers absent), pre-tool-use-prefilled.json (answers present); shape as in Technical Notes, with placeholder session_id, tool_use_id, transcript_path and cwd |
-| ST-02 | Build the question format recogniser and the fingerprint | todo | src/approval.ts (new): parse the first line `[kodi-approval] <action> <ID>`, check ID kind per action, approving label, multiSelect false; SHA-256 of LF-normalised text without the leading front-matter block |
-| ST-03 | Build the approval store with check, consume and cleanup | todo | src/approval.ts (new): `<git rev-parse --git-common-dir>/kodi-approvals/<ID>.<action>.json`; fields id, action, fingerprint, answer, created, expires, session_id, tool_use_id; delete expired or unreadable on every open; check refuses missing, expired, id/action mismatch, fingerprint mismatch (deletes); consume deletes; refusal texts from FDD-0013 §12; resolve the ID's file through src/spec/store.ts and the ticket files |
-| ST-04 | Add the approval-question guard | todo | src/hooks.ts: new PreToolUse handler for AskUserQuestion; refuse when `tool_input.answers` holds an answer for any approval question, and refuse malformed approval questions (exit 2); unreadable input refuses; extend HookInput with the AskUserQuestion fields |
-| ST-05 | Add the approval hook | todo | src/hooks.ts: new PostToolUse handler for AskUserQuestion; read answers from `tool_response.answers` keyed by question text; clean the store; approving label writes or replaces the token; any other answer deletes it; unreadable payload or unknown ID writes nothing and exits 2 naming the hook |
-| ST-06 | Extend the Edit, Write and Bash guards to the store | todo | src/hooks.ts: guardAdr path check for a file_path inside the store; guardPush (Bash matcher) refusal of a command naming `kodi-approvals`; or new handlers on the same matchers |
-| ST-07 | Register the two hook subcommands | todo | src/commands/hook.ts: add both to `handlers`; names are not pinned by the FDD |
-| ST-08 | Wire both hooks in init and upgrade | todo | src/commands/init.ts: two KODI_HOOKS entries with matcher `AskUserQuestion`, the guard with onFailure block; src/commands/upgrade.ts reaches them through installHarness/mergeHooks: verify an existing settings.json keeps every other entry |
-| ST-09 | Test format, store, guards, hook and wiring | todo | tests/approval.test.ts (new), tests/hooks.test.ts, tests/init.test.ts, tests/upgrade.test.ts; pin the hook tests to the ST-01 fixtures; cover worktree store resolution with tests/helpers/git-repo.ts |
+| ST-01 | Build the AskUserQuestion payload fixtures from the captured shape | done | parallel: tests/fixtures/ask-user-question/ (new): post-tool-use.json (approval question answered), pre-tool-use.json (answers absent), pre-tool-use-prefilled.json (answers present); shape as in Technical Notes, with placeholder session_id, tool_use_id, transcript_path and cwd |
+| ST-02 | Build the question format recogniser and the fingerprint | done | src/approval.ts (new): parse the first line `[kodi-approval] <action> <ID>`, check ID kind per action, approving label, multiSelect false; SHA-256 of LF-normalised text without the leading front-matter block |
+| ST-03 | Build the approval store with check, consume and cleanup | done | src/approval.ts (new): `<git rev-parse --git-common-dir>/kodi-approvals/<ID>.<action>.json`; fields id, action, fingerprint, answer, created, expires, session_id, tool_use_id; delete expired or unreadable on every open; check refuses missing, expired, id/action mismatch, fingerprint mismatch (deletes); consume deletes; refusal texts from FDD-0013 §12; resolve the ID's file through src/spec/store.ts and the ticket files |
+| ST-04 | Add the approval-question guard | done | src/hooks.ts: new PreToolUse handler for AskUserQuestion; refuse when `tool_input.answers` holds an answer for any approval question, and refuse malformed approval questions (exit 2); unreadable input refuses; extend HookInput with the AskUserQuestion fields |
+| ST-05 | Add the approval hook | done | src/hooks.ts: new PostToolUse handler for AskUserQuestion; read answers from `tool_response.answers` keyed by question text; clean the store; approving label writes or replaces the token; any other answer deletes it; unreadable payload or unknown ID writes nothing and exits 2 naming the hook |
+| ST-06 | Extend the Edit, Write and Bash guards to the store | done | src/hooks.ts: guardAdr path check for a file_path inside the store; guardPush (Bash matcher) refusal of a command naming `kodi-approvals`; or new handlers on the same matchers |
+| ST-07 | Register the two hook subcommands | done | src/commands/hook.ts: add both to `handlers`; names are not pinned by the FDD |
+| ST-08 | Wire both hooks in init and upgrade | done | src/commands/init.ts: two KODI_HOOKS entries with matcher `AskUserQuestion`, the guard with onFailure block; src/commands/upgrade.ts reaches them through installHarness/mergeHooks: verify an existing settings.json keeps every other entry |
+| ST-09 | Test format, store, guards, hook and wiring | done | tests/approval.test.ts (new), tests/hooks.test.ts, tests/init.test.ts, tests/upgrade.test.ts; pin the hook tests to the ST-01 fixtures; cover worktree store resolution with tests/helpers/git-repo.ts |
 
 ## 5. Technical Notes
 
