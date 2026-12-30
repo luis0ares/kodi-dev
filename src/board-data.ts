@@ -8,6 +8,7 @@ import {
   statusOf,
   typeOf,
   type SpecArtifact,
+  type SpecIndex,
 } from './spec/artifacts.js';
 import { chainOf } from './spec/chain.js';
 import { hldRoot, parseId } from './spec/store.js';
@@ -41,6 +42,18 @@ export interface BoardTicket {
   approvedBy?: string;
   /** When a local ticket was moved to Done. */
   approvedAt?: string;
+  /** The documents the ticket names that the project holds, once each, without their bodies. */
+  cited: CitedDocument[];
+  slug?: string;
+  author?: string;
+  created?: string;
+}
+
+/** A document a ticket names, as much of it as the board shows beside the ticket. */
+export interface CitedDocument {
+  id: string;
+  name: string;
+  status: string;
 }
 
 export interface BoardModel {
@@ -78,11 +91,45 @@ function subTaskLabel(state: SubTaskState): string {
   return typeof state === 'string' ? state : `promoted to ${state.promotedTo}`;
 }
 
-function toBoardTicket(t: TicketView, provider: ProviderName): BoardTicket {
+const DOCUMENT_ID = /\b(?:HLD|PRD|FDD|ADR)-\d{4}\b/g;
+
+/**
+ * The documents a ticket names, in its HLD, its origins, its ADRs and its text, in
+ * that order and once each; an ID the project does not hold is left out.
+ */
+function citedDocuments(ticket: Omit<BoardTicket, 'cited'>, index: SpecIndex): CitedDocument[] {
+  const body = [
+    ticket.what,
+    ticket.why,
+    ...ticket.inScope,
+    ...ticket.outOfScope,
+    ...ticket.acceptanceCriteria,
+    ...ticket.technicalNotes,
+    ...ticket.subTasks.map((s) => s.notes ?? ''),
+  ].join('\n');
+  const ids = [
+    ...(ticket.hld ? [ticket.hld] : []),
+    ...ticket.derivedFrom,
+    ...ticket.relatedAdrs,
+    ...(body.match(DOCUMENT_ID) ?? []),
+  ];
+  const cited: CitedDocument[] = [];
+  for (const id of new Set(ids)) {
+    const a = index.get(id);
+    if (!a || a.kind === 'ticket' || a.id !== id) continue;
+    cited.push({ id: a.id, name: nameOf(a), status: statusOf(a) });
+  }
+  return cited;
+}
+
+function toBoardTicket(t: TicketView, provider: ProviderName, index: SpecIndex): BoardTicket {
   // Only a local ticket carries its approver; one on a remote board shows none.
   const approvedBy = provider === 'local' ? text(t.frontMatter.approved_by) : '';
   const approvedAt = provider === 'local' ? text(t.frontMatter.approved_at) : '';
-  return {
+  const slug = text(t.frontMatter.slug);
+  const author = text(t.frontMatter.author);
+  const created = text(t.frontMatter.created);
+  const ticket: Omit<BoardTicket, 'cited'> = {
     key: t.key,
     name: t.name,
     status: t.status,
@@ -107,7 +154,11 @@ function toBoardTicket(t: TicketView, provider: ProviderName): BoardTicket {
     ...(t.iteration ? { iteration: t.iteration } : {}),
     ...(approvedBy ? { approvedBy } : {}),
     ...(approvedAt ? { approvedAt } : {}),
+    ...(slug ? { slug } : {}),
+    ...(author ? { author } : {}),
+    ...(created ? { created } : {}),
   };
+  return { ...ticket, cited: citedDocuments(ticket, index) };
 }
 
 /**
@@ -118,6 +169,7 @@ function toBoardTicket(t: TicketView, provider: ProviderName): BoardTicket {
 export async function boardModel(root: string): Promise<BoardModel> {
   const provider = loadBoardConfig(root).provider;
   const tickets = resolveProvider(root);
+  const index = loadIndex(hldRoot(root));
   let views: TicketView[];
   let error: string | undefined;
   try {
@@ -130,7 +182,9 @@ export async function boardModel(root: string): Promise<BoardModel> {
     provider,
     columns: TICKET_STATUSES.map((status) => ({
       status,
-      tickets: views.filter((t) => t.status === status).map((t) => toBoardTicket(t, provider)),
+      tickets: views
+        .filter((t) => t.status === status)
+        .map((t) => toBoardTicket(t, provider, index)),
     })),
     ...(error ? { error } : {}),
   };

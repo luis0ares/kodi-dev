@@ -36,6 +36,13 @@ const TICKET = {
   iteration: 'Sprint 12',
   approvedBy: 'Ada Lovelace <ada@example.com>',
   approvedAt: '2026-12-30 10:00 (UTC+00:00)',
+  cited: [
+    { id: 'HLD-0001', name: 'Notifications', status: 'approved' },
+    { id: 'PRD-0001', name: 'Opt-in', status: 'review' },
+  ],
+  slug: 'channel-opt-in',
+  author: 'Ada Lovelace <ada@example.com>',
+  created: '2026-12-30 09:00 (UTC+00:00)',
 };
 
 const answer = (body: unknown, status = 200) =>
@@ -84,12 +91,12 @@ describe('toBoardModel', () => {
       columns: [
         {
           status: 'To review',
-          tickets: [{ ...TICKET, status: 'Done', author: 'x', frontMatter: { secret: 1 } }],
+          tickets: [{ ...TICKET, status: 'Done', owner: 'x', frontMatter: { secret: 1 } }],
         },
       ],
     }).columns[2].tickets;
     expect(ticket.status).toBe('To review');
-    expect(ticket).not.toHaveProperty('author');
+    expect(ticket).not.toHaveProperty('owner');
     expect(ticket).not.toHaveProperty('frontMatter');
   });
 
@@ -120,6 +127,72 @@ describe('toBoardModel', () => {
     });
     expect(dropped).not.toHaveProperty('approvedBy');
     expect(dropped).not.toHaveProperty('approvedAt');
+  });
+
+  it('keeps slug, author and created only when they are text', () => {
+    const [kept, dropped, absent] = toBoardModel({
+      columns: [
+        {
+          status: 'Pending',
+          tickets: [
+            TICKET,
+            { ...TICKET, key: 'TASK-0002', slug: 7, author: '', created: { at: 'noon' } },
+            { key: 'TASK-0003' },
+          ],
+        },
+      ],
+    }).columns[0].tickets;
+    expect(kept).toMatchObject({
+      slug: 'channel-opt-in',
+      author: 'Ada Lovelace <ada@example.com>',
+      created: '2026-12-30 09:00 (UTC+00:00)',
+    });
+    for (const ticket of [dropped, absent]) {
+      expect(ticket).not.toHaveProperty('slug');
+      expect(ticket).not.toHaveProperty('author');
+      expect(ticket).not.toHaveProperty('created');
+    }
+  });
+
+  it('drops a malformed cited document and keeps the rest, never failing', () => {
+    const [ticket] = toBoardModel({
+      columns: [
+        {
+          status: 'Pending',
+          tickets: [
+            {
+              ...TICKET,
+              cited: [
+                { id: 'PRD-0001', name: 'Opt-in', status: 'approved', body: 'secret' },
+                { id: 'PRD-0001#FR-01', name: 'With a requirement', status: 'approved' },
+                { id: 'TASK-0002', name: 'A ticket', status: 'Pending' },
+                { id: 'prd-0002', name: 'Lower case', status: 'approved' },
+                { id: 'ADR-0001', name: 3, status: 'approved' },
+                { id: 'ADR-0002', name: 'No status' },
+                { id: 'PRD-0001', name: 'Repeated', status: 'draft' },
+                { id: 'FDD-0001', name: '', status: '' },
+                null,
+                'HLD-0001',
+                7,
+              ],
+            },
+          ],
+        },
+      ],
+    }).columns[0].tickets;
+    expect(ticket.cited).toEqual([
+      { id: 'PRD-0001', name: 'Opt-in', status: 'approved' },
+      { id: 'FDD-0001', name: '', status: '' },
+    ]);
+  });
+
+  it('has no cited documents when the answer carries none or not a list', () => {
+    for (const cited of [undefined, null, 'PRD-0001', { id: 'PRD-0001' }, 3]) {
+      const [ticket] = toBoardModel({
+        columns: [{ status: 'Pending', tickets: [{ ...TICKET, cited }] }],
+      }).columns[0].tickets;
+      expect(ticket.cited).toEqual([]);
+    }
   });
 
   it('carries the reason statuses could not be read', () => {

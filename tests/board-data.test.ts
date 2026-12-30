@@ -76,7 +76,72 @@ describe('the board of a project', () => {
       ],
       technicalNotes: ['Pattern: backend/app/preferences/use_cases.py'],
       pr: 'https://dev.azure.com/acme/pr/42',
+      cited: [
+        { id: 'HLD-0001', name: 'Notifications', status: 'approved' },
+        { id: 'PRD-0001', name: 'Opt-in', status: 'approved' },
+      ],
+      slug: 'channel-opt-in',
+      author: AUTHOR,
+      created: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/),
     });
+  });
+
+  it('cites each document a ticket names once, in planning, origin, ADR and text order', async () => {
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
+    const unused = p.create({ kind: 'adr', type: 'full', name: 'Broker', from: [hld] });
+    for (const id of [adr, fdd, unused]) p.approve(id);
+    const draft = ticketDraft({ related_adrs: [adr] });
+    const sections = draft.sections as Record<string, any>;
+    sections.description = { what: `Follow ${fdd} and ${prd}#FR-02`, why: `${hld} asks for it` };
+    sections.scope = { inScope: [`Only ${adr}`], outOfScope: ['PRD-0099 is not here'] };
+    sections.acceptanceCriteria = [`${fdd}#FR-01: flows`, 'TASK-0002 is a ticket, not a document'];
+    sections.technicalNotes = ['ADR-0042 is unknown', `${fdd} again`];
+    sections.subTasks[0].notes = `parallel: see ${fdd}#BR-01 and ${unused}`;
+    const tickets = new LocalTicketProvider(p.dir);
+    await tickets.create(draft, { hld, author: AUTHOR });
+
+    const [ticket] = (await boardModel(p.dir)).columns[0].tickets;
+    expect(ticket.cited).toEqual([
+      { id: hld, name: 'Notifications', status: 'approved' },
+      { id: prd, name: 'Opt-in', status: 'approved' },
+      { id: adr, name: 'Queue', status: 'approved' },
+      { id: fdd, name: 'Flow', status: 'approved' },
+      { id: unused, name: 'Broker', status: 'approved' },
+    ]);
+    // Only the ID, name and status of each document travel, never its body.
+    for (const c of ticket.cited) expect(Object.keys(c).sort()).toEqual(['id', 'name', 'status']);
+  });
+
+  it('leaves out a document ID the project does not hold', async () => {
+    const tickets = new LocalTicketProvider(p.dir);
+    await tickets.create(ticketDraft(), { hld, author: AUTHOR });
+    const [view] = tickets.fileViews();
+    writeFileSync(
+      view.path,
+      readFileSync(view.path, 'utf8')
+        .replace(/derived_from:\n(?:\s+- .*\n)+/, 'derived_from:\n  - PRD-0099\n')
+        .replaceAll('PRD-0001', 'PRD-0099'),
+    );
+    const [ticket] = (await boardModel(p.dir)).columns[0].tickets;
+    expect(ticket.derivedFrom).toEqual(['PRD-0099']);
+    expect(ticket.acceptanceCriteria[0]).toMatch(/^PRD-0099#FR-01/);
+    expect(ticket.cited).toEqual([{ id: hld, name: 'Notifications', status: 'approved' }]);
+  });
+
+  it('leaves out slug, author and created when the ticket does not carry them', async () => {
+    const tickets = new LocalTicketProvider(p.dir);
+    await tickets.create(ticketDraft(), { hld, author: AUTHOR });
+    const [view] = tickets.fileViews();
+    writeFileSync(
+      view.path,
+      readFileSync(view.path, 'utf8').replace(/^(?:slug|author|created): .*\n/gm, ''),
+    );
+    const [ticket] = (await boardModel(p.dir)).columns[0].tickets;
+    expect(ticket.key).toBe('TASK-0001');
+    expect(ticket).not.toHaveProperty('slug');
+    expect(ticket).not.toHaveProperty('author');
+    expect(ticket).not.toHaveProperty('created');
   });
 
   it('includes Done tickets, and is four empty columns for a project with none', async () => {
@@ -152,6 +217,67 @@ describe('the board of a project', () => {
       // An Azure DevOps ticket shows no approver, whatever its file holds.
       expect(model.columns[0].tickets[0]).not.toHaveProperty('approvedBy');
       expect(model.columns[0].tickets[0]).not.toHaveProperty('approvedAt');
+    } finally {
+      process.env.PATH = before;
+    }
+  });
+});
+
+describe('the board of a project on Azure DevOps', () => {
+  // Writes an Azure DevOps ticket file, leaving out the front matter keys in `omit`.
+  const writeTicket = (n: number, omit: string[] = []) => {
+    const def = templateDef('ticket', 'task', 'azure');
+    const doc = sample(def.schema('complete')) as ArtifactDocument;
+    const path = artifactPathIn(p.get(hld).hldFolder, 'ticket', n, `sample-${n}`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(
+      path,
+      renderArtifact(
+        {
+          ...doc,
+          frontMatter: {
+            ...doc.frontMatter,
+            id: `TASK-000${n}`,
+            depends_on: [],
+            azure: { work_item: 1000 + n },
+          },
+        },
+        def,
+        def.frontMatterFields.filter((f) => !omit.includes(f)),
+      ),
+    );
+  };
+
+  it('carries the cited documents and the slug, author and created each ticket holds', async () => {
+    writeFileSync(
+      join(p.dir, '.claude', 'kodi-dev.yaml'),
+      'provider: azure\norganization: https://dev.azure.invalid/none\nproject: None\n',
+    );
+    writeTicket(1);
+    writeTicket(2, ['slug', 'author', 'created']);
+    const before = process.env.PATH;
+    process.env.PATH = '';
+    try {
+      const model = await boardModel(p.dir);
+      expect(model.provider).toBe('azure');
+      const [full, bare] = model.columns[0].tickets;
+      expect(full).toMatchObject({
+        key: 'TASK-0001',
+        slug: 'sample-slug',
+        author: 'Ada Lovelace <ada@example.com>',
+        created: '2026-12-27 14:30 (UTC-03:00)',
+      });
+      // The file names ADR-0001 too, which the project does not hold.
+      expect(full.relatedAdrs).toEqual(['ADR-0001']);
+      expect(full.cited).toEqual([
+        { id: hld, name: 'Notifications', status: 'approved' },
+        { id: prd, name: 'Opt-in', status: 'approved' },
+      ]);
+      expect(bare.key).toBe('TASK-0002');
+      expect(bare).not.toHaveProperty('slug');
+      expect(bare).not.toHaveProperty('author');
+      expect(bare).not.toHaveProperty('created');
+      expect(bare.cited).toEqual(full.cited);
     } finally {
       process.env.PATH = before;
     }

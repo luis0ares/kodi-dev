@@ -28,6 +28,7 @@ export function makeTicket(overrides: Partial<BoardTicket> = {}): BoardTicket {
     acceptanceCriteria: ['The board renders.'],
     subTasks: [],
     technicalNotes: [],
+    cited: [],
     ...overrides,
   };
 }

@@ -43,6 +43,18 @@ export interface BoardTicket {
   approvedBy?: string;
   /** When a local ticket was approved. */
   approvedAt?: string;
+  /** The documents the ticket names that the project holds; an ID not here is plain text. */
+  cited: CitedDocument[];
+  slug?: string;
+  author?: string;
+  created?: string;
+}
+
+/** A document a ticket names: its ID, without a requirement part, its name and status. */
+export interface CitedDocument {
+  id: string;
+  name: string;
+  status: string;
 }
 
 /** One board column: a status header + the cards placed in it (may be empty). */

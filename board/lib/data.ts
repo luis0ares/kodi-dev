@@ -16,12 +16,15 @@ import {
   type ShellModel,
   type BoardModel,
   type BoardTicket,
+  type CitedDocument,
   type DocumentNode,
   type DocumentsModel,
   type Planning,
   type SubTask,
   type TicketStatus,
 } from './tickets/types';
+
+const ID_RE = /^(?:HLD|PRD|FDD|ADR)-\d{4}$/;
 
 /** A tree deeper than this is cut: derivation chains are a handful of levels. */
 const MAX_DEPTH = 12;
@@ -51,6 +54,19 @@ function toSubTask(raw: unknown): SubTask {
   };
 }
 
+/** The cited documents of an answer; an entry without a document ID, a name or a status is dropped, and so is a repeated ID. */
+function toCited(raw: unknown): CitedDocument[] {
+  const cited: CitedDocument[] = [];
+  for (const entry of list(raw)) {
+    const r = record(entry);
+    const id = text(r.id);
+    if (!ID_RE.test(id) || typeof r.name !== 'string' || typeof r.status !== 'string') continue;
+    if (cited.some((c) => c.id === id)) continue;
+    cited.push({ id, name: r.name, status: r.status });
+  }
+  return cited;
+}
+
 function toTicket(raw: unknown, status: TicketStatus): BoardTicket | null {
   const r = record(raw);
   const key = text(r.key);
@@ -60,6 +76,9 @@ function toTicket(raw: unknown, status: TicketStatus): BoardTicket | null {
   const iteration = text(r.iteration);
   const approvedBy = text(r.approvedBy);
   const approvedAt = text(r.approvedAt);
+  const slug = text(r.slug);
+  const author = text(r.author);
+  const created = text(r.created);
   return {
     key,
     name: text(r.name) || key,
@@ -80,6 +99,10 @@ function toTicket(raw: unknown, status: TicketStatus): BoardTicket | null {
     ...(iteration ? { iteration } : {}),
     ...(approvedBy ? { approvedBy } : {}),
     ...(approvedAt ? { approvedAt } : {}),
+    cited: toCited(r.cited),
+    ...(slug ? { slug } : {}),
+    ...(author ? { author } : {}),
+    ...(created ? { created } : {}),
   };
 }
 
@@ -135,7 +158,6 @@ export function toDocumentsModel(raw: unknown): DocumentsModel {
   };
 }
 
-const ID_RE = /^(?:HLD|PRD|FDD|ADR)-\d{4}$/;
 /** A document body is cut at this many blocks, and a table at this many rows. */
 const MAX_BLOCKS = 2000;
 const MAX_ROWS = 500;
