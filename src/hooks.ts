@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
+  APPROVAL_STORE,
   approvalStoreDir,
   approvalTarget,
   cleanStore,
@@ -172,12 +173,15 @@ export function parsePushes(command: string): PushIntent[] {
 
 /**
  * PreToolUse Bash: a forced push rewrites history someone may stand on. Only a
- * slice branch may take one.
+ * slice branch may take one. A command naming the approval store is refused too.
  */
 export function guardPush(input: HookInput, deps: HookDeps = {}): HookResult {
   const command = input.tool_input?.command;
   if (!command) return ALLOW;
   const read = deps.read ?? execRead;
+  if (command.includes(APPROVAL_STORE)) {
+    return storeRefusal(approvalStoreDir(input.cwd ?? process.cwd(), read) ?? APPROVAL_STORE);
+  }
   for (const p of parsePushes(command).filter((x) => x.force)) {
     const cwd = p.dir ? resolve(input.cwd ?? process.cwd(), p.dir) : (input.cwd ?? process.cwd());
     let branches = p.branches.map((b) => (b === 'HEAD' ? '' : b)).filter(Boolean);
@@ -216,16 +220,51 @@ export function isApproved(text: string): boolean {
   return block !== null && /^status:\s*approved\s*$/m.test(block[1]);
 }
 
+function storeRefusal(path: string): HookResult {
+  return {
+    code: 2,
+    stderr:
+      `refused: ${path} is kodi's approval store; only the approval hook writes it. ` +
+      `Ask the approval question instead.`,
+  };
+}
+
+/** A path with every symlink in its existing part resolved; the rest is kept as written. */
+function realPath(path: string): string {
+  const missing: string[] = [];
+  let dir = resolve(path);
+  while (!existsSync(dir) && dirname(dir) !== dir) {
+    missing.unshift(basename(dir));
+    dir = dirname(dir);
+  }
+  try {
+    return join(realpathSync(dir), ...missing);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function isInside(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
 /**
  * PreToolUse Edit|Write: an approved ADR is not edited in place. An ADR is a file in
- * the `adrs/` folder of an HLD folder; its status changes only through the CLI.
+ * the `adrs/` folder of an HLD folder; its status changes only through the CLI. A file
+ * inside the approval store is refused too.
  */
 export function guardAdr(input: HookInput, deps: HookDeps = {}): HookResult {
   const file = input.tool_input?.file_path;
   if (!file) return ALLOW;
   const cwd = input.cwd ?? process.cwd();
   const abs = isAbsolute(file) ? file : resolve(cwd, file);
-  const root = repoRoot(cwd, deps.read ?? execRead) ?? cwd;
+  const read = deps.read ?? execRead;
+  const store = approvalStoreDir(cwd, read);
+  if (store && (isInside(store, abs) || isInside(realPath(store), realPath(abs)))) {
+    return storeRefusal(abs);
+  }
+  const root = repoRoot(cwd, read) ?? cwd;
   const rel = relative(root, abs).split(sep).join('/');
   const inAdrs = new RegExp(`^${escapeRegExp(hldFolder(root))}/[^/]+/adrs/[^/]+\\.md$`);
   if (!inAdrs.test(rel) || !existsSync(abs)) return ALLOW;
