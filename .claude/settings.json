@@ -42,6 +42,16 @@
           }
         ],
         "matcher": "Edit|Write|MultiEdit"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook guard-approval",
+            "onFailure": "block"
+          }
+        ],
+        "matcher": "AskUserQuestion"
       }
     ],
     "PostToolUse": [
@@ -53,6 +63,15 @@
           }
         ],
         "matcher": "Edit|Write|MultiEdit"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kodi hook approval"
+          }
+        ],
+        "matcher": "AskUserQuestion"
       }
     ]
   },

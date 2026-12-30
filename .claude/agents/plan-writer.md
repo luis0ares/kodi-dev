@@ -158,6 +158,20 @@ Fill each artifact from the approved HLD. The HLD is the source; do not widen it
 PRDs, ADRs and FDDs may raise their own open questions. Add the rows; do not hold them
 back because the HLD had none.
 
+## Revising on Change it
+
+When the human answers `Change it` on an artifact's approval question, the main-loop
+sends you the artifact (an HLD still `draft`, or a PRD, ADR or FDD moved back to
+`draft`) and the human's words on what to change, verbatim.
+
+1. Change only what they asked, in the sections it belongs to. Never leave the old text
+   beside the new.
+2. Carry the change to every other artifact in your brief that it contradicts, and name
+   them in your output.
+3. Something the change leaves undecided is an open question, not a guess.
+
+The main-loop lints it, moves it back to `review` and asks the question again.
+
 ## Mode CLARIFY
 
 Brief: `MODE: CLARIFY`, the HLD ID, the paths of the artifacts in its chain with their
@@ -191,6 +205,7 @@ In caveman: no articles, no filler, fragments fine; exact IDs and paths.
   requested and why (`kind`, `type`, `name`, `from`); the ADR conflict if any.
 - **CLARIFY mode:** the question list; or the artifacts and sections rewritten and the
   rows closed.
+- **Change it:** the sections rewritten in each artifact; any open question it raised.
 - **Always:** end with the commands the main-loop should run, for example
   `kodi spec lint <ID> --fix` for each file you changed, and `kodi spec new …` for each
   artifact you requested.

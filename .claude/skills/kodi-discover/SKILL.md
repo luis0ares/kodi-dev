@@ -20,7 +20,9 @@ You (main-loop) talk to the human and run the `kodi` CLI. Sub-agents investigate
 write; they never interview and never create an artifact file. Read the `kodi-cli`
 skill before the first CLI call.
 
-**Laws:** ask, never assume; ADR is law; only the human approves.
+**Laws:** ask, never assume; ADR is law; only the human approves, by answering the
+approval question, and you then run the command (the `kodi-cli` skill, "The approval
+question").
 
 **Everything lives under an HLD.** There is no free-standing PRD or ADR. Discovery
 therefore works in two passes: the HLDs first, then, once the human approves them, what
@@ -98,7 +100,28 @@ cannot be changed after creation, so settle it here.
    `CLAUDE.md` and any existing rule (apply only on yes), and the open questions.
 5. Open questions block approval. Settle them with the human, or point them at
    `/kodi-clarify <HLD-ID>`.
-6. The human approves each HLD. Give them the commands; never run an approval yourself.
+6. The human approves each HLD by answering its approval question. Ask one per HLD
+   with zero open questions and a clean lint, never skipped, up to four per
+   `AskUserQuestion` call (more take further calls):
+
+   ```
+   header:   <HLD-ID>
+   question: [kodi-approval] approve <HLD-ID>
+             Title: <name>
+             Status: draft
+             Open questions: 0
+             Path: <path from the project root>
+   options:  Approve | Change it | Not now (Recommended)
+   ```
+
+   - **`Approve`** → run `kodi spec set-status <HLD-ID> approved` yourself.
+   - **`Change it`** → ask what to change, send it to `discover-writer` by
+     `SendMessage`, run `kodi spec lint <HLD-ID> --fix`, show what changed, and ask the
+     question again. The HLD stays `draft`.
+   - **`Not now`** → it stays `draft`.
+   - **The CLI refuses** (no recorded answer, expired, or the file changed since the
+     answer) → ask the question again. Unset git identity → have the human set it with
+     `git config`, then run the command again.
 
 Stop here until the HLDs are approved.
 
@@ -111,8 +134,20 @@ Stop here until the HLDs are approved.
 3. Run `kodi spec lint <ID> --fix` for each artifact.
 4. Show the human each PRD's Overview, each ADR's Decision, the migration table, and
    the open questions.
-5. Give the human the approval commands. On a migration, mark which artifacts were
-   already `Accepted` or `Approved` in the old layout, so they can approve those fast.
+5. Move each artifact with zero open questions and a clean lint to `review`
+   (`kodi spec set-status <ID> review`). Open questions block approval: settle them, or
+   point the human at `/kodi-clarify <HLD-ID>`.
+6. Ask one approval question per artifact in `review`, as in step 5.6 with
+   `Status: review`, up to four per call. On a migration, say in your summary above the
+   questions which artifacts were already `Accepted` or `Approved` in the old layout, so
+   the human can approve those fast.
+   - **`Approve`** → run `kodi spec set-status <ID> approved` yourself, in dependency
+     order: the ADRs, then the PRDs, then the FDDs. An FDD waiting on a PRD just
+     approved is created and filled now (item 1), then asked in its turn.
+   - **`Change it`** → ask what to change, move it back
+     (`kodi spec set-status <ID> draft`), send the change to `discover-writer`, run
+     `kodi spec lint <ID> --fix`, move it to `review` again, and ask its question again.
+   - **`Not now`** → it stays in `review`.
 
 ### Writer brief
 
@@ -148,8 +183,10 @@ Then point them at `/kodi-plan <user story>` for the first new feature.
 - Delegate the interview. Sub-agents cannot talk to the human.
 - Create an artifact file by hand, pick its number, or edit its front matter. The CLI
   does all three.
-- Approve anything, or carry an old `Accepted` or `Approved` status over as `approved`.
-  Migrated artifacts start as `draft` like any other.
+- Skip an approval question, answer it for the human, or run an approval without their
+  `Approve`.
+- Carry an old `Accepted` or `Approved` status over as `approved`. Migrated artifacts
+  start as `draft` like any other.
 - Write, move or delete anything under `docs/kodi-v1/`. It is history.
 - Write tickets. That is `/kodi-tasks`.
 - Write `briefing.md`.

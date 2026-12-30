@@ -60,6 +60,8 @@ Written and maintained by the CLI. Read it; never edit it.
 | `status` | all | Documents: `draft`, `review`, `approved`, `deprecated` (HLD: `draft`, `approved`). Tickets: `Pending`, `In progress`, `To review`, `Done` (absent from the file with Azure DevOps, where Boards holds it) |
 | `author` | all | `Full Name <email>` |
 | `created` | all | `YYYY-MM-DD HH:MM (UTC±HH:MM)` |
+| `approved_by` | all but Azure DevOps tickets | `Full Name <email>` of the git user who ran the approval after the human's answer; only on an `approved` or `deprecated` document or a `Done` local ticket; removed when an HLD is reopened |
+| `approved_at` | all but Azure DevOps tickets | When it was approved, in the format of `created`; written and removed with `approved_by` |
 | `open_questions` | all | Number of filled rows in the Open Questions section |
 | `derived_from` | prd, fdd, adr, ticket | IDs this artifact originates from |
 | `related_adrs` | prd, fdd, ticket | ADRs that bind this artifact |

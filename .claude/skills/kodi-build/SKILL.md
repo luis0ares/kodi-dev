@@ -33,6 +33,11 @@ order, because each needs the one before:
 
 - **Ticket.** It must be ready: every ticket in `depends_on` is `Done`. A ticket that is
   not ready is not started; say which dependency blocks it.
+- **A ticket sent back.** A ticket in `To review` with a sub task still `todo` came back
+  from `Change it` on its Done question; that sub task holds the human's note. It stays
+  in `To review`: do not run `kodi tickets start`. Use its existing `slice/<key>` branch
+  or worktree, build the open sub tasks from step 2, review, and close as in step 6 (on Azure,
+  pushing the branch updates the PR it already has).
 - **Complement.** Detail the ticket lacks. When it contradicts the ticket, the
   complement wins; tell the human where the two differ before you start.
 - **Branch or worktree.** A branch switches this checkout; a worktree gets its own
@@ -147,12 +152,34 @@ every acceptance criterion is MET**.
 
 - **Local board.** No PR: `kodi tickets hand-off <key> --yes`.
 
-`Done` is the human's.
-
-## 7. Report
+## 7. Report and the Done question
 
 To the human: the per-criterion outcome, every deviation and the ruling on it, the last
 check result, the PR link.
+
+`Done` is the human's, by answering the ticket's approval question. Ask it after the
+report, never skipped, once the human has what they need to sign off (on Azure, usually
+after the PR is merged):
+
+```
+header:   <key>
+question: [kodi-approval] done <key>
+          Title: <name>
+          Status: To review
+          Open questions: <n>
+          Path: <path of the ticket file from the project root>
+options:  Approve | Change it | Not now (Recommended)
+```
+
+- **`Approve`** → run `kodi tickets set-status <key> Done --yes` yourself. The human
+  types no command.
+- **`Change it`** → ask what to change. Add it as a sub task, the human's words
+  verbatim: `kodi tickets subtask add <key> "<note>" --yes`. The ticket stays in
+  `To review`; resume this command from that sub task (step 1, "A ticket sent back").
+- **`Not now`** → stop. The ticket stays in `To review`.
+- **The CLI refuses** (no recorded answer, expired, or the ticket file changed since the
+  answer) → ask the question again. Unset git identity → have the human set it with
+  `git config`, then run the command again.
 
 Recommend no other command. When something worth doing was left out of this ticket —
 a wider refactor, an issue in code the ticket did not touch — list it and suggest
@@ -165,3 +192,5 @@ goes through an HLD.
 - Run the full gate.
 - Let code reference an artifact (see `engineer`); the reviewer removes any it finds.
 - Move a ticket to `To review` with a sub task open or a criterion unmet.
+- Skip the Done question, answer it for the human, or move a ticket to `Done` without
+  their `Approve`.

@@ -48,12 +48,14 @@ path. The type cannot be changed afterwards.
 
 ## Approve
 
-The HLD can be approved only with **zero open questions**. Only the human approves:
+The HLD can be approved only with **zero open questions**. Only the human approves, by
+answering its approval question (the `kodi-cli` skill, "The approval question"); on
+`Approve` you run the command:
 
 ```bash
 kodi spec lint HLD-0001 --fix
-kodi spec get HLD-0001            # open_questions must be 0
-# the human runs: kodi spec set-status HLD-0001 approved --human
+kodi spec get HLD-0001                   # open_questions must be 0
+kodi spec set-status HLD-0001 approved   # only after the human's Approve
 ```
 
 Until then no PRD, ADR or FDD can be created from it.
