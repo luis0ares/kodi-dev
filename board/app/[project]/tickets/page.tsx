@@ -7,9 +7,24 @@ import { projectRoot } from '@/lib/projects';
 // every request: the tickets change under it.
 export const dynamic = 'force-dynamic';
 
-export default async function ProjectBoard({ params }: { params: Promise<{ project: string }> }) {
+export default async function ProjectBoard({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ project: string }>;
+  searchParams: Promise<{ ticket?: string | string[]; doc?: string | string[] }>;
+}) {
   const { project } = await params;
+  const { ticket, doc } = await searchParams;
   if (projectRoot(project) === null) notFound();
   const [model, shell] = await Promise.all([getBoard(project), getShell()]);
-  return <LiveBoard initialModel={model} project={project} shell={shell} />;
+  return (
+    <LiveBoard
+      initialModel={model}
+      project={project}
+      initialTicket={typeof ticket === 'string' ? ticket : null}
+      initialDoc={typeof doc === 'string' ? doc : null}
+      shell={shell}
+    />
+  );
 }

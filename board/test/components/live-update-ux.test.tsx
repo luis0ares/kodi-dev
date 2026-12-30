@@ -84,6 +84,7 @@ beforeEach(() => {
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
   });
+  window.history.replaceState(null, '', '/shop/tickets');
   FakeEventSource.instances = [];
   getBoardMock.mockReset();
   (globalThis as Record<string, unknown>).EventSource =
@@ -310,9 +311,7 @@ describe('live update — prefers-reduced-motion honored', () => {
 describe('live update — single polite ARIA-live announcer', () => {
   it('is silent on initial render (nothing has moved yet)', () => {
     getBoardMock.mockResolvedValue(boardWith());
-    const { container } = renderLive(
-      boardWith(makeTicket({ key: 'KODI-042', status: 'Pending' })),
-    );
+    const { container } = renderLive(boardWith(makeTicket({ key: 'KODI-042', status: 'Pending' })));
     const region = liveRegion(container);
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(region).not.toHaveAttribute('aria-live', 'assertive');
@@ -353,46 +352,49 @@ describe('live update — single polite ARIA-live announcer', () => {
     );
   });
 
-  it('does NOT announce when a card modal is merely opened (no move)', async () => {
+  it('does NOT announce when a ticket sheet is merely opened (no move)', async () => {
     getBoardMock.mockResolvedValue(boardWith());
     const { container } = renderLive(
-      boardWith(makeTicket({ key: 'KODI-042', status: 'Pending' })),
+      boardWith(makeTicket({ key: 'TASK-0042', status: 'Pending' })),
     );
 
-    // Open the detail modal — a view-only change, not a column move.
+    // Open the ticket sheet — a view-only change, not a column move.
     fireEvent.click(within(column('Pending')).getByRole('button'));
     // Flush any frame the (unchanged) layout effect might schedule.
     await act(async () => {
       vi.advanceTimersByTime(FRAME_MS);
     });
 
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(liveRegion(container).textContent).toBe('');
   });
 });
 
 // ---------------------------------------------------------------------------
-// 6. THE OPEN DETAIL MODAL SURVIVES A MOVE, and coexists with the arrival highlight
+// 6. THE OPEN TICKET SHEET SURVIVES A MOVE, and coexists with the arrival highlight
 // ---------------------------------------------------------------------------
-describe('live update — the open detail modal survives a move', () => {
-  it('keeps the dialog open across the move AND shows the arrival highlight together', async () => {
-    const mover = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
+describe('live update — the open ticket sheet survives a move', () => {
+  it('keeps the sheet open across the move AND shows the arrival highlight together', async () => {
+    const mover = makeTicket({ key: 'TASK-0042', name: 'Wire it up', status: 'Pending' });
     getBoardMock.mockResolvedValue(boardWith({ ...mover, status: 'Done' }));
 
     const { container } = renderLive(boardWith(mover));
 
-    // Open the detail modal while the card lives in Pending.
+    // Open the ticket sheet while the card lives in Pending.
     fireEvent.click(within(column('Pending')).getByRole('button'));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Wire it up');
 
     await move();
 
-    // After the move: the dialog is STILL open (Board's selection state survived the
-    // refetch), the card now lives in Done...
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(within(column('Done')).getByText('KODI-042')).toBeInTheDocument();
-    expect(within(column('Pending')).queryByText('KODI-042')).toBeNull();
+    // After the move: the sheet is STILL open, in place, with the status it had
+    // beside the new one, and the card now lives in Done...
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveAccessibleName('Wire it up');
+    expect(within(sheet).getByText('was Pending')).toBeInTheDocument();
+    expect(within(column('Done')).getByText('TASK-0042')).toBeInTheDocument();
+    expect(within(column('Pending')).queryByText('TASK-0042')).toBeNull();
     // ...and the same card is simultaneously arriving — the two features coexist.
-    expect(ticketNode(container, 'KODI-042')!).toHaveClass('kodi-arriving');
+    expect(ticketNode(container, 'TASK-0042')!).toHaveClass('kodi-arriving');
   });
 });
 

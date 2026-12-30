@@ -2,8 +2,8 @@
 
 // Board-level component tests: the four fixed columns + order, per-column
 // live count + status color, the in-column vs board-level empty registers
-// (registers 1 & 2), and the read-only invariant (no mutation surface,
-// disclosure buttons are the only interactive controls).
+// (registers 1 & 2), and the read-only invariant (no mutation surface on the
+// board or in the ticket sheet).
 
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -115,10 +115,11 @@ describe('Board — empty-board register is distinct from register 1', () => {
 });
 
 describe('Board — read-only: no mutation surface', () => {
-  it('renders no form and no mutation inputs; opening a card modal surfaces none', async () => {
+  it('renders no form and no mutation inputs; opening a ticket sheet surfaces none', async () => {
+    window.history.replaceState(null, '', '/shop/tickets');
     const model = boardWith(
-      makeTicket({ key: 'KODI-001', status: 'Pending', pr: 'https://example.com/pr/1' }),
-      makeTicket({ key: 'KODI-002', status: 'Done' }),
+      makeTicket({ key: 'TASK-0001', status: 'Pending', pr: 'https://example.com/pr/1' }),
+      makeTicket({ key: 'TASK-0002', status: 'Done' }),
     );
     const { container } = render(<Board model={model} />);
 
@@ -126,19 +127,19 @@ describe('Board — read-only: no mutation surface', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    // Open a card modal so any hidden mutation control would surface.
+    // Open a ticket sheet so any hidden mutation control would surface.
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /KODI-001/ }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /TASK-0001/ }));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('A ticket name');
 
-    // Still no mutation surface: no form fields anywhere on the board or in the modal.
+    // Still no mutation surface: no form fields anywhere on the board or in the sheet.
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryAllByRole('combobox')).toHaveLength(0);
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
-    // The only <form> markup a mutation UI would need is absent (the daisyUI modal
-    // backdrop is a plain <button>, not a form).
+    // The only <form> markup a mutation UI would need is absent.
     expect(container.querySelector('form')).toBeNull();
+    expect(container.querySelector('input, textarea, select')).toBeNull();
   });
 });
 

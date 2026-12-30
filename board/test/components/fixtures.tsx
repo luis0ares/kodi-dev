@@ -57,7 +57,7 @@ const noop = () => {};
  * Render a single `Card` with a controlled `arriving` prop and a no-op open handler.
  * `arriving` defaults to false (the one-shot arrival highlight is off unless a test
  * opts in). The card face is identity + tags only; the heavier fields live in the
- * Board-level modal, so single-Card tests assert the face, and modal behavior
+ * Board-level ticket sheet, so single-Card tests assert the face, and sheet behavior
  * is covered through the full <Board> render.
  */
 export function renderCard(ticket: BoardTicket, arriving = false) {

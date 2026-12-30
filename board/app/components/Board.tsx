@@ -1,9 +1,9 @@
 'use client';
 
 // Board — the tickets of a project: a horizontal row of fixed columns, one per status,
-// in a fixed order (never reordered by data). This client component owns the detail
-// dialog and its navigation, the ephemeral arrival-highlight state, the FLIP position
-// transition, and the single ARIA live region.
+// in a fixed order (never reordered by data). This client component hosts the ticket
+// sheet and the document sheet over it, both kept in the URL, the ephemeral
+// arrival-highlight state, the FLIP position transition, and the single ARIA live region.
 //
 // All live-update polish sits ON TOP of the existing key-based render path: cards are
 // keyed by ticket.key so a move re-parents (not recreates) the element, and expansion
@@ -12,34 +12,62 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BoardModel, BoardTicket, TicketStatus } from '@/lib/tickets/types';
+import { ArtifactSheet } from './ArtifactSheet';
 import { Column } from './Column';
-import { TicketModal } from './TicketModal';
+import { TicketSheet } from './TicketSheet';
 import { prefersReducedMotion } from './ui';
+import { useTicketSheetHistory } from './useArtifactHistory';
 
 /** How long the one-shot arrival highlight lingers before it self-decays. */
 const ARRIVAL_MS = 2000;
 /** FLIP position-transition duration. */
 const FLIP_MS = 300;
 
-export function Board({ model }: { model: BoardModel }) {
-  // The modal NAVIGATION STACK: the last entry is the ticket currently shown in the
-  // detail dialog; earlier entries are the trail of tickets we drilled in FROM (via
-  // dependency links), so "Back" can walk it recursively (A → dep X → dep Y → …). A
-  // single Board-level dialog (rendered only while the stack is non-empty) replaces
-  // the old per-card expansion registry — opening/navigating is view-state only
-  //, never a mutation.
-  const [navStack, setNavStack] = useState<BoardTicket[]>([]);
-  const current = navStack.length > 0 ? navStack[navStack.length - 1] : null;
+export function Board({
+  model,
+  project = '',
+  initialTicket = null,
+  initialDoc = null,
+}: {
+  model: BoardModel;
+  /** The kodi project, whose documents the document sheet reads. */
+  project?: string;
+  /** The ticket the URL names (`?ticket=`), open on load when it is on the board. */
+  initialTicket?: string | null;
+  /** The document the URL names over it (`&doc=`). */
+  initialDoc?: string | null;
+}) {
+  const sheets = useTicketSheetHistory(initialTicket, initialDoc);
+  const { drop } = sheets;
+  const openKey = sheets.ticket.current;
 
-  // key → ticket, across every column, so a dependency KEY on the open ticket can be
-  // resolved to a real card to navigate into (unknown keys stay plain text).
-  const ticketsByKey = useMemo(() => {
-    const map = new Map<string, BoardTicket>();
-    for (const column of model.columns) {
-      for (const ticket of column.tickets) map.set(ticket.key, ticket);
-    }
-    return map;
-  }, [model]);
+  // Every ticket in board order (column, then card) and by key.
+  const tickets = useMemo(() => model.columns.flatMap((column) => column.tickets), [model]);
+  const ticketsByKey = useMemo(() => new Map(tickets.map((t) => [t.key, t])), [tickets]);
+
+  // The open ticket as last seen on the board: one that leaves it on a live update
+  // stays open with what it last held.
+  const live = openKey ? ticketsByKey.get(openKey) : undefined;
+  const [lastSeen, setLastSeen] = useState<BoardTicket | null>(live ?? null);
+  if (live && live !== lastSeen) setLastSeen(live);
+  const shown = live ?? (lastSeen?.key === openKey ? lastSeen : null);
+
+  // A ticket reached by loading the page or walking the history must be on the board;
+  // one that is not opens nothing, leaves the URL without an entry, and is named in a
+  // warning. A live update does not run this: only a change of the open key does.
+  const [missing, setMissing] = useState<string | null>(null);
+  const boardKeys = useRef(ticketsByKey);
+  useEffect(() => {
+    boardKeys.current = ticketsByKey;
+  }, [ticketsByKey]);
+  const named = useRef(initialTicket);
+  useEffect(() => {
+    const key = openKey ?? named.current;
+    named.current = null;
+    if (key === null || boardKeys.current.has(key)) return;
+    drop();
+    setMissing(key);
+  }, [openKey, drop]);
 
   // Ephemeral arrival-highlight state: a Set of ticket.key values currently
   // pulsing, each cleared by its own ~2s timer. This is VIEW state only — there is NO
@@ -188,6 +216,18 @@ export function Board({ model }: { model: BoardModel }) {
         {announcement}
       </div>
 
+      {missing !== null && (
+        <div role="alert" className="alert alert-soft alert-warning text-sm">
+          <span className="break-words">
+            {missing} is not on this board. It may have been removed, or the link is from another
+            project.
+          </span>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setMissing(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {isEmptyBoard && <EmptyBoardHint />}
 
       <div ref={gridRef} className="flex min-h-0 flex-1 gap-4 overflow-x-auto pb-2">
@@ -197,24 +237,24 @@ export function Board({ model }: { model: BoardModel }) {
             column={column}
             headingId={`col-heading-${i}`}
             arrivingKeys={arrivingKeys}
-            // Opening a card from the board STARTS a fresh navigation stack.
-            onOpen={(ticket) => setNavStack([ticket])}
+            // Opening a card from the board starts a new trail holding only it.
+            onOpen={(ticket) => sheets.ticket.open(ticket.key)}
           />
         ))}
       </div>
 
-      {/* The ONE detail dialog for the whole board — mounted only while the stack is
-          non-empty, so a board with nothing open has no dialog in the DOM. Dependency
-          links push onto the stack; Back pops it; Close clears it. */}
-      {current && (
-        <TicketModal
-          ticket={current}
-          canGoBack={navStack.length > 1}
-          onBack={() => setNavStack((stack) => stack.slice(0, -1))}
-          onClose={() => setNavStack([])}
-          resolveDependency={(key) => ticketsByKey.get(key)}
-          onOpenDependency={(ticket) => setNavStack((stack) => [...stack, ticket])}
+      {shown && (
+        <TicketSheet
+          ticket={shown}
+          tickets={tickets}
+          nav={sheets.ticket}
+          onOpenDocument={sheets.doc.open}
+          covered={sheets.doc.current !== null}
+          gone={!live}
         />
+      )}
+      {shown && (
+        <ArtifactSheet project={project} nav={sheets.doc} version={model} over={shown.key} />
       )}
     </main>
   );
@@ -227,7 +267,10 @@ export function Board({ model }: { model: BoardModel }) {
  */
 function EmptyBoardHint() {
   return (
-    <div role="status" className="alert border border-dashed border-base-300 bg-base-100 text-base-content/80">
+    <div
+      role="status"
+      className="alert border border-dashed border-base-300 bg-base-100 text-base-content/80"
+    >
       <div className="flex flex-col">
         <span className="font-medium">No tickets yet.</span>
         <span className="text-sm">

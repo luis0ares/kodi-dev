@@ -1,7 +1,7 @@
 // Shared presentational helpers for the board UI: the color of each status and a few
 // render rules. No data access, no mutation — pure mapping and validation.
 
-import type { TicketStatus } from '@/lib/tickets/types';
+import type { BoardTicket, TicketStatus } from '@/lib/tickets/types';
 
 // A status's color is the shell's colored dot (`kd-status`, /__kodi/shell.css). The
 // arrival tint below stays a daisyUI semantic color: full class literals so Tailwind's
@@ -71,4 +71,33 @@ export function safeHttpUrl(raw: string | undefined | null): string | null {
  */
 export function hasText(value: string | undefined | null): value is string {
   return value != null && value.trim().length > 0;
+}
+
+/**
+ * The dependencies that hold a ticket back: those on the board whose status is not
+ * Done, in the ticket's order. A key the board does not have never blocks.
+ */
+export function blockingDependencies(
+  dependsOn: string[],
+  find: (key: string) => BoardTicket | undefined,
+): BoardTicket[] {
+  return dependsOn.flatMap((key) => {
+    const dep = find(key);
+    return dep && dep.status !== 'Done' ? [dep] : [];
+  });
+}
+
+/** A requirement reference that leads a line, as `PRD-0001#FR-01: the rest`. */
+export interface RequirementLead {
+  doc: string;
+  requirement: string;
+  rest: string;
+}
+
+const LEAD_RE = /^((?:HLD|PRD|FDD|ADR)-\d{4})#([A-Za-z0-9-]+):\s*([\s\S]*)$/;
+
+/** Splits a leading requirement reference and its colon off a line; null when it has none. */
+export function requirementLead(text: string): RequirementLead | null {
+  const m = LEAD_RE.exec(text);
+  return m ? { doc: m[1], requirement: m[2], rest: m[3] } : null;
 }

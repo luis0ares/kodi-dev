@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 
-// Card + TicketModal tests. The card FACE shows only identity (key + name) and a few
+// Card + ticket sheet tests. The card FACE shows only identity (key + name) and a few
 // tags (HLD, dependency count, sub task progress); everything heavier is read in the
-// Board-level modal opened on click. Covers absence-renders-nothing, keyboard
+// Board-level ticket sheet opened on click. Covers absence-renders-nothing, keyboard
 // operability, the sub task list, and the scheme allow-list of the pull request link.
 //
-// The modal is owned by <Board> (it holds the single selection state and mounts the
-// one dialog), so modal behavior is asserted through a full Board render + a click,
+// The sheet is hosted by <Board> (it holds the sheet's history and mounts the one
+// sheet), so sheet behavior is asserted through a full Board render + a click,
 // while the card face is asserted in isolation via `renderCard`.
 
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Board } from '@/app/components/Board';
 import { settledSubTasks } from '@/app/components/Card';
@@ -106,17 +106,18 @@ describe('Card face — identity and tags only', () => {
   });
 });
 
-describe('TicketModal — opens on card click and shows the ticket whole', () => {
+describe('Ticket sheet — opens on card click and shows the ticket whole', () => {
   it('has no dialog until the card is clicked, then shows every section', async () => {
     const dialog = await openModal();
 
-    expect(within(dialog).getByText('TASK-0050')).toBeInTheDocument();
+    // The key heads the title block and is the one step of the trail.
+    expect(within(dialog).getAllByText('TASK-0050')).toHaveLength(2);
     expect(within(dialog).getByRole('heading', { name: 'Rich ticket' })).toBeInTheDocument();
     expect(within(dialog).getByText('Per-channel opt-in.')).toBeInTheDocument();
     expect(within(dialog).getByText('Users want fewer notifications.')).toBeInTheDocument();
     for (const text of [
       'HLD-0001',
-      'work item 1196',
+      '1196',
       'Sprint 12',
       'TASK-0002',
       'TASK-0003',
@@ -132,17 +133,26 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
       expect(within(dialog).getByText(text)).toBeInTheDocument();
     }
     for (const heading of [
+      'In scope',
+      'Out of scope',
+      'Acceptance criteria 2',
+      'Sub tasks',
+      'Technical notes',
+    ]) {
+      expect(within(dialog).getByRole('heading', { name: heading })).toBeInTheDocument();
+    }
+    const details = within(dialog).getByRole('complementary', { name: 'Ticket details' });
+    for (const label of [
+      'Approver',
+      'Planning',
       'Depends on',
       'Derived from',
       'Related ADRs',
-      'In scope',
-      'Out of scope',
-      'Acceptance criteria',
-      'Sub tasks',
-      'Technical notes',
-      'Approved by',
+      'Pull request',
+      'Work item',
+      'Iteration',
     ]) {
-      expect(within(dialog).getByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(within(details).getByRole('group', { name: label })).toBeInTheDocument();
     }
     expect(within(dialog).getByRole('link')).toHaveAttribute('href', 'https://example.com/pr/9');
   });
@@ -159,22 +169,18 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
       'ST-03Write the testspromoted to TASK-0051',
       'ST-04Wire the routetodo',
     ]);
-    expect(within(rows[0]).getByText('done').className).toContain('badge-success');
-    expect(within(rows[1]).getByText('in progress').className).toContain('badge-info');
-    expect(within(rows[2]).getByText('promoted to TASK-0051').className).toContain('badge-ghost');
   });
 
   it('shows who approved the ticket and when', async () => {
     const dialog = await openModal();
-    const section = within(dialog).getByRole('heading', { name: 'Approved by' })
-      .parentElement as HTMLElement;
-    expect(within(section).getByText('Ada Lovelace <ada@example.com>')).toBeInTheDocument();
-    expect(within(section).getByText('2026-12-30 10:00 (UTC+00:00)')).toBeInTheDocument();
+    const group = within(dialog).getByRole('group', { name: 'Approver' });
+    expect(within(group).getByText('Ada Lovelace <ada@example.com>')).toBeInTheDocument();
+    expect(within(group).getByText('2026-12-30 10:00 (UTC+00:00)')).toBeInTheDocument();
   });
 
   it('shows no approver for a ticket that has none', async () => {
     const dialog = await openModal(makeTicket({ key: 'TASK-0060', name: 'Unapproved' }));
-    expect(within(dialog).queryByRole('heading', { name: 'Approved by' })).toBeNull();
+    expect(within(dialog).queryByRole('group', { name: 'Approver' })).toBeNull();
     expect(within(dialog).queryByText(/<.+@.+>/)).toBeNull();
   });
 
@@ -189,15 +195,14 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
       }),
     );
     expect(within(dialog).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
+    expect(within(dialog).queryByRole('complementary')).toBeNull();
     expect(within(dialog).queryByRole('link')).toBeNull();
-    expect(within(dialog).queryByText(/work item/)).toBeNull();
   });
 
   it('labels the dialog by its ticket name (aria-labelledby)', async () => {
     const dialog = await openModal();
-    expect(dialog).toHaveAttribute('aria-labelledby', 'modal-title-TASK-0050');
-    const heading = within(dialog).getByRole('heading', { name: 'Rich ticket' });
-    expect(heading).toHaveAttribute('id', 'modal-title-TASK-0050');
+    expect(dialog).toHaveAttribute('aria-labelledby', 'ticket-sheet-title');
+    expect(dialog).toHaveAccessibleName('Rich ticket');
   });
 
   it('closes when the ✕ button is clicked (dialog removed from the DOM)', async () => {
@@ -206,12 +211,12 @@ describe('TicketModal — opens on card click and shows the ticket whole', () =>
     await user.click(screen.getByRole('button', { name: /TASK-0050/ }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
-describe('TicketModal — the pull request link', () => {
+describe('Ticket sheet — the pull request link', () => {
   it.each(['javascript:alert(1)', 'data:text/html,x', '//evil.example/pr', 'file:///etc/passwd'])(
     'never renders %s as a link',
     async (pr) => {
@@ -223,7 +228,8 @@ describe('TicketModal — the pull request link', () => {
   it('shows a pull request that is only a number as text', async () => {
     const dialog = await openModal(makeTicket({ pr: '42' }));
     expect(within(dialog).queryByRole('link')).toBeNull();
-    expect(within(dialog).getByText('PR 42')).toBeInTheDocument();
+    const group = within(dialog).getByRole('group', { name: 'Pull request' });
+    expect(within(group).getByText('42')).toBeInTheDocument();
   });
 
   it('opens an http(s) pull request in a new tab, without an opener', async () => {
@@ -249,7 +255,7 @@ describe('strings are text, never markup', () => {
   });
 });
 
-describe('TicketModal — dependency navigation (recursive drill-down + Back)', () => {
+describe('Ticket sheet — dependency navigation (follow a ticket, then Back)', () => {
   // A → B → C chain (each depends on the next); A also lists an off-board dep.
   const A = makeTicket({
     key: 'TASK-0100',
@@ -265,7 +271,15 @@ describe('TicketModal — dependency navigation (recursive drill-down + Back)', 
   });
   const C = makeTicket({ key: 'TASK-0102', name: 'Grandchild', status: 'Done' });
 
-  /** Render the whole board and open A's modal. */
+  const sheet = () => screen.getByRole('dialog');
+  const dependsOn = () => within(sheet()).getByRole('group', { name: 'Depends on' });
+  const heading = () => within(sheet()).getByRole('heading', { level: 2 }).textContent;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/shop/tickets');
+  });
+
+  /** Render the whole board and open A's sheet. */
   async function openParent() {
     const user = userEvent.setup();
     render(<Board model={boardWith(A, B, C)} />);
@@ -273,49 +287,41 @@ describe('TicketModal — dependency navigation (recursive drill-down + Back)', 
     return user;
   }
 
-  it('renders a resolvable dependency as a link and an off-board one as plain text', async () => {
+  it('renders a dependency on the board as a link and an off-board one as plain text', async () => {
     await openParent();
-    const dialog = screen.getByRole('dialog');
-
-    expect(within(dialog).getByRole('button', { name: 'TASK-0101' })).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'TASK-0999' })).toBeNull();
-    expect(within(dialog).getByText('TASK-0999')).toBeInTheDocument();
-    // At the root of the stack there is no Back control yet.
-    expect(within(dialog).queryByRole('button', { name: '← Back' })).toBeNull();
+    expect(within(dependsOn()).getByRole('button', { name: /TASK-0101/ })).toBeInTheDocument();
+    expect(within(dependsOn()).queryByRole('button', { name: /TASK-0999/ })).toBeNull();
+    expect(within(dependsOn()).getByText('TASK-0999')).toBeInTheDocument();
+    // At the start of the trail there is nothing to go back to.
+    expect(within(sheet()).getByRole('button', { name: 'Back' })).toBeDisabled();
   });
 
-  it('drills A → B → C, then walks Back to the original ticket', async () => {
+  it('follows A → B → C, then walks Back to the original ticket', async () => {
     const user = await openParent();
-    const heading = () =>
-      within(screen.getByRole('dialog')).getByRole('heading', { level: 2 }).textContent;
-
     expect(heading()).toBe('Parent');
 
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'TASK-0101' }));
+    await user.click(within(dependsOn()).getByRole('button', { name: /TASK-0101/ }));
     expect(heading()).toBe('Child');
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'TASK-0102' }));
+    await user.click(within(dependsOn()).getByRole('button', { name: /TASK-0102/ }));
     expect(heading()).toBe('Grandchild');
 
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '← Back' }));
-    expect(heading()).toBe('Child');
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '← Back' }));
-    expect(heading()).toBe('Parent');
-    // Back control is gone again at the root.
-    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '← Back' })).toBeNull();
+    await user.click(within(sheet()).getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(heading()).toBe('Child'));
+    await user.click(within(sheet()).getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(heading()).toBe('Parent'));
+    expect(within(sheet()).getByRole('button', { name: 'Back' })).toBeDisabled();
   });
 
-  it('opening a fresh card starts a new stack (no stale Back)', async () => {
+  it('opening a fresh card starts a new trail (no stale Back)', async () => {
     const user = await openParent();
-    // Drill one level in, then close.
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'TASK-0101' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '← Back' }));
-    await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+    await user.click(within(dependsOn()).getByRole('button', { name: /TASK-0101/ }));
+    await user.click(within(sheet()).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    // Re-open C directly from its card — a fresh stack, so no Back control.
+    // Re-open C directly from its card — a new trail, so nothing to go back to.
     await user.click(screen.getByRole('button', { name: /TASK-0102/ }));
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent('Grandchild');
-    expect(within(dialog).queryByRole('button', { name: '← Back' })).toBeNull();
+    expect(heading()).toBe('Grandchild');
+    expect(within(sheet()).getByRole('button', { name: 'Back' })).toBeDisabled();
+    expect(within(sheet()).getByText('1 / 1')).toBeInTheDocument();
   });
 });

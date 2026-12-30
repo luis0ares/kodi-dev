@@ -5,7 +5,8 @@
 // is drawn section by section, and an ID it names is a link too. A link replaces the
 // sheet's document. Each document shown is an entry in the browser's history, so the
 // sheet's Back and Forward and the browser's own walk the same list; the trail lists
-// it. Esc closes.
+// it. Esc closes. Drawn over the ticket sheet, it is narrower and led by "Back to" that
+// ticket.
 //
 // Read-only. Every string renders as a text node: the body's Markdown is read into
 // blocks on the server, and only bold, inline code and IDs are drawn here. A ```mermaid
@@ -18,9 +19,19 @@ import { MermaidDiagram } from './MermaidDiagram';
 import type { ArtifactHistory } from './useArtifactHistory';
 
 const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b)/g;
+const INLINE_TICKET_RE =
+  /(\*\*[^*]+\*\*|`[^`]+`|\b(?:HLD|PRD|FDD|ADR)-\d{4}(?:#[A-Za-z0-9-]+)?\b|\bTASK-\d{4}\b)/g;
 
 /** A document ID drawn as a link pill. */
-function IdLink({ id, label, onGo }: { id: string; label?: string; onGo: (id: string) => void }) {
+export function IdLink({
+  id,
+  label,
+  onGo,
+}: {
+  id: string;
+  label?: ReactNode;
+  onGo: (id: string) => void;
+}) {
   return (
     <button
       type="button"
@@ -33,19 +44,65 @@ function IdLink({ id, label, onGo }: { id: string; label?: string; onGo: (id: st
   );
 }
 
-/** A line of body text: bold, inline code, and IDs of the project as links. */
+/** A ticket on the board, as a chip with its status dot; opens that ticket. */
+export function TicketChip({
+  ticket,
+  onOpen,
+  withStatus = false,
+}: {
+  ticket: { key: string; status: string };
+  onOpen: (key: string) => void;
+  /** Writes the status beside the dot; it is always part of the chip's name. */
+  withStatus?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(ticket.key)}
+      title={`Open ${ticket.key}`}
+      aria-label={`${ticket.key} ${ticket.status}`}
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-base-300 bg-base-100 px-1.5 py-0.5 align-baseline font-mono text-[11.5px] leading-tight text-base-content hover:border-base-content/40"
+    >
+      <span className="kd-status kd-dot-only" data-status={ticket.status} aria-hidden="true" />
+      {ticket.key}
+      {withStatus && <span className="font-sans opacity-70">{ticket.status}</span>}
+    </button>
+  );
+}
+
+/** What the ticket sheet lets its text link: the tickets on the board. */
+export interface TicketLinks {
+  find: (key: string) => { key: string; status: string } | undefined;
+  open: (key: string) => void;
+}
+
+/**
+ * A line of text: bold, inline code, and IDs of the project as links. Ticket keys are
+ * chips only when `tickets` is given; then an ID that links nowhere is drawn in
+ * monospace.
+ */
 export function Inline({
   text,
   known,
   onGo,
+  tickets,
 }: {
   text: string;
   known: Set<string>;
   onGo: (id: string) => void;
+  tickets?: TicketLinks;
 }) {
   const parts: ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(INLINE_RE)) {
+  const plain = (at: number, token: string) =>
+    tickets ? (
+      <span key={at} className="font-mono text-[0.92em]">
+        {token}
+      </span>
+    ) : (
+      token
+    );
+  for (const m of text.matchAll(tickets ? INLINE_TICKET_RE : INLINE_RE)) {
     const at = m.index ?? 0;
     if (at > last) parts.push(text.slice(last, at));
     const token = m[0];
@@ -56,9 +113,16 @@ export function Inline({
           {token.slice(1, -1)}
         </code>,
       );
+    } else if (tickets && token.startsWith('TASK-')) {
+      const ticket = tickets.find(token);
+      parts.push(
+        ticket ? <TicketChip key={at} ticket={ticket} onOpen={tickets.open} /> : plain(at, token),
+      );
     } else {
       const id = token.split('#')[0];
-      parts.push(known.has(id) ? <IdLink key={at} id={id} label={token} onGo={onGo} /> : token);
+      parts.push(
+        known.has(id) ? <IdLink key={at} id={id} label={token} onGo={onGo} /> : plain(at, token),
+      );
     }
     last = at + token.length;
   }
@@ -208,11 +272,14 @@ export function ArtifactSheet({
   project,
   nav,
   version,
+  over,
 }: {
   project: string;
   nav: ArtifactHistory;
   /** Changes whenever the project's documents change: the document shown is read again. */
   version: unknown;
+  /** The ticket key of the sheet this one is drawn over, if any: a narrower sheet led by "Back to" it. */
+  over?: string;
 }) {
   const { current } = nav;
   const [result, setResult] = useState<{ id: string; result: ArtifactResult } | null>(null);
@@ -273,63 +340,92 @@ export function ArtifactSheet({
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/40" onClick={nav.close} aria-hidden="true" />
+      <div
+        className={`fixed inset-0 bg-black/40 ${over ? 'z-[60]' : 'z-40'}`}
+        onClick={nav.close}
+        aria-hidden="true"
+      />
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="artifact-sheet-title"
-        className="fixed top-0 right-0 bottom-0 z-50 flex w-[80%] min-w-80 flex-col border-l border-base-300 bg-base-100 shadow-2xl"
+        className={`fixed top-0 right-0 bottom-0 flex flex-col border-l border-base-300 bg-base-100 shadow-2xl ${
+          over ? 'z-[70] w-[70%] min-w-[300px] max-sm:w-full' : 'z-50 w-[80%] min-w-80'
+        }`}
       >
-        <header className="flex flex-wrap items-center gap-2 border-b border-base-300 px-4 py-2">
-          <button
-            type="button"
-            className="btn btn-square btn-ghost btn-sm"
-            onClick={nav.back}
-            disabled={!nav.canBack}
-            aria-label="Back"
-            title="Back"
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            className="btn btn-square btn-ghost btn-sm"
-            onClick={nav.forward}
-            disabled={!nav.canForward}
-            aria-label="Forward"
-            title="Forward"
-          >
-            →
-          </button>
-          <span className="text-xs opacity-60">
-            {nav.at + 1} / {nav.history.length}
-          </span>
-          <nav aria-label="History" className="ml-2 flex flex-wrap items-center gap-1">
-            {nav.history.map((id, i) => (
-              <span key={i} className="flex items-center gap-1">
-                {i > 0 && <span className="text-xs opacity-40">›</span>}
-                <button
-                  type="button"
-                  onClick={() => nav.jump(i)}
-                  aria-current={i === nav.at ? 'page' : undefined}
-                  className={`rounded px-1.5 py-0.5 font-mono text-xs ${i === nav.at ? 'bg-neutral text-neutral-content' : 'opacity-60 hover:opacity-100'}`}
-                >
-                  {id}
-                </button>
-              </span>
-            ))}
-          </nav>
-          <button
-            ref={closeRef}
-            type="button"
-            className="btn btn-square btn-ghost btn-sm ml-auto"
-            onClick={nav.close}
-            aria-label="Close"
-            title="Close (Esc)"
-          >
-            ✕
-          </button>
-        </header>
+        {over ? (
+          <header className="flex items-center gap-2 border-b border-base-300 px-3 py-2">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm gap-1.5 font-normal opacity-80"
+              onClick={nav.close}
+            >
+              <span aria-hidden="true">←</span>
+              Back to <span className="font-mono">{over}</span>
+            </button>
+            <button
+              ref={closeRef}
+              type="button"
+              className="btn btn-square btn-ghost btn-sm ml-auto"
+              onClick={nav.close}
+              aria-label="Close document"
+              title="Close (Esc)"
+            >
+              ✕
+            </button>
+          </header>
+        ) : (
+          <header className="flex flex-wrap items-center gap-2 border-b border-base-300 px-4 py-2">
+            <button
+              type="button"
+              className="btn btn-square btn-ghost btn-sm"
+              onClick={nav.back}
+              disabled={!nav.canBack}
+              aria-label="Back"
+              title="Back"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="btn btn-square btn-ghost btn-sm"
+              onClick={nav.forward}
+              disabled={!nav.canForward}
+              aria-label="Forward"
+              title="Forward"
+            >
+              →
+            </button>
+            <span className="text-xs opacity-60">
+              {nav.at + 1} / {nav.history.length}
+            </span>
+            <nav aria-label="History" className="ml-2 flex flex-wrap items-center gap-1">
+              {nav.history.map((id, i) => (
+                <span key={i} className="flex items-center gap-1">
+                  {i > 0 && <span className="text-xs opacity-40">›</span>}
+                  <button
+                    type="button"
+                    onClick={() => nav.jump(i)}
+                    aria-current={i === nav.at ? 'page' : undefined}
+                    className={`rounded px-1.5 py-0.5 font-mono text-xs ${i === nav.at ? 'bg-neutral text-neutral-content' : 'opacity-60 hover:opacity-100'}`}
+                  >
+                    {id}
+                  </button>
+                </span>
+              ))}
+            </nav>
+            <button
+              ref={closeRef}
+              type="button"
+              className="btn btn-square btn-ghost btn-sm ml-auto"
+              onClick={nav.close}
+              aria-label="Close"
+              title="Close (Esc)"
+            >
+              ✕
+            </button>
+          </header>
+        )}
         <div className="flex-1 overflow-y-auto overscroll-contain px-8 py-6">
           {shown === null ? (
             <div role="status" className="flex max-w-4xl flex-col gap-3">

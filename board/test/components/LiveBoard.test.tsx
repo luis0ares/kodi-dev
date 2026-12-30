@@ -14,8 +14,9 @@
 //   • the EventSource URL is the RELATIVE same-origin path, never a
 //     baked absolute host;
 //   • the client handle is closed on unmount (no leaked EventSource);
-//   • cards stay keyed by ticket.key across a live update — an expanded card's
-//     identity follows its key to a new column.
+//   • cards stay keyed by ticket.key across a live update — the open ticket sheet
+//     follows its key to a new column, in place;
+//   • the ticket the URL names opens on load, and stays open when it leaves the board.
 //
 // OUT OF SCOPE: move transitions, arrival highlight, ARIA-live region,
 // prefers-reduced-motion. This suite deliberately tests none of that polish.
@@ -85,6 +86,7 @@ class FakeEventSource {
 const originalEventSource = (globalThis as Record<string, unknown>).EventSource;
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/shop/tickets');
   FakeEventSource.instances = [];
   getBoardMock.mockReset();
   (globalThis as Record<string, unknown>).EventSource =
@@ -111,7 +113,9 @@ async function dispatchChange(): Promise<void> {
 describe('LiveBoard — initial render off the server-fetched initialModel', () => {
   it('renders <Board> with initialModel and does NOT refetch on mount', () => {
     getBoardMock.mockResolvedValue(boardWith());
-    const initial = boardWith(makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' }));
+    const initial = boardWith(
+      makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' }),
+    );
 
     render(<LiveBoard initialModel={initial} project="shop" />);
 
@@ -175,30 +179,62 @@ describe('LiveBoard — cleanup on unmount (no leaked client handle)', () => {
 });
 
 describe('LiveBoard — key-based rendering preserved across a live update', () => {
-  it('keeps a card keyed by ticket.key: its open detail modal survives the move to a new column', async () => {
-    const ticket = makeTicket({ key: 'KODI-042', name: 'Wire it up', status: 'Pending' });
+  it('keeps a card keyed by ticket.key: its open ticket sheet survives the move to a new column', async () => {
+    window.history.replaceState(null, '', '/shop/tickets');
+    const ticket = makeTicket({ key: 'TASK-0042', name: 'Wire it up', status: 'Pending' });
     const initial = boardWith(ticket);
     const next = boardWith({ ...ticket, status: 'Done' });
     getBoardMock.mockResolvedValue(next);
 
     render(<LiveBoard initialModel={initial} project="shop" />);
 
-    // Open the detail modal while the card lives in Pending (Board owns the single
-    // selection state; the dialog is mounted only while a ticket is selected).
+    // Open the ticket sheet while the card lives in Pending (Board hosts the sheet;
+    // it is mounted only while a ticket is open).
     const user = userEvent.setup();
     await user.click(within(column('Pending')).getByRole('button'));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Wire it up');
 
     await dispatchChange();
 
-    // After the live update the card is in Done AND the modal is still open: the
-    // Board did not remount (its selection survived) and the card's identity
-    // tracked its ticket.key to the new column.
+    // After the live update the card is in Done AND the sheet is still open, in
+    // place: the Board did not remount and the card's identity tracked its
+    // ticket.key to the new column.
     await waitFor(() => {
-      expect(within(column('Done')).getByText('KODI-042')).toBeInTheDocument();
+      expect(within(column('Done')).getByText('TASK-0042')).toBeInTheDocument();
     });
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveAccessibleName('Wire it up');
+    expect(within(sheet).getByText('was Pending')).toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.get('ticket')).toBe('TASK-0042');
     // The old column no longer holds the card.
-    expect(within(column('Pending')).queryByText('KODI-042')).toBeNull();
+    expect(within(column('Pending')).queryByText('TASK-0042')).toBeNull();
+  });
+});
+
+describe('LiveBoard — the sheets the URL names', () => {
+  it('opens the ticket the page was loaded with', () => {
+    window.history.replaceState(null, '', '/shop/tickets?ticket=TASK-0042');
+    getBoardMock.mockResolvedValue(boardWith());
+    const ticket = makeTicket({ key: 'TASK-0042', name: 'Wire it up', status: 'Pending' });
+
+    render(<LiveBoard initialModel={boardWith(ticket)} project="shop" initialTicket="TASK-0042" />);
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Wire it up');
+  });
+
+  it('keeps the sheet open, with a warning, when its ticket leaves the board live', async () => {
+    window.history.replaceState(null, '', '/shop/tickets?ticket=TASK-0042');
+    const ticket = makeTicket({ key: 'TASK-0042', name: 'Wire it up', status: 'Pending' });
+    getBoardMock.mockResolvedValue(boardWith());
+
+    render(<LiveBoard initialModel={boardWith(ticket)} project="shop" initialTicket="TASK-0042" />);
+    await dispatchChange();
+
+    await waitFor(() => {
+      expect(within(column('Pending')).queryByText('TASK-0042')).toBeNull();
+    });
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByText('TASK-0042 is no longer on this board.')).toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.get('ticket')).toBe('TASK-0042');
   });
 });
