@@ -245,6 +245,11 @@ export function approvalTarget(cwd: string, id: string): string | undefined {
   }
 }
 
+/** The canonical ID a reference names, or undefined when it names none. */
+function approvalId(ref: string): string | undefined {
+  return parseId(ref)?.id;
+}
+
 export type ApprovalCheck = { ok: true; token: ApprovalToken } | { ok: false; message: string };
 
 /** The refusal for a move with no approval token. */
@@ -268,8 +273,9 @@ export function checkApproval(
   action: ApprovalAction,
   deps: StoreDeps = {},
 ): ApprovalCheck {
-  const id = parseId(ref)?.id ?? ref;
   const refuse = (message: string): ApprovalCheck => ({ ok: false, message });
+  const id = approvalId(ref);
+  if (!id) return refuse(`refused: "${ref}" is not an ID.`);
   const dir = approvalStoreDir(cwd, deps.read);
   if (!dir) return refuse(missingApprovalMessage(id, action));
   const name = tokenFileName(id, action);
@@ -300,6 +306,7 @@ export function consumeApproval(
   action: ApprovalAction,
   deps: StoreDeps = {},
 ): void {
-  const dir = approvalStoreDir(cwd, deps.read);
-  if (dir) deleteToken(dir, parseId(ref)?.id ?? ref, action);
+  const id = approvalId(ref);
+  const dir = id && approvalStoreDir(cwd, deps.read);
+  if (id && dir) deleteToken(dir, id, action);
 }

@@ -26,8 +26,7 @@ export function approvalProject() {
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, documentText(id, id.startsWith('TASK') ? 'Pending' : 'review'));
   }
-  const fileOf = (id: string): string => files[id];
   const read = (id: string): string => readFileSync(files[id], 'utf-8');
   const write = (id: string, text: string): void => writeFileSync(files[id], text);
-  return { dir, fileOf, read, write };
+  return { dir, read, write };
 }

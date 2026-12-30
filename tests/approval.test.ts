@@ -282,6 +282,21 @@ describe('approval store', () => {
       expect(!reopen.ok && reopen.message).toContain(`"Reopen" on the approval question (reopen)`);
     });
 
+    it('refuses a reference that is not an ID, and consume then touches nothing', () => {
+      approve('HLD-0001');
+      const outside = join(store, '..', '..', 'x.approve.json');
+      writeFileSync(outside, '{}');
+      for (const ref of ['../../x', 'HLD-0001/../x', '']) {
+        expect(checkApproval(project.dir, ref, 'approve', { now: at(1) })).toEqual({
+          ok: false,
+          message: `refused: "${ref}" is not an ID.`,
+        });
+        consumeApproval(project.dir, ref, 'approve');
+      }
+      expect(existsSync(outside)).toBe(true);
+      expect(readdirSync(store)).toEqual(['HLD-0001.approve.json']);
+    });
+
     it('passes a valid token, and consume makes it single-use', () => {
       approve('HLD-0001');
       const res = checkApproval(project.dir, 'hld-1', 'approve', { now: at(9) });
