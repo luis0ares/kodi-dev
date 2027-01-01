@@ -4,7 +4,7 @@ slug: mandatory-sub-tasks-with-their-own-dependencies
 name: Mandatory sub tasks with their own dependencies
 artifact: ticket
 type: task
-status: Pending
+status: In progress
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2027-01-01 13:55 (UTC-03:00)
 open_questions: 0
@@ -260,19 +260,19 @@ depends_on:
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
-| ST-01 | Add Depends on to the sub task table and read the old shape | todo | src/templates/ticket.ts, src/templates/layout.ts (codecs), src/templates/parse.ts (parseRows reports a column count mismatch today), assets/templates/tickets/task.md: dependsOn per row, none when empty; an old table depends on the row before; a status-only write keeps the old table (FDD-0022#BR-23, FR-38) |
-| ST-02 | Validate dependencies and compute which sub tasks are ready | todo | src/providers/sub-tasks.ts (new), src/providers/base.ts (subTaskRows, normalizeSubTasks), src/providers/types.ts, src/spec/lint.ts (lintTicket): unknown ID, cycle, self dependency; settled and ready (FDD-0022#BR-19 to BR-21) |
-| ST-03 | Refuse a ticket with no sub task on create and content edit | todo | src/providers/base.ts (create, createIn, amend): old tickets with none still start, hand off and change status (FDD-0022#BR-22) |
-| ST-04 | Add list-ready and --depends-on, and hold back a waiting sub task | todo | src/commands/tickets.ts (subtask list-ready with --json, subtask add --depends-on, subtask set), src/providers/base.ts (addSubTask, setSubTask), src/providers/local.ts |
-| ST-05 | Remove the promotion command and keep old promoted sub tasks readable | todo | src/commands/tickets.ts, src/providers/base.ts (promoteSubTask, move), src/providers/local.ts, src/providers/azure.ts, src/providers/types.ts, src/commands/pr.ts: no writer left, readers stay |
-| ST-06 | Mirror sub task dependencies as Predecessor links on Azure | todo | src/providers/azure.ts (publish, beside syncDependencies and relationArgs): between child Tasks of the same ticket only; an old table gets none; dry run without --yes (FDD-0022#BR-26, BR-27) |
-| ST-07 | Send each sub task's dependencies to the board | todo | src/board-data.ts (BoardTicket, toBoardTicket), board/lib/tickets/types.ts, board/lib/data.ts: dependsOn per sub task, filled from the row before in an old table; malformed entries dropped |
-| ST-08 | Draw order, parallel and dependencies in the timeline | todo | board/app/components/SubTaskTimeline.tsx (readNote, PARALLEL), board/app/components/ui.ts, board/app/components/TicketSheet.tsx, board/app/components/Card.tsx (segments in the order of the rows): BR-18 to BR-21 and Error Handling of FDD-0026; the parallel: prefix is plain text |
-| ST-09 | Teach tasks-writer and kodi-tasks sub task dependencies | todo | assets/agents/planning/tasks-writer.md, assets/skills/kodi-tasks/SKILL.md: at least one sub task, dependsOn in the draft, foundation, stubs, overlap, sources in force with their corrections, the draft defects and one return; no parallel: (FDD-0025#BR-19 to BR-26) |
-| ST-10 | Remove promote and parallel: from the other skills, and write the CHANGELOG | todo | assets/skills/kodi-build/SKILL.md (parallel work comes from subtask list-ready), assets/skills/kodi-cli/SKILL.md and references/tickets.md and references/pull-requests.md, src/bootstrap.ts, CHANGELOG.md (Unreleased entry: promote removed, parallel: without effect, sub tasks mandatory) |
-| ST-11 | Test the table, the validation, readiness and the commands | todo | tests/templates-roundtrip.test.ts, tests/spec-lint.test.ts, tests/local-tickets.test.ts, tests/tickets-commands.test.ts, tests/helpers/ticket-draft.ts, tests/helpers/sample.ts: old table, no sub task, promoted sub task, each refusal |
-| ST-12 | Test the Predecessor links of child Tasks | todo | tests/azure-tickets.test.ts: added, removed, other links left alone, old table, dry run |
-| ST-13 | Test the board's order, parallel tag and named dependencies | todo | tests/board-data.test.ts, board/test/data.test.ts, board/test/components/SubTaskTimeline.test.tsx, board/test/components/Card.test.tsx, board/test/components/TicketSheet.test.tsx, board/test/components/fixtures.tsx: rewrite the prefix and table order cases, keep the settled and badge cases |
+| ST-01 | Add Depends on to the sub task table and read the old shape | done | src/templates/ticket.ts, src/templates/layout.ts (codecs), src/templates/parse.ts (parseRows reports a column count mismatch today), assets/templates/tickets/task.md: dependsOn per row, none when empty; an old table depends on the row before; a status-only write keeps the old table (FDD-0022#BR-23, FR-38) |
+| ST-02 | Validate dependencies and compute which sub tasks are ready | done | src/providers/sub-tasks.ts (new), src/providers/base.ts (subTaskRows, normalizeSubTasks), src/providers/types.ts, src/spec/lint.ts (lintTicket): unknown ID, cycle, self dependency; settled and ready (FDD-0022#BR-19 to BR-21) |
+| ST-03 | Refuse a ticket with no sub task on create and content edit | done | src/providers/base.ts (create, createIn, amend): old tickets with none still start, hand off and change status (FDD-0022#BR-22) |
+| ST-04 | Add list-ready and --depends-on, and hold back a waiting sub task | done | src/commands/tickets.ts (subtask list-ready with --json, subtask add --depends-on, subtask set), src/providers/base.ts (addSubTask, setSubTask), src/providers/local.ts |
+| ST-05 | Remove the promotion command and keep old promoted sub tasks readable | done | src/commands/tickets.ts, src/providers/base.ts (promoteSubTask, move), src/providers/local.ts, src/providers/azure.ts, src/providers/types.ts, src/commands/pr.ts: no writer left, readers stay |
+| ST-06 | Mirror sub task dependencies as Predecessor links on Azure | done | src/providers/azure.ts (publish, beside syncDependencies and relationArgs): between child Tasks of the same ticket only; an old table gets none; dry run without --yes (FDD-0022#BR-26, BR-27) |
+| ST-07 | Send each sub task's dependencies to the board | done | src/board-data.ts (BoardTicket, toBoardTicket), board/lib/tickets/types.ts, board/lib/data.ts: dependsOn per sub task, filled from the row before in an old table; malformed entries dropped |
+| ST-08 | Draw order, parallel and dependencies in the timeline | done | board/app/components/SubTaskTimeline.tsx (readNote, PARALLEL), board/app/components/ui.ts, board/app/components/TicketSheet.tsx, board/app/components/Card.tsx (segments in the order of the rows): BR-18 to BR-21 and Error Handling of FDD-0026; the parallel: prefix is plain text |
+| ST-09 | Teach tasks-writer and kodi-tasks sub task dependencies | done | assets/agents/planning/tasks-writer.md, assets/skills/kodi-tasks/SKILL.md: at least one sub task, dependsOn in the draft, foundation, stubs, overlap, sources in force with their corrections, the draft defects and one return; no parallel: (FDD-0025#BR-19 to BR-26) |
+| ST-10 | Remove promote and parallel: from the other skills, and write the CHANGELOG | done | assets/skills/kodi-build/SKILL.md (parallel work comes from subtask list-ready), assets/skills/kodi-cli/SKILL.md and references/tickets.md and references/pull-requests.md, src/bootstrap.ts, CHANGELOG.md (Unreleased entry: promote removed, parallel: without effect, sub tasks mandatory) |
+| ST-11 | Test the table, the validation, readiness and the commands | done | tests/templates-roundtrip.test.ts, tests/spec-lint.test.ts, tests/local-tickets.test.ts, tests/tickets-commands.test.ts, tests/helpers/ticket-draft.ts, tests/helpers/sample.ts: old table, no sub task, promoted sub task, each refusal |
+| ST-12 | Test the Predecessor links of child Tasks | done | tests/azure-tickets.test.ts: added, removed, other links left alone, old table, dry run |
+| ST-13 | Test the board's order, parallel tag and named dependencies | done | tests/board-data.test.ts, board/test/data.test.ts, board/test/components/SubTaskTimeline.test.tsx, board/test/components/Card.test.tsx, board/test/components/TicketSheet.test.tsx, board/test/components/fixtures.tsx: rewrite the prefix and table order cases, keep the settled and badge cases |
 
 ## 5. Technical Notes
 
