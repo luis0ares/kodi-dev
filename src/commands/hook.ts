@@ -52,7 +52,7 @@ export function registerHookCommand(program: Command) {
     ['format', "PostToolUse Edit|Write: run the project's formatter on the file", formatFile],
     [
       'guard-approval',
-      'PreToolUse AskUserQuestion: refuse an approval question pre-answered or not in format',
+      'PreToolUse AskUserQuestion: refuse an approval question pre-answered, not in format or wrong about what it reaches',
       guardApproval,
     ],
     [

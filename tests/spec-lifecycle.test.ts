@@ -1002,6 +1002,7 @@ describe('a step that changes several documents', () => {
   it('still knows what a replaced correction corrected after a crash', () => {
     cancelSupersede(p.index(), p.get(prd));
     nameReplacement(c1, next);
+    p.grant(next, 'approve');
     for (const id of [prd, next]) {
       crashBefore(id, (rename) => setStatus(p.index(), p.get(next), 'approved', { rename }));
       expect(ids(reachOf(p.index(), p.get(next)).corrects)).toEqual([prd]);

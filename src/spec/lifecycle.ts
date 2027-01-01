@@ -3,6 +3,7 @@ import {
   approverFields,
   checkApproval,
   consumeApproval,
+  stepReach,
   type ApprovalAction,
   type StoreDeps,
 } from '../approval.js';
@@ -373,7 +374,7 @@ export function setStatus(
       : 'reopen'
     : undefined;
   if (action) {
-    const check = checkApproval(index.root, a.id, action, deps);
+    const check = checkApproval(index.root, a.id, action, deps, stepReach(index, a, action));
     if (!check.ok) throw new Refused(check.message);
   }
 
@@ -761,7 +762,10 @@ export function deprecate(
       'deprecate needs --reason "<why it stopped being true>", one line of at most 300 characters',
     );
   }
-  const check = checkApproval(index.root, a.id, 'deprecate', deps, { reason: reason.data });
+  const check = checkApproval(index.root, a.id, 'deprecate', deps, {
+    ...stepReach(index, a, 'deprecate'),
+    reason: reason.data,
+  });
   if (!check.ok) throw new Refused(check.message);
 
   if (already) {

@@ -38,9 +38,10 @@ const OPTIONS: Record<ApprovalAction, string[]> = {
 
 /** An approval question in kodi's format, with `over` replacing any field. */
 function question(action: string, id: string, over: Partial<AskQuestion> = {}): AskQuestion {
+  const reason = action === 'deprecate' ? '\nReason: Nobody used it' : '';
   const labels = OPTIONS[action as ApprovalAction] ?? OPTIONS.approve;
   return {
-    question: `[kodi-approval] ${action} ${id}\n${id} Notifications\nStatus: review\nOpen: 0\nGo?`,
+    question: `[kodi-approval] ${action} ${id}\n${id} Notifications\nStatus: review\nOpen: 0${reason}`,
     header: id,
     options: labels.map((label) => ({ label, description: label })),
     multiSelect: false,
@@ -65,6 +66,7 @@ describe('approval question format', () => {
       id: 'PRD-0003',
       action: 'approve',
       label: 'Approve',
+      shown: { replaces: [], corrects: [], corrections: [] },
     });
     expect(readApprovalQuestion(question('reopen', 'HLD-0001'))).toMatchObject({
       ok: true,
@@ -163,6 +165,111 @@ describe('approval question format', () => {
   });
 });
 
+describe('what an approval question shows of its step', () => {
+  const read = (action: string, id: string, ...lines: string[]) =>
+    readApprovalQuestion(
+      question(action, id, {
+        question: [
+          `[kodi-approval] ${action} ${id}`,
+          'Title: Reason: why we alert',
+          'Status: review',
+          'Open questions: 0',
+          'Path: docs/x.md',
+          ...lines,
+        ].join('\n'),
+      }),
+    );
+  const problem = (...args: Parameters<typeof read>) => {
+    const res = read(...args);
+    return res.ok ? undefined : res.problem;
+  };
+  const REASON = 'deprecate needs one line "Reason: <why>", at most 300 characters';
+
+  it('reads what is replaced, corrected and taken along, and the reason', () => {
+    expect(
+      read(
+        'approve',
+        'ADR-0031',
+        'Replaces: ADR-0008, ADR-0013',
+        'Corrects: ADR-0002',
+        'Corrections taken along: ADR-0020, ADR-0024',
+      ),
+    ).toMatchObject({
+      shown: {
+        replaces: ['ADR-0008', 'ADR-0013'],
+        corrects: ['ADR-0002'],
+        corrections: ['ADR-0020', 'ADR-0024'],
+      },
+    });
+    expect(
+      read('deprecate', 'ADR-0013', 'Reason:  Too slow ', 'Corrections taken along: ADR-0020'),
+    ).toMatchObject({
+      shown: { replaces: [], corrects: [], corrections: ['ADR-0020'], reason: 'Too slow' },
+    });
+  });
+
+  it.each([
+    ['none', []],
+    ['an empty one', ['Reason:   ']],
+    ['a longer one than fits', [`Reason: ${'x'.repeat(301)}`]],
+    ['two', ['Reason: a', 'Reason: b']],
+    ['one of two lines', ['Reason: a', 'and more']],
+    ['another spelling', ['reason: a']],
+  ])('a deprecation needs one usable reason: %s', (_what, lines) => {
+    expect(problem('deprecate', 'ADR-0013', ...lines)).toBe(REASON);
+  });
+
+  it('takes a reason of 300 characters', () => {
+    expect(problem('deprecate', 'ADR-0013', `Reason: ${'x'.repeat(300)}`)).toBeUndefined();
+  });
+
+  it.each([
+    ['approve', 'ADR-0001', 'Reason: x', 'only a deprecate question has a Reason line'],
+    ['reopen', 'HLD-0001', 'Reason: x', 'only a deprecate question has a Reason line'],
+    ['reopen', 'HLD-0001', 'Replaces: HLD-0002', 'it replaces nothing: remove the line'],
+    ['approve', 'HLD-0001', 'Corrects: HLD-0002', 'it corrects nothing: remove the line'],
+    [
+      'done',
+      'TASK-0001',
+      'Corrections taken along: ADR-0001',
+      'no correction is taken along: remove the line',
+    ],
+  ])('%s %s does not take "%s"', (action, id, line, expected) => {
+    expect(problem(action, id, line)).toBe(expected);
+  });
+
+  it('a deprecation replaces and corrects nothing', () => {
+    expect(problem('deprecate', 'ADR-0001', 'Replaces: ADR-0002', 'Reason: x')).toBe(
+      'it replaces nothing: remove the line',
+    );
+    expect(problem('deprecate', 'ADR-0001', 'Corrects: ADR-0002', 'Reason: x')).toBe(
+      'it corrects nothing: remove the line',
+    );
+  });
+
+  it.each([
+    'Replaces: ADR-0003, ADR-0002',
+    'Replaces: ADR-0002,ADR-0003',
+    'Replaces: ADR-0002, ADR-0002',
+    'Replaces: ADR-2',
+    'Replaces: PRD-0002',
+    'Replaces: none',
+    'Replaces:',
+    'replaces: ADR-0002',
+    ' Replaces: ADR-0002',
+    'Replaces: ADR-0002\nReplaces: ADR-0003',
+    'Corrects: ADR-0002, ADR-0003',
+  ])('refuses a list that is not in format: %j', (line) => {
+    expect(problem('approve', 'ADR-0001', ...line.split('\n'))).toMatch(/^the line ".+:" must be/);
+  });
+
+  it('refuses the lines in another order', () => {
+    expect(problem('approve', 'ADR-0001', 'Corrects: ADR-0002', 'Replaces: ADR-0003')).toMatch(
+      /go in this order/,
+    );
+  });
+});
+
 describe('fingerprint', () => {
   const body = '\n# Doc\n\nThe body.\n';
 
@@ -253,6 +360,8 @@ describe('approval store', () => {
       id: 'PRD-0001',
       action: 'approve',
       fingerprint: contentFingerprint(project.read('PRD-0001')),
+      replaces: [],
+      corrections: [],
       answer: 'Approve',
       created: '2026-12-30T12:00:00.000Z',
       expires: '2026-12-30T12:10:00.000Z',
@@ -271,6 +380,73 @@ describe('approval store', () => {
     expect(readdirSync(store)).toEqual(['PRD-0001.approve.json']);
   });
 
+  const NOTHING = { replaces: [], corrects: [], corrections: [] };
+
+  describe('what the step reaches', () => {
+    const SHOWN = {
+      replaces: ['PRD-0002', 'PRD-0003'],
+      corrects: ['PRD-0004'],
+      corrections: ['PRD-0005'],
+    };
+    const grant = () =>
+      writeToken(
+        store,
+        newToken({
+          id: 'PRD-0001',
+          action: 'approve',
+          fingerprint: contentFingerprint(project.read('PRD-0001')),
+          shown: SHOWN,
+          answer: 'Approve',
+          session_id: 's',
+          tool_use_id: 't',
+          now: T0,
+        }),
+      );
+    const check = (over: Partial<typeof SHOWN>) =>
+      checkApproval(project.dir, 'PRD-0001', 'approve', { now: at(1) }, { ...SHOWN, ...over });
+
+    it('is written in the token, and passes when it is the same', () => {
+      const path = grant();
+      expect(JSON.parse(readFileSync(path, 'utf-8'))).toMatchObject({
+        ...SHOWN,
+        corrects: 'PRD-0004',
+      });
+      expect(check({ replaces: ['PRD-0003', 'PRD-0002'] }).ok).toBe(true);
+    });
+
+    it.each([
+      [
+        { replaces: ['PRD-0002'] },
+        'what PRD-0001 replaces changed after the human answered (shown: PRD-0002, PRD-0003; now: PRD-0002)',
+      ],
+      [
+        { corrects: [] },
+        'what PRD-0001 corrects changed after the human answered (shown: PRD-0004; now: none)',
+      ],
+      [
+        { corrections: ['PRD-0005', 'PRD-0006'] },
+        'the corrections PRD-0001 takes along changed after the human answered (shown: PRD-0005; now: PRD-0005, PRD-0006)',
+      ],
+    ])('refuses a difference and deletes the token: %j', (over, message) => {
+      grant();
+      expect(check(over)).toEqual({
+        ok: false,
+        message: `refused: ${message}. Ask the approval question again.`,
+      });
+      expect(readdirSync(store)).toEqual([]);
+    });
+
+    it.each(['replaces', 'corrections'])('does not read a token with no %s', (field) => {
+      const path = grant();
+      const token = JSON.parse(readFileSync(path, 'utf-8'));
+      delete token[field];
+      writeFileSync(path, JSON.stringify(token));
+      const res = check({});
+      expect(!res.ok && res.message).toContain(`needs the human's "Approve"`);
+      expect(readdirSync(store)).toEqual([]);
+    });
+  });
+
   describe('a deprecation', () => {
     const grant = (reason?: string) =>
       writeToken(
@@ -279,7 +455,7 @@ describe('approval store', () => {
           id: 'PRD-0001',
           action: 'deprecate',
           fingerprint: contentFingerprint(project.read('PRD-0001')),
-          reason,
+          shown: { ...NOTHING, reason },
           answer: 'Approve',
           session_id: 'session-1',
           tool_use_id: 'toolu_1',
@@ -287,7 +463,7 @@ describe('approval store', () => {
         }),
       );
     const check = (reason?: string) =>
-      checkApproval(project.dir, 'PRD-0001', 'deprecate', { now: at(1) }, { reason });
+      checkApproval(project.dir, 'PRD-0001', 'deprecate', { now: at(1) }, { ...NOTHING, reason });
 
     it('passes on the reason the human approved, spaces at both ends apart', () => {
       grant('The channel was closed');

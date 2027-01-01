@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -14,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Command } from 'commander';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orchestratorBootstrap } from '../src/bootstrap.js';
 import { sessionContext } from '../src/commands/hook.js';
 import {
@@ -23,7 +25,12 @@ import {
   PERMISSION_DENY,
   runInit,
 } from '../src/commands/init.js';
-import { isV1Project, renderMigration, upgradeProject } from '../src/commands/upgrade.js';
+import {
+  isV1Project,
+  registerUpgradeCommand,
+  renderMigration,
+  upgradeProject,
+} from '../src/commands/upgrade.js';
 import { hldRoot, nextId, scanArtifacts } from '../src/spec/store.js';
 import {
   artifactPaths,
@@ -32,6 +39,7 @@ import {
   legacyArtifactPaths,
 } from '../src/config.js';
 import type { Prompter } from '../src/prompt.js';
+import { specProject } from './helpers/spec-project.js';
 import { version } from '../package.json';
 
 const ASSETS = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -224,6 +232,109 @@ describe('upgrade', () => {
     expect(out).toMatchObject({ kind: 'refused' });
     expect(config().kodiVersion).toBe('9.0.0');
   });
+});
+
+describe('the documents of an upgraded project', () => {
+  let p: ReturnType<typeof specProject>;
+  let old: string;
+  let by: string;
+  const ARCHIVED = '---\nid: ADR-0001\nstatus: deprecated\nsuperseded_by: ADR-0002\n---\n\n# Old\n';
+  beforeEach(() => {
+    p = specProject();
+    old = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [p.approvedHld()] });
+    p.approve(old);
+    by = p.replace(old);
+    p.write(old, p.read(old).replace('status: superseded', 'status: deprecated'));
+    p.write(by, p.read(by).replace(/^supersedes:\n.*\n/m, ''));
+    mkdirSync(join(p.dir, 'docs', 'kodi-v1', 'adr'), { recursive: true });
+    writeFileSync(join(p.dir, 'docs', 'kodi-v1', 'adr', 'adr-0001-old.md'), ARCHIVED);
+    record(version);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = 0;
+    rmSync(p.dir, { recursive: true, force: true });
+  });
+  const record = (v?: string) =>
+    writeFileSync(
+      join(p.dir, '.claude', 'kodi-dev.yaml'),
+      `provider: local\n${v ? `kodiVersion: ${v}\n` : ''}`,
+    );
+  const upgrade = (write?: () => void) =>
+    upgradeProject(p.dir, version, scripted().prompter, {
+      assetsDir: ASSETS,
+      documents: { write },
+    });
+  const statuses = () => [old, by].map((id) => p.get(id).stored.status);
+
+  it('are migrated last, whatever version was recorded, and the archive is left alone', async () => {
+    for (const recorded of [version, '2.0.0', undefined]) {
+      record(recorded);
+      p.write(old, p.read(old).replace('status: superseded', 'status: deprecated'));
+      const out = await upgrade();
+      expect(out.kind).toBe(recorded ? 'upgraded' : 'reinit');
+      expect(out.kind !== 'refused' && out.documents.changed.length).toBeGreaterThan(0);
+      expect(statuses()).toEqual(['superseded', 'approved']);
+    }
+    expect(p.get(by).stored.supersedes).toEqual([old]);
+    const again = await upgrade();
+    expect(again.kind !== 'refused' && again.documents.changed).toEqual([]);
+    expect(readFileSync(join(p.dir, 'docs/kodi-v1/adr/adr-0001-old.md'), 'utf-8')).toBe(ARCHIVED);
+  });
+
+  it('are not touched by an upgrade that is refused', async () => {
+    record('99.0.0');
+    expect((await upgrade()).kind).toBe('refused');
+    expect(statuses()).toEqual(['deprecated', 'approved']);
+  });
+
+  /** The command on the temporary project, without npm. */
+  async function run() {
+    let stdout = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      stdout += String(chunk);
+      return true;
+    });
+    process.exitCode = 0;
+    const program = new Command().exitOverride();
+    registerUpgradeCommand(program, 'kodi-dev', version);
+    await program.parseAsync(['node', 'kodi', 'upgrade', '--no-self-update', '-d', p.dir]);
+    vi.restoreAllMocks();
+    return { stdout, code: process.exitCode };
+  }
+
+  it('are reported at the end of the output', async () => {
+    const { stdout, code } = await run();
+    expect(code).toBe(0);
+    expect(stdout).toMatch(
+      /\n\nDocuments migrated \(front matter only; review them with git diff\):\n {2}.*prd-0001-.*: deprecated -> superseded \(superseded_by PRD-0002\)\n {2}.*prd-0002-.*: supersedes PRD-0001\n$/,
+    );
+    expect((await run()).stdout).toMatch(/\n\nDocuments: nothing to migrate\.\n$/);
+  });
+
+  it('that cannot be written fail the upgrade, which still installed the harness', async () => {
+    const out = await upgrade(() => {
+      throw new Error('disk full');
+    });
+    expect(out).toMatchObject({ kind: 'upgraded', documents: { failed: true, changed: [] } });
+    expect(existsSync(join(p.dir, '.claude', 'skills', 'kodi-cli', 'SKILL.md'))).toBe(true);
+  });
+
+  // A read-only folder stops everyone but root.
+  it.skipIf(process.getuid?.() === 0)(
+    'make the command exit 1 when one is not written',
+    async () => {
+      const folder = join(p.get(old).path, '..');
+      chmodSync(folder, 0o555);
+      try {
+        const { stdout, code } = await run();
+        expect(code).toBe(1);
+        expect(stdout).toContain('run kodi upgrade again');
+      } finally {
+        chmodSync(folder, 0o755);
+      }
+    },
+  );
 });
 
 describe('upgrade from kodi 1.x', () => {

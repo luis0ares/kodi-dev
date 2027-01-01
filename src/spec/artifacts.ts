@@ -104,7 +104,7 @@ function readAsMigrated(all: SpecArtifact[], byId: Map<string, SpecArtifact>): v
 }
 
 /** The board provider of the project that owns the HLD root; local when unreadable. */
-function providerOf(root: string): Provider {
+export function providerOf(root: string): Provider {
   try {
     return loadBoardConfig(root).provider;
   } catch {
@@ -158,6 +158,10 @@ export function defOf(a: SpecArtifact, provider: Provider): TemplateDef | undefi
   if (!typesOf(a.kind).includes(type)) return undefined;
   return templateDef(a.kind, type, provider);
 }
+
+/** The fields a front matter has to hold, in order: every one of its type but the absent optional ones. */
+export const expectedFields = (stored: Record<string, unknown>, def: TemplateDef): string[] =>
+  def.frontMatterFields.filter((f) => f in stored || !def.optionalFrontMatterFields?.includes(f));
 
 /** An artifact read into the shape of its type. */
 export function parseOf(a: SpecArtifact, def: TemplateDef): ParsedArtifact {

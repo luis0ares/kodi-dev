@@ -28,7 +28,9 @@ import {
   stopGate,
   type HookInput,
 } from '../src/hooks.js';
+import { amend, deprecate, setStatus, supersede } from '../src/spec/lifecycle.js';
 import { approvalProject, documentText } from './helpers/approval-project.js';
+import { specProject } from './helpers/spec-project.js';
 import { gitRepo } from './helpers/git-repo.js';
 
 let dir: string;
@@ -348,6 +350,8 @@ describe('approval hook', () => {
       id: 'HLD-0001',
       action: 'approve',
       fingerprint: contentFingerprint(project.read('HLD-0001')),
+      replaces: [],
+      corrections: [],
       answer: 'Approve',
       created: '2026-12-30T12:00:00.000Z',
       expires: '2026-12-30T12:10:00.000Z',
@@ -491,6 +495,212 @@ describe('approval hook', () => {
     project.write('HLD-0001', documentText('HLD-0001', 'review', 'Edited after.\n'));
     const res = checkApproval(project.dir, 'HLD-0001', 'approve', { now });
     expect(!res.ok && res.message).toContain('changed after the human approved it');
+  });
+});
+
+describe('from the question to the command', () => {
+  let p: ReturnType<typeof specProject>;
+  let prd: string;
+  const APPROVE = ['Approve', 'Change it', 'Not now (Recommended)'];
+
+  beforeEach(() => {
+    p = specProject();
+    prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [p.approvedHld()] });
+    p.approve(prd);
+  });
+  afterEach(() => rmSync(p.dir, { recursive: true, force: true }));
+
+  const status = (id: string) => String(p.get(id).frontMatter.status);
+  const reviewed = (name: string) => {
+    const id = p.sibling(prd, name);
+    p.fill(id);
+    setStatus(p.index(), p.get(id), 'review');
+    return id;
+  };
+  const nameCorrection = (corrected: string, by: string) =>
+    amend(p.index(), p.get(corrected), p.get(by));
+  const nameReplacement = (old: string, by: string) => supersede(p.index(), p.get(old), p.get(by));
+  const approve = (id: string) => setStatus(p.index(), p.get(id), 'approved');
+
+  /** An approval question in the fixed format, with `lines` below the path. */
+  const question = (action: string, id: string, ...lines: string[]) => ({
+    question: [
+      `[kodi-approval] ${action} ${id}`,
+      `Title: ${String(p.get(id).frontMatter.name)}`,
+      `Status: ${status(id)}`,
+      'Open questions: 0',
+      `Path: ${p.get(id).path}`,
+      ...lines,
+    ].join('\n'),
+    header: id,
+    options: APPROVE.map((label) => ({ label, description: label })),
+    multiSelect: false,
+  });
+  type Question = ReturnType<typeof question>;
+  /** The guard on the recorded call, asking `questions` instead. */
+  const guard = (...questions: Question[]) => {
+    const call = payload('pre-tool-use');
+    call.cwd = p.dir;
+    call.tool_input.questions = questions;
+    return guardApproval(call);
+  };
+  /** Ask, have the guard let it through, and record `answer` to every question. */
+  const ask = (answer: string, ...questions: Question[]) => {
+    expect(guard(...questions)).toEqual({ code: 0 });
+    const call = payload('post-tool-use');
+    call.cwd = p.dir;
+    call.tool_input.questions = call.tool_response.questions = questions;
+    call.tool_response.answers = Object.fromEntries(questions.map((q) => [q.question, answer]));
+    expect(approvalHook(call)).toEqual({ code: 0 });
+  };
+  const wrong = (id: string, problem: string) => ({
+    code: 2,
+    stderr:
+      `refused: the approval question for ${id} is not in kodi's format: ${problem}. ` +
+      'See the kodi-cli skill.',
+  });
+  const stored = () => readdirSync(approvalStoreDir(p.dir)!);
+
+  it('approves a replacement that takes corrections along', () => {
+    const c1 = p.correct(prd);
+    const next = reviewed('Opt-in v2');
+    nameReplacement(prd, next);
+    expect(guard(question('approve', next))).toEqual(
+      wrong(next, `it must have the line "Replaces: ${prd}"`),
+    );
+    expect(guard(question('approve', next, `Replaces: ${prd}`))).toEqual(
+      wrong(next, `it must have the line "Corrections taken along: ${c1}"`),
+    );
+    expect(
+      guard(question('approve', next, `Replaces: ${c1}`, `Corrections taken along: ${c1}`)),
+    ).toEqual(wrong(next, `it must have the line "Replaces: ${prd}"`));
+    ask('Approve', question('approve', next, `Replaces: ${prd}`, `Corrections taken along: ${c1}`));
+    approve(next);
+    expect([prd, c1, next].map(status)).toEqual(['superseded', 'superseded', 'approved']);
+    expect(stored()).toEqual([]);
+  });
+
+  it('approves a correction, and shows no line for what it does not do', () => {
+    const c1 = reviewed('Correction');
+    expect(guard(question('approve', c1, `Corrects: ${prd}`))).toEqual(
+      wrong(c1, 'it corrects nothing: remove the line'),
+    );
+    expect(guard(question('approve', c1, `Replaces: ${prd}`))).toEqual(
+      wrong(c1, 'it replaces nothing: remove the line'),
+    );
+    nameCorrection(prd, c1);
+    expect(guard(question('approve', c1))).toEqual(
+      wrong(c1, `it must have the line "Corrects: ${prd}"`),
+    );
+    ask('Approve', question('approve', c1, `Corrects: ${prd}`));
+    approve(c1);
+    expect(status(prd)).toBe('amended');
+  });
+
+  it('deprecates with the reason the human read, and only with it', () => {
+    const c1 = p.correct(prd);
+    const along = `Corrections taken along: ${c1}`;
+    const reason = 'Reason: The feature was dropped';
+    expect(guard(question('deprecate', prd, along))).toEqual(
+      wrong(prd, 'deprecate needs one line "Reason: <why>", at most 300 characters'),
+    );
+    expect(guard(question('deprecate', prd, reason))).toEqual(
+      wrong(prd, `it must have the line "${along}"`),
+    );
+    expect(guard(question('deprecate', c1, reason, along))).toEqual(
+      wrong(c1, 'no correction is taken along: remove the line'),
+    );
+    const run = (why: string) => deprecate(p.index(), p.get(prd), why);
+    ask('Approve', question('deprecate', prd, reason, along));
+    expect(() => run('Another reason')).toThrow(/the reason is not the one the human approved/);
+    expect(() => run('The feature was dropped')).toThrow(/needs the human's "Approve"/);
+    ask('Approve', question('deprecate', prd, reason, along));
+    run('The feature was dropped');
+    expect([prd, c1].map(status)).toEqual(['deprecated', 'deprecated']);
+    expect(p.get(c1).frontMatter.deprecated_reason).toBe('The feature was dropped');
+  });
+
+  it('withdraws a pending deprecation when the human answers anything else', () => {
+    const q = question('deprecate', prd, 'Reason: Dropped');
+    ask('Approve', q);
+    expect(stored()).toEqual([`${prd}.deprecate.json`]);
+    ask('Change it', q);
+    expect(stored()).toEqual([]);
+  });
+
+  it('asks for the reason of a document deprecated without one', () => {
+    p.write(prd, p.read(prd).replace('status: approved', 'status: deprecated'));
+    ask('Approve', question('deprecate', prd, 'Reason: Dropped'));
+    deprecate(p.index(), p.get(prd), 'Dropped');
+    expect(p.get(prd).frontMatter).toMatchObject({
+      status: 'deprecated',
+      deprecated_reason: 'Dropped',
+    });
+  });
+
+  it('refuses the command when what it replaces changed after the answer', () => {
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    const next = reviewed('One for both');
+    nameReplacement(other, next);
+    ask('Approve', question('approve', next, `Replaces: ${other}`));
+    nameReplacement(prd, next);
+    expect(() => approve(next)).toThrow(
+      `refused: what ${next} replaces changed after the human answered (shown: ${other}; ` +
+        `now: ${prd}, ${other}). Ask the approval question again.`,
+    );
+    expect([prd, other, next].map(status)).toEqual(['approved', 'approved', 'review']);
+    expect(stored()).toEqual([]);
+  });
+
+  it('refuses the second of two approvals that the first one changed', () => {
+    const c1 = reviewed('Correction');
+    nameCorrection(prd, c1);
+    const next = reviewed('Opt-in v2');
+    nameReplacement(prd, next);
+    ask(
+      'Approve',
+      question('approve', c1, `Corrects: ${prd}`),
+      question('approve', next, `Replaces: ${prd}`),
+    );
+    approve(c1);
+    expect(() => approve(next)).toThrow(
+      `the corrections ${next} takes along changed after the human answered (shown: none; now: ${c1})`,
+    );
+    expect(status(prd)).toBe('amended');
+  });
+
+  it('does not show a question about a document it cannot read', () => {
+    const q = question('approve', reviewed('Opt-in v2'));
+    const unknown = (id: string) => ({
+      code: 2,
+      stderr:
+        `kodi approval guard: ${id} could not be read, so what it replaces, corrects or ` +
+        'takes along is unknown; the question is not shown.',
+    });
+    p.write(q.header, 'no front matter');
+    expect(guard(q)).toEqual(unknown(q.header));
+    expect(
+      guard({ ...q, question: q.question.replace(q.header, 'PRD-0099'), header: 'PRD-0099' }),
+    ).toEqual(unknown('PRD-0099'));
+  });
+
+  it('reads no document for an ordinary question, an HLD or a ticket', () => {
+    rmSync(p.root, { recursive: true, force: true });
+    const as = (action: string, id: string, label: string) => ({
+      question: `[kodi-approval] ${action} ${id}`,
+      header: id,
+      options: [{ label, description: label }],
+      multiSelect: false,
+    });
+    expect(
+      guard(
+        { ...as('approve', 'HLD-0001', 'Yes'), question: 'Lunch?' },
+        as('approve', 'HLD-0001', 'Approve'),
+        as('reopen', 'HLD-0001', 'Reopen'),
+        as('done', 'TASK-0001', 'Approve'),
+      ),
+    ).toEqual({ code: 0 });
   });
 });
 

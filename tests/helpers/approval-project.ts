@@ -6,10 +6,13 @@ import {
   approvingLabel,
   contentFingerprint,
   newToken,
+  stepReach,
   tokenFileName,
   writeToken,
   type ApprovalAction,
 } from '../../src/approval.js';
+import { loadIndex, mustGet } from '../../src/spec/artifacts.js';
+import { hldRoot } from '../../src/spec/store.js';
 import { gitRepo } from './git-repo.js';
 
 const FOLDER = join('docs', 'hld', '0001-notifications');
@@ -43,7 +46,8 @@ export function approvalProject() {
 
 /**
  * Plant the approval token the approval hook writes when the human approves `id`:
- * bound to the file as it is now and, to deprecate, to `reason`; valid for the window from `now`. Returns its path.
+ * bound to the file and to what the step reaches as they are now and, to deprecate, to
+ * `reason`; valid for the window from `now`. Returns its path.
  */
 export function grantApproval(
   cwd: string,
@@ -55,13 +59,14 @@ export function grantApproval(
   const dir = approvalStoreDir(cwd);
   const file = approvalTarget(cwd, id);
   if (!dir || !file) throw new Error(`cannot grant ${id}: no repository or no file`);
+  const index = loadIndex(hldRoot(cwd));
   return writeToken(
     dir,
     newToken({
       id,
       action,
       fingerprint: contentFingerprint(readFileSync(file, 'utf-8')),
-      reason,
+      shown: { ...stepReach(index, mustGet(index, id), action), reason },
       answer: approvingLabel(action),
       session_id: 'session',
       tool_use_id: 'tool-use',

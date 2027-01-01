@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execRead } from './exec.js';
+import { inForce, type SpecArtifact, type SpecIndex } from './spec/artifacts.js';
 import { formatCreated } from './spec/dates.js';
 import { writeFileAtomic } from './spec/files.js';
+import { isWaiting, reachOf } from './spec/links.js';
 import { hldRoot, parseId, resolveId, type SpecKind } from './spec/store.js';
+import { DeprecatedReason } from './templates/artifact.js';
 
 /**
  * The approval question: a single-choice AskUserQuestion whose text opens with
@@ -37,9 +40,46 @@ export interface AskQuestion {
   multiSelect?: unknown;
 }
 
+/** What a human-only step reaches besides the document it names, as IDs in order of number. */
+export interface StepReach {
+  /** What the approval replaces. */
+  replaces: string[];
+  /** What the approval corrects; more than one is a conflict no approval accepts. */
+  corrects: string[];
+  /** The corrections that leave force with what is replaced or deprecated. */
+  corrections: string[];
+}
+
+/** What a question shows of its step: what it reaches and, to deprecate, the reason. */
+export interface Shown extends StepReach {
+  reason?: string;
+}
+
 export type ApprovalQuestion =
-  | { ok: true; id: string; action: ApprovalAction; label: string }
+  | { ok: true; id: string; action: ApprovalAction; label: string; shown: Shown }
   | { ok: false; id: string; problem: string };
+
+/** The line of a question that lists each part of what its step reaches. */
+const REACH_LABELS = {
+  replaces: 'Replaces',
+  corrects: 'Corrects',
+  corrections: 'Corrections taken along',
+} as const;
+const REACH_PARTS = ['replaces', 'corrects', 'corrections'] as const;
+type ReachPart = (typeof REACH_PARTS)[number];
+
+const NOT_NEEDED: Record<ReachPart, string> = {
+  replaces: 'it replaces nothing: remove the line',
+  corrects: 'it corrects nothing: remove the line',
+  corrections: 'no correction is taken along: remove the line',
+};
+const REASON_NEEDED = 'deprecate needs one line "Reason: <why>", at most 300 characters';
+
+/** The parts of its reach a question may show, by its action and the kind of its ID. */
+function partsOf(action: ApprovalAction, kind: SpecKind): readonly ReachPart[] {
+  if (kind === 'hld' || kind === 'ticket') return [];
+  return action === 'approve' ? REACH_PARTS : ['corrections'];
+}
 
 function firstLine(text: string): string {
   return text.replace(/\r\n/g, '\n').trimStart().split('\n')[0].trim();
@@ -51,9 +91,86 @@ export function isApprovalQuestion(q: unknown): boolean {
   return typeof text === 'string' && firstLine(text).startsWith(APPROVAL_MARKER);
 }
 
+/** The IDs of a list, each of `kind` and once, in order of number; undefined when it is not one. */
+function idList(text: string, kind: SpecKind): string[] | undefined {
+  const ids = text.split(', ');
+  const ordered = ids.every((id, i) => {
+    const parsed = parseId(id);
+    return parsed?.id === id && parsed.kind === kind && (i === 0 || ids[i - 1] < id);
+  });
+  return ordered ? ids : undefined;
+}
+
+/** Read the lines that say what a question's step reaches and why, or what is wrong with one. */
+function readShown(text: string, action: ApprovalAction, kind: SpecKind): Shown | string {
+  const shown: Shown = { replaces: [], corrects: [], corrections: [] };
+  const lines = text.replace(/\r\n?/g, '\n').trim().split('\n').slice(1);
+  const order = ['replaces', 'corrects', 'reason', 'corrections taken along'];
+  const label = (line: string) => order.indexOf(line.split(':')[0].trim().toLowerCase());
+  const found = lines
+    .map((line, at) => ({ line, at, rank: label(line) }))
+    .filter((l) => l.rank >= 0);
+
+  const reasons = found.filter((l) => order[l.rank] === 'reason');
+  if (action !== 'deprecate') {
+    if (reasons.length) return 'only a deprecate question has a Reason line';
+  } else {
+    const [line] = reasons;
+    const reason = DeprecatedReason.safeParse(/^Reason:(.*)$/.exec(line?.line ?? '')?.[1]);
+    // Anything else below the reason would read as more of it.
+    const more = lines.slice((line?.at ?? 0) + 1).some((l) => l.trim() && label(l) < 0);
+    if (reasons.length !== 1 || !reason.success || more) return REASON_NEEDED;
+    shown.reason = reason.data;
+  }
+  for (const part of REACH_PARTS) {
+    const name = REACH_LABELS[part];
+    const own = found.filter((l) => order[l.rank] === name.toLowerCase());
+    if (!own.length) continue;
+    if (!partsOf(action, kind).includes(part)) return NOT_NEEDED[part];
+    const ids = own[0].line.startsWith(`${name}: `)
+      ? idList(own[0].line.slice(name.length + 2).trimEnd(), kind)
+      : undefined;
+    if (own.length > 1 || !ids || (part === 'corrects' && ids.length > 1)) {
+      const what = part === 'corrects' ? 'one ID' : 'IDs in order of number, separated by ", "';
+      return `the line "${name}:" must be there once and hold ${what}`;
+    }
+    shown[part] = ids;
+  }
+  if (found.some((l, i) => i > 0 && l.rank < found[i - 1].rank)) {
+    return 'its last lines go in this order: Replaces, Corrects, Reason, Corrections taken along';
+  }
+  return shown;
+}
+
+/** What an approval or a deprecation of `a` reaches now; nothing for any other step. */
+export function stepReach(index: SpecIndex, a: SpecArtifact, action: ApprovalAction): StepReach {
+  const applies = (action === 'approve' && isWaiting(a)) || (action === 'deprecate' && inForce(a));
+  if (!applies) return { replaces: [], corrects: [], corrections: [] };
+  const { replaces, corrects, takesAlong } = reachOf(index, a);
+  const ids = (docs: SpecArtifact[]) => docs.map((d) => d.id);
+  return { replaces: ids(replaces), corrects: ids(corrects), corrections: ids(takesAlong) };
+}
+
+const sameIds = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
+/** What is wrong with the lines of a question whose step reaches `now`; undefined when nothing is. */
+export function reachProblem(shown: StepReach, now: StepReach): string | undefined {
+  if (now.corrects.length > 1) {
+    return `it would correct both ${now.corrects.join(' and ')}; a correction has one target`;
+  }
+  for (const part of REACH_PARTS) {
+    if (sameIds(shown[part], now[part])) continue;
+    return now[part].length
+      ? `it must have the line "${REACH_LABELS[part]}: ${now[part].join(', ')}"`
+      : NOT_NEEDED[part];
+  }
+  return undefined;
+}
+
 /**
- * Read an approval question: its action, its ID and its approving label, or what is
- * wrong with it. Call it only on a question {@link isApprovalQuestion} recognised.
+ * Read an approval question: its action, its ID, its approving label and what it shows
+ * of its step, or what is wrong with it. Call it only on a question
+ * {@link isApprovalQuestion} recognised.
  */
 export function readApprovalQuestion(q: AskQuestion): ApprovalQuestion {
   const words = firstLine(String(q.question)).slice(APPROVAL_MARKER.length).trim().split(/\s+/);
@@ -86,7 +203,9 @@ export function readApprovalQuestion(q: AskQuestion): ApprovalQuestion {
         : `more than one option is labelled "${label}"`,
     );
   }
-  return { ok: true, id: parsed.id, action, label };
+  const shown = readShown(String(q.question), action, parsed.kind);
+  if (typeof shown === 'string') return bad(shown);
+  return { ok: true, id: parsed.id, action, label, shown };
 }
 
 function kindName(kind: SpecKind): string {
@@ -114,6 +233,12 @@ export interface ApprovalToken {
   id: string;
   action: ApprovalAction;
   fingerprint: string;
+  /** What the question said the approval replaces. */
+  replaces: string[];
+  /** What the question said the approval corrects; absent when it corrects nothing. */
+  corrects?: string;
+  /** The corrections the question said are taken along. */
+  corrections: string[];
   /** Why the document is deprecated, as the human approved it: on `deprecate` only. */
   reason?: string;
   answer: string;
@@ -180,7 +305,11 @@ function readToken(path: string, name: string): ApprovalToken | undefined {
   if (!(APPROVAL_ACTIONS as readonly string[]).includes(token.action)) return undefined;
   if (name !== tokenFileName(token.id, token.action)) return undefined;
   if (!/^[0-9a-f]{64}$/.test(token.fingerprint)) return undefined;
-  const reasoned = typeof token.reason === 'string' && token.reason.trim() !== '';
+  const isId = (v: unknown) => typeof v === 'string' && parseId(v)?.id === v;
+  const isIdList = (v: unknown) => Array.isArray(v) && v.every(isId);
+  if (!isIdList(token.replaces) || !isIdList(token.corrections)) return undefined;
+  if (token.corrects !== undefined && !isId(token.corrects)) return undefined;
+  const reasoned = DeprecatedReason.safeParse(token.reason).success;
   if (token.action === 'deprecate' ? !reasoned : token.reason !== undefined) return undefined;
   if (!ISO.test(token.created) || !ISO.test(token.expires)) return undefined;
   return token;
@@ -213,18 +342,22 @@ export function newToken(fields: {
   id: string;
   action: ApprovalAction;
   fingerprint: string;
-  reason?: string;
+  shown?: Shown;
   answer: string;
   session_id: string;
   tool_use_id: string;
   now?: Date;
 }): ApprovalToken {
-  const { now = new Date(), ...rest } = fields;
+  const { now = new Date(), shown, ...rest } = fields;
+  const [corrects] = shown?.corrects ?? [];
   return {
     id: rest.id,
     action: rest.action,
     fingerprint: rest.fingerprint,
-    ...(rest.reason === undefined ? {} : { reason: rest.reason }),
+    replaces: shown?.replaces ?? [],
+    ...(corrects === undefined ? {} : { corrects }),
+    corrections: shown?.corrections ?? [],
+    ...(shown?.reason === undefined ? {} : { reason: shown.reason }),
     answer: rest.answer,
     created: now.toISOString(),
     expires: new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(),
@@ -272,16 +405,17 @@ export function missingApprovalMessage(id: string, action: ApprovalAction): stri
 /**
  * Whether a human-only move of `ref` may run: after the store is cleaned, its token
  * must exist, name the same ID and action, be unexpired, and carry the fingerprint of
- * the file as it is now and, to deprecate, the same reason. A difference in the content
- * or the reason deletes the token. A passing check
- * leaves the token in place; {@link consumeApproval} deletes it once the move is written.
+ * the file as it is now. What `step` replaces, corrects and takes along now and, to
+ * deprecate, its reason must be what the question showed. A difference in any of them
+ * deletes the token. A passing check leaves the token in place; {@link consumeApproval}
+ * deletes it once the move is written.
  */
 export function checkApproval(
   cwd: string,
   ref: string,
   action: ApprovalAction,
   deps: StoreDeps = {},
-  step: { reason?: string } = {},
+  step: Shown = { replaces: [], corrects: [], corrections: [] },
 ): ApprovalCheck {
   const refuse = (message: string): ApprovalCheck => ({ ok: false, message });
   const id = approvalId(ref);
@@ -304,6 +438,21 @@ export function checkApproval(
     deleteToken(dir, id, action);
     return refuse(
       `refused: ${id} changed after the human approved it. Ask the approval question again.`,
+    );
+  }
+  const shown: StepReach = { ...token, corrects: token.corrects ? [token.corrects] : [] };
+  const changed = REACH_PARTS.find((part) => !sameIds(shown[part], step[part]));
+  if (changed) {
+    deleteToken(dir, id, action);
+    const what = {
+      replaces: `what ${id} replaces`,
+      corrects: `what ${id} corrects`,
+      corrections: `the corrections ${id} takes along`,
+    }[changed];
+    const list = (ids: string[]) => ids.join(', ') || 'none';
+    return refuse(
+      `refused: ${what} changed after the human answered (shown: ${list(shown[changed])}; ` +
+        `now: ${list(step[changed])}). Ask the approval question again.`,
     );
   }
   if (action === 'deprecate' && step.reason?.trim() !== token.reason?.trim()) {

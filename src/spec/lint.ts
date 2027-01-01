@@ -11,6 +11,7 @@ import { isEmpty, type ParsedArtifact } from '../templates/parse.js';
 import type { TemplateDef } from '../templates/registry.js';
 import {
   defOf,
+  expectedFields,
   idOf,
   inForce,
   listOf,
@@ -126,9 +127,7 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   }
 
   const keys = Object.keys(a.stored);
-  const expected = def.frontMatterFields.filter(
-    (f) => f in a.stored || !def.optionalFrontMatterFields?.includes(f),
-  );
+  const expected = expectedFields(a.stored, def);
   if (keys.join(',') !== expected.join(',')) {
     add(
       'FM-02',

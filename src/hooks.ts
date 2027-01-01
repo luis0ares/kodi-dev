@@ -10,8 +10,11 @@ import {
   deleteToken,
   isApprovalQuestion,
   newToken,
+  reachProblem,
   readApprovalQuestion,
+  stepReach,
   writeToken,
+  type ApprovalQuestion,
   type AskQuestion,
 } from './approval.js';
 import { artifactPaths, loadBoardConfig } from './config.js';
@@ -28,7 +31,9 @@ import {
   runShell,
   type ShellRunner,
 } from './gate.js';
-import { isInForce } from './templates/artifact.js';
+import { isDocument, loadIndex, mustGet, statusOf } from './spec/artifacts.js';
+import { hldRoot, parseId } from './spec/store.js';
+import { DocumentStatus, isInForce } from './templates/artifact.js';
 
 /**
  * The deterministic half of kodi's laws: each hook reads the event JSON Claude Code
@@ -309,9 +314,43 @@ function hasAnswer(answers: unknown, question: string): boolean {
   return value !== undefined && value !== null && value !== '';
 }
 
+const notInFormat = (id: string, problem: string): HookResult => ({
+  code: 2,
+  stderr: `refused: the approval question for ${id} is not in kodi's format: ${problem}. See the kodi-cli skill.`,
+});
+
 /**
- * PreToolUse AskUserQuestion: an approval question is asked in kodi's format and with
- * no answer, so only the human can answer it. A call it cannot read is refused.
+ * Refuse a question that does not show what its step replaces, corrects and takes along,
+ * as the documents say now. Documents are read only when a PRD, an FDD or an ADR is
+ * approved or deprecated, and one that cannot be read refuses the question.
+ */
+function checkReach(
+  cwd: string,
+  { id, action, shown }: Extract<ApprovalQuestion, { ok: true }>,
+): HookResult {
+  const kind = parseId(id)?.kind;
+  if ((action !== 'approve' && action !== 'deprecate') || kind === 'hld') return ALLOW;
+  let problem: string | undefined;
+  try {
+    const index = loadIndex(hldRoot(cwd));
+    const a = mustGet(index, id);
+    if (!isDocument(a) || !DocumentStatus.safeParse(statusOf(a)).success) throw new Error(id);
+    problem = reachProblem(shown, stepReach(index, a, action));
+  } catch {
+    return {
+      code: 2,
+      stderr:
+        `kodi approval guard: ${id} could not be read, so what it replaces, corrects or takes ` +
+        'along is unknown; the question is not shown.',
+    };
+  }
+  return problem ? notInFormat(id, problem) : ALLOW;
+}
+
+/**
+ * PreToolUse AskUserQuestion: an approval question is asked in kodi's format, with no
+ * answer, so only the human can answer it, and showing every document its step reaches.
+ * A call it cannot read is refused.
  */
 export function guardApproval(input: HookInput): HookResult {
   if (input.tool_name !== undefined && input.tool_name !== ASK_USER_QUESTION) return ALLOW;
@@ -326,14 +365,7 @@ export function guardApproval(input: HookInput): HookResult {
   }
   for (const q of questions.filter(isApprovalQuestion) as AskQuestion[]) {
     const read = readApprovalQuestion(q);
-    if (!read.ok) {
-      return {
-        code: 2,
-        stderr:
-          `refused: the approval question for ${read.id} is not in kodi's format: ` +
-          `${read.problem}. See the kodi-cli skill.`,
-      };
-    }
+    if (!read.ok) return notInFormat(read.id, read.problem);
     if (hasAnswer(input.tool_input?.answers, q.question as string)) {
       return {
         code: 2,
@@ -342,6 +374,8 @@ export function guardApproval(input: HookInput): HookResult {
           `Ask it with no answer; only the human answers it.`,
       };
     }
+    const reach = checkReach(input.cwd ?? process.cwd(), read);
+    if (reach.code !== 0) return reach;
   }
   return ALLOW;
 }
@@ -360,9 +394,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 /**
  * PostToolUse AskUserQuestion: turns the human's answer to each approval question into
- * the store. The approving label writes a token for that ID and action, replacing any
- * earlier one; any other answer deletes it. An answer it cannot read records nothing
- * and is reported, naming this hook.
+ * the store. The approving label writes a token for that ID and action, with what the
+ * question showed, replacing any earlier one; any other answer deletes it. An answer it
+ * cannot read records nothing and is reported, naming this hook.
  */
 export function approvalHook(input: HookInput, deps: HookDeps = {}): HookResult {
   if (input.tool_name !== undefined && input.tool_name !== ASK_USER_QUESTION) return ALLOW;
@@ -420,6 +454,7 @@ export function approvalHook(input: HookInput, deps: HookDeps = {}): HookResult 
           id: read.id,
           action: read.action,
           fingerprint: contentFingerprint(readFileSync(file, 'utf-8')),
+          shown: read.shown,
           answer,
           session_id: input.session_id as string,
           tool_use_id: input.tool_use_id as string,

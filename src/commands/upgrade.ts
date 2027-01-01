@@ -20,6 +20,13 @@ import {
   type BoardConfig,
 } from '../config.js';
 import { readlinePrompter, type Prompter } from '../prompt.js';
+import {
+  migrateDocuments,
+  renderDocumentMigration,
+  type DocumentMigration,
+  type MigrateDeps,
+} from '../spec/migrate.js';
+import { hldRoot } from '../spec/store.js';
 import { forceUpdate, isNewerVersion } from '../update-check.js';
 import {
   defaultAssetsDir,
@@ -40,8 +47,15 @@ export type UpgradeOutcome =
       lines: string[];
       /** What a move from kodi 1.x changed in the project; absent on any other upgrade. */
       migration?: string[];
+      documents: DocumentMigration;
     }
-  | { kind: 'reinit'; to: string; lines: string[]; migration?: string[] }
+  | {
+      kind: 'reinit';
+      to: string;
+      lines: string[];
+      migration?: string[];
+      documents: DocumentMigration;
+    }
   | { kind: 'refused'; reason: string };
 
 /** Where the artifact folders of kodi 1.x go: history, read-only from then on. */
@@ -210,13 +224,14 @@ function withoutV1(existing: BoardConfig): BoardConfig {
  * new version recorded. A project that records none is set up again by init, its
  * existing answers offered as defaults. A project set up by a newer kodi is refused:
  * an older harness would replace a newer one. A project coming from kodi 1.x is
- * first moved to the 2.x layout, whatever its board still holds.
+ * first moved to the 2.x layout, whatever its board still holds. The last step brings
+ * the front matter of its documents to the current statuses and links.
  */
 export async function upgradeProject(
   root: string,
   running: string,
   prompter: Prompter,
-  opts: { assetsDir?: string } = {},
+  opts: { assetsDir?: string; documents?: MigrateDeps } = {},
 ): Promise<UpgradeOutcome> {
   let existing = readExistingConfig(root);
   if (existing?.kodiVersion && isNewerVersion(existing.kodiVersion, running)) {
@@ -239,11 +254,12 @@ export async function upgradeProject(
     // Init again, but a board already configured is kept: only the folders are asked,
     // each prefilled with what the project uses.
     const lines = await runInit(root, prompter, {
-      ...opts,
+      assetsDir: opts.assetsDir,
       keepBoard: Boolean(existing),
       kodiVersion: running,
     });
-    return { kind: 'reinit', to: running, lines, migration };
+    const documents = migrateDocuments(hldRoot(root), opts.documents);
+    return { kind: 'reinit', to: running, lines, migration, documents };
   }
   // A folder kind this kodi added is written with its default, so the file still
   // names every folder; the human can move it by editing the file.
@@ -259,7 +275,8 @@ export async function upgradeProject(
   });
   writeState(root, config);
   for (const k of added) lines.push(`paths.${k}: ${config.paths![k]} (new folder, default)`);
-  return { kind: 'upgraded', from: existing.kodiVersion, to: running, lines, migration };
+  const documents = migrateDocuments(hldRoot(root), opts.documents);
+  return { kind: 'upgraded', from: existing.kodiVersion, to: running, lines, migration, documents };
 }
 
 /** What a human reads after a move from kodi 1.x: what moved, and what to run next. */
@@ -284,7 +301,8 @@ export function registerUpgradeCommand(program: Command, pkgName: string, runnin
     .command('upgrade')
     .description(
       "Update kodi to the latest version, then reinstall this project's harness with it; a " +
-        'project from kodi 1.x is also moved to the 2.x layout',
+        'project from kodi 1.x is also moved to the 2.x layout, and its documents get the ' +
+        'current statuses and links',
     )
     .option('-d, --dir <path>', 'project directory', process.cwd())
     .option('--no-self-update', 'upgrade the project to the installed kodi, without npm')
@@ -343,7 +361,9 @@ export function registerUpgradeCommand(program: Command, pkgName: string, runnin
       const lines = outcome.lines.length ? outcome.lines : ['(nothing changed)'];
       process.stdout.write(
         `${head}\n${renderInstallReport(lines)}` +
-          (outcome.migration?.length ? renderMigration(outcome.migration) : ''),
+          (outcome.migration?.length ? renderMigration(outcome.migration) : '') +
+          `\n${renderDocumentMigration(outcome.documents)}`,
       );
+      if (outcome.documents.failed) process.exitCode = 1;
     });
 }
