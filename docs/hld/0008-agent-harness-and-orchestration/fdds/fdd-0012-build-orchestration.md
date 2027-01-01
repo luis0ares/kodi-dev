@@ -4,7 +4,7 @@ slug: build-orchestration
 name: Build orchestration
 artifact: fdd
 type: feature
-status: approved
+status: deprecated
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 22:03 (UTC-03:00)
 open_questions: 0
@@ -16,7 +16,7 @@ related_adrs:
   - ADR-0011
   - ADR-0013
   - ADR-0014
-superseded_by:
+superseded_by: FDD-0019
 ---
 
 # Build orchestration

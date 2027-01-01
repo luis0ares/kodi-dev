@@ -246,6 +246,10 @@ open_questions: 0
 | fdd | module | Document lifecycle | FDD-0014 |
 | fdd | module | Ticket lifecycle, slice branches and listings | FDD-0015 |
 | fdd | feature | Planning chain: plan, clarify, tasks | FDD-0016 |
+| fdd | module | Ticket lifecycle, slice branches and listings | FDD-0022 |
+| fdd | module | Document lifecycle | FDD-0023 |
+| fdd | module | Approval question, token and guards | FDD-0024 |
+| fdd | feature | Planning chain: plan, clarify, tasks | FDD-0025 |
 
 ## 12. Diagrams
 

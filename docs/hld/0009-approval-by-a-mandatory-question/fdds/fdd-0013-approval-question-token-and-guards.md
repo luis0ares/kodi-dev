@@ -4,7 +4,7 @@ slug: approval-question-token-and-guards
 name: Approval question, token and guards
 artifact: fdd
 type: module
-status: approved
+status: deprecated
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 23:53 (UTC-03:00)
 open_questions: 0
@@ -14,7 +14,7 @@ related_adrs:
   - ADR-0015
   - ADR-0010
   - ADR-0017
-superseded_by:
+superseded_by: FDD-0024
 ---
 
 # Approval question, token and guards
