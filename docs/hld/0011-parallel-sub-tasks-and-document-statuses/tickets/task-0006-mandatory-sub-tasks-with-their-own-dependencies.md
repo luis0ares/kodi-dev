@@ -4,7 +4,7 @@ slug: mandatory-sub-tasks-with-their-own-dependencies
 name: Mandatory sub tasks with their own dependencies
 artifact: ticket
 type: task
-status: In progress
+status: To review
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2027-01-01 13:55 (UTC-03:00)
 open_questions: 0
