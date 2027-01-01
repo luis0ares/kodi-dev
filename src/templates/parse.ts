@@ -291,10 +291,15 @@ function parseBlocks(
 }
 
 function parseRows(
-  columns: Column[],
+  template: Column[],
   table: Extract<Block, { type: 'table' }>,
   report: Report,
 ): Array<Record<string, unknown>> {
+  const older = template.filter(
+    (c) => !(c.kind === 'value' && c.added) || table.header.includes(c.header),
+  );
+  // A table is an older one only when nothing but the later columns is missing.
+  const columns = older.length === table.header.length ? older : template;
   if (table.header.length !== columns.length) {
     report(
       `the table has ${table.header.length} columns (${table.header.join(' | ')}); ` +

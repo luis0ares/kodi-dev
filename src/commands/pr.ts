@@ -232,7 +232,7 @@ export function prRefFrom(stdout: string): string | undefined {
 
 /**
  * Refuse to hand off a ticket with a sub task still open: a ticket moves to To review
- * only when every sub task is done or promoted.
+ * only when every sub task is settled.
  */
 export async function assertReadyForReview(
   provider: Pick<TicketProvider, 'get'>,
@@ -246,7 +246,7 @@ export async function assertReadyForReview(
       throw new Error(
         `kodi pr: ${t.key} cannot be handed off: ` +
           open.map((s) => `${s.id} (${String(s.status)})`).join(', ') +
-          ' — every sub task must be done or promoted.',
+          ' — every sub task must be done.',
       );
     }
   }

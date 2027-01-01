@@ -7,6 +7,8 @@ export type SubTaskState = SubTaskStatus | { promotedTo: string };
 export interface SubTaskRef {
   id: string;
   subTask: string;
+  /** The sub tasks of the same ticket that must be settled before this one starts. */
+  dependsOn: string[];
   status: SubTaskState;
   notes?: string;
   /** The child work item on Boards that carries the status (azure only). */
@@ -131,13 +133,10 @@ export interface TicketProvider {
   /** Record a pull request on a ticket. */
   linkPr(key: string, pr: string): Promise<TicketView>;
   delete(key: string): Promise<void>;
-  addSubTask(key: string, text: string): Promise<TicketView>;
+  /** Append a sub task; with no `dependsOn`, it depends on nothing. */
+  addSubTask(key: string, text: string, dependsOn?: string[]): Promise<TicketView>;
+  /** Move a sub task; it goes in progress only once every one it depends on is settled. */
   setSubTask(key: string, subTask: string, status: SubTaskStatus): Promise<TicketView>;
-  /**
-   * Turn a sub task into a ticket of its own. The original ticket then depends on
-   * the new one. Returns the new ticket.
-   */
-  promoteSubTask(key: string, subTask: string, author: string): Promise<TicketView>;
   /** List every iteration/sprint (azure only). Throws on the local provider, or
    * on azure when iterations aren't configured at all (no team). */
   listIterations(): Promise<Iteration[]>;

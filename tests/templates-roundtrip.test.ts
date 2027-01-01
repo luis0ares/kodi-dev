@@ -4,6 +4,7 @@ import { hasComment, readBlocks, stripComments } from '../src/templates/markdown
 import { parseArtifact } from '../src/templates/parse.js';
 import { allTemplateDefs, templateDef, type TemplateDef } from '../src/templates/registry.js';
 import { renderArtifact, renderFrontMatter } from '../src/templates/render.js';
+import { isOldSubTaskTable, ticketLayout } from '../src/templates/ticket.js';
 import { readTemplate, scaffold } from '../src/templates/scaffold.js';
 
 type Doc = {
@@ -218,7 +219,7 @@ describe('a ticket', () => {
       azure.frontMatterFields,
     );
     expect(text).not.toMatch(/^status:/m);
-    expect(text).toContain('| ID | Sub task | Work item | Notes |');
+    expect(text).toContain('| ID | Sub task | Depends on | Work item | Notes |');
     expect(text).toContain('\nazure:\n  work_item: 1\n  pr: Sample text\n---\n');
 
     const local = templateDef('ticket', 'task', 'local');
@@ -228,7 +229,7 @@ describe('a ticket', () => {
       local.frontMatterFields,
     );
     expect(localText).toMatch(/^status: Pending$/m);
-    expect(localText).toContain('| ID | Sub task | Status | Notes |');
+    expect(localText).toContain('| ID | Sub task | Depends on | Status | Notes |');
   });
 
   it('writes a promoted sub task as "promoted to" the new ticket', () => {
@@ -239,13 +240,65 @@ describe('a ticket', () => {
       frontMatter: { ...filled.frontMatter, depends_on: ['TASK-0002'] },
       sections: {
         ...filled.sections,
-        subTasks: [{ id: 'ST-01', subTask: 'Split', status: { promotedTo: 'TASK-0002' } }],
+        subTasks: [
+          { id: 'ST-01', subTask: 'Split', dependsOn: [], status: { promotedTo: 'TASK-0002' } },
+        ],
       },
     };
     expect(def.schema('complete').safeParse(doc).success).toBe(true);
     const text = renderArtifact(doc, def, def.frontMatterFields);
-    expect(text).toContain('| ST-01 | Split | promoted to TASK-0002 |  |');
+    expect(text).toContain('| ST-01 | Split | none | promoted to TASK-0002 |  |');
     expect(read(text, def).doc).toEqual(doc);
+  });
+});
+
+describe.each(['local', 'azure'] as const)('the sub task table of a ticket (%s)', (provider) => {
+  const def = templateDef('ticket', 'task', provider);
+  const state = (n: number) => (provider === 'local' ? { status: 'todo' } : { workItem: n });
+  const withRows = (subTasks: unknown[]): Doc => {
+    const filled = sample(def.schema('complete')) as Doc;
+    return { ...filled, sections: { ...filled.sections, subTasks } };
+  };
+
+  it('writes what each sub task depends on, separated by commas, or none', () => {
+    const doc = withRows([
+      { id: 'ST-01', subTask: 'One', dependsOn: [], ...state(1) },
+      { id: 'ST-02', subTask: 'Two', dependsOn: ['ST-01'], ...state(2) },
+      { id: 'ST-03', subTask: 'Three', dependsOn: ['ST-01', 'ST-02'], ...state(3) },
+    ]);
+    const text = renderArtifact(doc, def, def.frontMatterFields);
+    expect(text).toContain('| ST-01 | One | none |');
+    expect(text).toContain('| ST-02 | Two | ST-01 |');
+    expect(text).toContain('| ST-03 | Three | ST-01, ST-02 |');
+    expect(read(text, def)).toMatchObject({ doc, issues: [] });
+    expect(isOldSubTaskTable(parseArtifact(text, def).blocks.subTasks)).toBe(false);
+  });
+
+  it('reads a table without the column, each row in its place, and reports nothing', () => {
+    const old = { ...def, layout: ticketLayout(provider, true) };
+    const doc = withRows([
+      { id: 'ST-01', subTask: 'One', ...state(1), notes: 'src/one.ts' },
+      { id: 'ST-02', subTask: 'Two', ...state(2) },
+    ]);
+    const text = renderArtifact(doc, old, def.frontMatterFields);
+    expect(text).not.toContain('Depends on');
+    const back = read(text, def);
+    expect(back).toMatchObject({ doc, issues: [] });
+    expect(back.doc.sections).toEqual(doc.sections);
+    expect(def.schema('complete').safeParse(back.doc).success).toBe(true);
+    expect(isOldSubTaskTable(parseArtifact(text, def).blocks.subTasks)).toBe(true);
+  });
+
+  it('refuses a cell left empty, and a table that lacks another column', () => {
+    const doc = withRows([{ id: 'ST-01', subTask: 'One', dependsOn: [], ...state(1) }]);
+    const text = renderArtifact(doc, def, def.frontMatterFields);
+    const empty = read(text.replace('| One | none |', '| One |  |'), def);
+    expect(def.schema('complete').safeParse(empty.doc).success).toBe(false);
+    const short = read(
+      text.replace(/\| Notes \|\n\|---/, '|\n').replace(/(\| ST-01 .*)\|  \|$/m, '$1|'),
+      def,
+    );
+    expect(short.issues).toEqual([expect.stringMatching(/^Sub Tasks: the table has 4 columns/)]);
   });
 });
 

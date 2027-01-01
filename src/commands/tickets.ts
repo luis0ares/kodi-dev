@@ -9,8 +9,10 @@ import {
 } from '../approval.js';
 import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
 import { DEFAULT_REMOTE, startSliceGit } from '../git.js';
+import { SubTasksNotLinked } from '../providers/base.js';
 import { resolveProvider } from '../providers/index.js';
-import type { SubTaskState, TicketRef, TicketView } from '../providers/types.js';
+import { subTaskReadiness, type SubTaskReadiness } from '../providers/sub-tasks.js';
+import type { SubTaskState, TicketProvider, TicketRef, TicketView } from '../providers/types.js';
 import { Refused } from '../spec/lifecycle.js';
 import {
   SUB_TASK_STATUSES,
@@ -47,6 +49,38 @@ function readDraft(path: string): unknown {
 
 const subTaskLabel = (state: SubTaskState) =>
   typeof state === 'string' ? state : `promoted to ${state.promotedTo}`;
+
+/** The ready sub tasks for a human, then what each of the others waits on. */
+function renderReadiness({ ready, waiting }: SubTaskReadiness): string {
+  const waitingOn = (s: SubTaskReadiness['waiting'][number]) =>
+    s.waitingOn.map((d) => `${d.id} (${String(d.status)})`).join(', ');
+  return [
+    ...(ready.length ? ready.map((s) => `${s.id}  ${s.subTask}`) : ['(none)']),
+    'waiting:',
+    ...(waiting.length
+      ? waiting.map((s) => `${s.id}  ${s.subTask}  ← ${waitingOn(s)}`)
+      : ['(none)']),
+  ].join('\n');
+}
+
+/**
+ * Write a ticket, then schedule it when an iteration is given. A ticket whose sub tasks
+ * could not all be linked was written all the same, so it is scheduled before refusing.
+ */
+export async function writeAndSchedule<T extends TicketView>(
+  provider: TicketProvider,
+  write: () => Promise<T>,
+  iteration?: string,
+): Promise<TicketView> {
+  let written: T;
+  try {
+    written = await write();
+  } catch (e) {
+    if (e instanceof SubTasksNotLinked && iteration) await provider.setIteration(e.key, iteration);
+    throw e;
+  }
+  return iteration ? provider.setIteration(written.key, iteration) : written;
+}
 
 /** One ticket for a human: where it is, where it stands, and its sub tasks. */
 function renderTicket(t: TicketView, projectRoot: string): string {
@@ -87,14 +121,17 @@ export function registerTicketsCommand(program: Command) {
         const projectRoot = findProjectRoot(process.cwd());
         const provider = resolveProvider(process.cwd(), { yes: o.yes });
         const remote = provider.name !== 'local';
-        let created = await provider.create(readDraft(String(o.file)), {
-          hld: String(o.hld),
-          author: gitAuthor(projectRoot),
-        });
         // A preview creates nothing, so there is no ticket to schedule yet.
         const preview = remote && !o.yes;
-        if (o.iteration && !preview)
-          created = await provider.setIteration(created.key, o.iteration);
+        const created = await writeAndSchedule(
+          provider,
+          () =>
+            provider.create(readDraft(String(o.file)), {
+              hld: String(o.hld),
+              author: gitAuthor(projectRoot),
+            }),
+          preview ? undefined : o.iteration,
+        );
         out(created, o.json, () =>
           preview
             ? `(dry-run) would create ${created.key} — ${created.name}` +
@@ -325,14 +362,15 @@ export function registerTicketsCommand(program: Command) {
       guarded(async () => {
         if (!o.file && !o.iteration) throw new Refused('amend needs -f <draft> or --iteration');
         const provider = resolveProvider(process.cwd(), { yes: o.yes });
-        let t: TicketView | undefined;
-        if (o.file) {
+        const amend = async (): Promise<TicketView> => {
           const { warnings, ...amended } = await provider.amend(key, readDraft(String(o.file)));
           for (const w of warnings) process.stderr.write(`warning: ${w}\n`);
-          t = amended;
-        }
-        if (o.iteration) t = await provider.setIteration(key, o.iteration);
-        out(t, o.json, () => `Amended ${t!.key}`);
+          return amended;
+        };
+        const t = o.file
+          ? await writeAndSchedule(provider, amend, o.iteration)
+          : await provider.setIteration(key, o.iteration);
+        out(t, o.json, () => `Amended ${t.key}`);
       }),
     );
 
@@ -369,7 +407,7 @@ export function registerTicketsCommand(program: Command) {
     .command('hand-off <key>')
     .description(
       'End of slice: move to To review and optionally record the PR. Every sub task ' +
-        'must be done or promoted. Idempotent on a ticket already in To review',
+        'must be done. Idempotent on a ticket already in To review',
     )
     .option('--pr <ref>', 'record the PR at hand-off (same bookkeeping as link-pr)')
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
@@ -386,22 +424,45 @@ export function registerTicketsCommand(program: Command) {
 
   const subtask = tickets
     .command('subtask')
-    .description('The sub tasks of a ticket: the steps of its work, in execution order');
+    .description('The sub tasks of a ticket: the steps of its work, each with what it depends on');
 
   subtask
     .command('add <key> <text>')
     .description('Append a sub task, with the next ST-NN ID and the status todo')
+    .option(
+      '--depends-on <ST-NN>',
+      'a sub task of the ticket that must be done first (repeatable)',
+      collect,
+      [],
+    )
     .option('--yes', 'execute remote mutations (default: dry-run)', false)
     .option('--json', 'machine-readable output', false)
     .action((key, text, o) =>
       guarded(async () => {
-        const t = await resolveProvider(process.cwd(), { yes: o.yes }).addSubTask(key, text);
+        const t = await resolveProvider(process.cwd(), { yes: o.yes }).addSubTask(
+          key,
+          text,
+          o.dependsOn,
+        );
         const added = t.subTasks[t.subTasks.length - 1];
         out(
           t,
           o.json,
           () => `${t.key} ${added.id} (${subTaskLabel(added.status)}) — ${added.subTask}`,
         );
+      }),
+    );
+
+  subtask
+    .command('list-ready <key>')
+    .description('List the sub tasks that can start, then what each of the others waits on')
+    .option('--json', 'machine-readable output', false)
+    .action((key, o) =>
+      guarded(async () => {
+        const t = await resolveProvider().get(key);
+        if (!t) throw new Refused(`ticket ${key} not found`);
+        const readiness = subTaskReadiness(t.subTasks);
+        out(readiness, o.json, () => renderReadiness(readiness));
       }),
     );
 
@@ -421,31 +482,6 @@ export function registerTicketsCommand(program: Command) {
           t,
           o.json,
           () => `${t.key} ${String(id).toUpperCase()} → ${String(status).toLowerCase()}`,
-        );
-      }),
-    );
-
-  subtask
-    .command('promote <key> <subtask>')
-    .description(
-      'Turn a sub task into a ticket of its own; the original ticket then depends on it ' +
-        'and cannot start until it is Done',
-    )
-    .option('--yes', 'execute remote mutations (default: dry-run)', false)
-    .option('--json', 'machine-readable output', false)
-    .action((key, id, o) =>
-      guarded(async () => {
-        const created = await resolveProvider(process.cwd(), { yes: o.yes }).promoteSubTask(
-          key,
-          id,
-          gitAuthor(findProjectRoot(process.cwd())),
-        );
-        out(
-          created,
-          o.json,
-          () =>
-            `${String(id).toUpperCase()} of ${key} → ${created.key} — ${created.name}\n` +
-            `${key} now depends on ${created.key}`,
         );
       }),
     );

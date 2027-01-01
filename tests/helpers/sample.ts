@@ -50,7 +50,8 @@ export function sample(schema: z.ZodTypeAny): unknown {
       const shape = (schema as z.ZodObject<z.ZodRawShape>).shape;
       const out: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(shape)) {
-        const v = sample(value);
+        // The one sub task of a sample has no other to depend on.
+        const v = key === 'dependsOn' ? [] : sample(value);
         if (v !== undefined) out[key] = v;
       }
       // A diagram's kind is the first word of its code.

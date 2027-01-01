@@ -3,7 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerTicketsCommand } from '../src/commands/tickets.js';
+import { registerTicketsCommand, writeAndSchedule } from '../src/commands/tickets.js';
+import { SubTasksNotLinked } from '../src/providers/base.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
 import { createDocument, deprecate, setStatus } from '../src/spec/lifecycle.js';
 import { fixArtifact } from '../src/spec/lint.js';
@@ -14,7 +15,7 @@ import { gitRepo } from './helpers/git-repo.js';
 import { sample } from './helpers/sample.js';
 import { grantApproval, hasApproval } from './helpers/approval-project.js';
 import { AUTHOR } from './helpers/spec-project.js';
-import { ticketDraft } from './helpers/ticket-draft.js';
+import { draftWithSubTasks, ticketDraft } from './helpers/ticket-draft.js';
 
 describe('kodi tickets, from the command line', () => {
   let dir: string;
@@ -147,7 +148,7 @@ describe('kodi tickets, from the command line', () => {
     await tickets('start', 'TASK-0001', '--yes');
     const early = await tickets('hand-off', 'TASK-0001', '--yes');
     expect(early.code).toBe(1);
-    expect(early.stderr).toContain('every sub task must be done or promoted');
+    expect(early.stderr).toContain('— every sub task must be done\n');
 
     expect((await tickets('subtask', 'add', 'TASK-0001', 'Write the tests', '--yes')).stdout).toBe(
       'TASK-0001 ST-03 (todo) — Write the tests\n',
@@ -157,11 +158,7 @@ describe('kodi tickets, from the command line', () => {
     );
     await tickets('subtask', 'set', 'TASK-0001', 'ST-02', 'in progress', '--yes');
     await tickets('subtask', 'set', 'TASK-0001', 'ST-02', 'done', '--yes');
-    const promoted = await tickets('subtask', 'promote', 'TASK-0001', 'ST-03', '--yes');
-    expect(promoted.stdout).toBe(
-      'ST-03 of TASK-0001 → TASK-0002 — Write the tests\nTASK-0001 now depends on TASK-0002\n',
-    );
-    expect((await tickets('deps', 'TASK-0001')).stdout).toBe('TASK-0001 deps: TASK-0002\n');
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-03', 'done', '--yes');
 
     expect((await tickets('hand-off', 'TASK-0001', '--pr', '42', '--yes')).stdout).toBe(
       'TASK-0001 → To review (PR 42)\n',
@@ -169,15 +166,87 @@ describe('kodi tickets, from the command line', () => {
     const shown = (await tickets('get', 'TASK-0001')).stdout;
     expect(shown).toContain('TASK-0001  (To review)  Channel opt-in');
     expect(shown).toContain('pr: 42');
-    expect(shown).toContain('ST-03  promoted to TASK-0002  Write the tests');
+    expect(shown).toContain('ST-03  done          Write the tests');
 
     grantApproval(dir, 'TASK-0001', 'done');
     expect((await tickets('set-status', 'TASK-0001', 'Done', '--yes')).stdout).toBe(
       'TASK-0001 → Done\n',
     );
-    expect((await tickets('tree')).stdout).toContain(
-      'TASK-0002  (Pending)  Write the tests  [BASE]',
+  });
+
+  it('subtask list-ready prints the ready ones, then what each of the others waits on', async () => {
+    const subTasks = [
+      { subTask: 'Contracts', dependsOn: [] },
+      { subTask: 'Read the file', dependsOn: ['ST-01'] },
+      { subTask: 'Show the progress', dependsOn: ['ST-01'] },
+      { subTask: 'Import', dependsOn: ['ST-02', 'ST-03'] },
+    ];
+    writeFileSync(draft, JSON.stringify(draftWithSubTasks(subTasks)));
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-01', 'in progress');
+    expect((await tickets('subtask', 'list-ready', 'TASK-0001')).stdout).toBe(
+      '(none)\nwaiting:\n' +
+        'ST-02  Read the file  ← ST-01 (in progress)\n' +
+        'ST-03  Show the progress  ← ST-01 (in progress)\n' +
+        'ST-04  Import  ← ST-02 (todo), ST-03 (todo)\n',
     );
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-01', 'done');
+    await tickets('subtask', 'set', 'TASK-0001', 'ST-03', 'in progress');
+    expect((await tickets('subtask', 'list-ready', 'task-1')).stdout).toBe(
+      'ST-02  Read the file\nwaiting:\nST-04  Import  ← ST-02 (todo), ST-03 (in progress)\n',
+    );
+    const json = JSON.parse((await tickets('subtask', 'list-ready', 'TASK-0001', '--json')).stdout);
+    expect(json).toEqual({
+      ready: [{ id: 'ST-02', subTask: 'Read the file', dependsOn: ['ST-01'], status: 'todo' }],
+      waiting: [
+        {
+          id: 'ST-04',
+          subTask: 'Import',
+          dependsOn: ['ST-02', 'ST-03'],
+          status: 'todo',
+          waitingOn: [
+            { id: 'ST-02', status: 'todo' },
+            { id: 'ST-03', status: 'in progress' },
+          ],
+        },
+      ],
+    });
+    expect(await tickets('subtask', 'list-ready', 'TASK-0009')).toMatchObject({
+      stderr: 'ticket TASK-0009 not found\n',
+      code: 1,
+    });
+  });
+
+  it('subtask add --depends-on is repeatable, and subtask set holds a waiting one back', async () => {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
+    const add = (...args: string[]) => tickets('subtask', 'add', 'TASK-0001', ...args, '--yes');
+    await add('Write the tests', '--depends-on', 'ST-01', '--depends-on', 'ST-02');
+    await add('Write the notes');
+    const shown = JSON.parse((await tickets('get', 'TASK-0001', '--json')).stdout);
+    expect(shown.subTasks.map((s: { dependsOn: string[] }) => s.dependsOn)).toEqual([
+      [],
+      ['ST-01'],
+      ['ST-01', 'ST-02'],
+      [],
+    ]);
+    expect(await add('Ship it', '--depends-on', 'ST-09')).toMatchObject({
+      stderr: 'ST-05 depends on ST-09, which is not a sub task of this ticket\n',
+      code: 1,
+    });
+    expect(await tickets('subtask', 'set', 'TASK-0001', 'ST-03', 'in progress')).toMatchObject({
+      stderr:
+        'ST-03 cannot start: it depends on ST-01 (todo), ST-02 (todo), and each must be done first\n',
+      code: 1,
+    });
+  });
+
+  it('create refuses a draft with no sub task', async () => {
+    writeFileSync(draft, JSON.stringify(draftWithSubTasks([])));
+    expect(await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes')).toEqual({
+      stdout: '',
+      stderr: 'a ticket needs at least one sub task\n',
+      code: 1,
+    });
   });
 
   /** TASK-0001 created, started, every sub task done, and handed off for review. */
@@ -271,8 +340,11 @@ describe('kodi tickets, from the command line', () => {
     expect(await frontMatter()).not.toHaveProperty('approved_at');
   });
 
-  it('no longer has the commands and flags that left with autopilot and tracks', async () => {
+  it('no longer has the commands and flags that left', async () => {
     await expect(tickets('waves', '--from', '1', '--to', '2')).rejects.toThrow(/unknown command/);
+    await expect(tickets('subtask', 'promote', 'TASK-0001', 'ST-01')).rejects.toThrow(
+      "error: unknown command 'promote'",
+    );
     await expect(tickets('start', 'TASK-0001', '--autopilot', 'x')).rejects.toThrow(
       /unknown option/,
     );
@@ -280,5 +352,34 @@ describe('kodi tickets, from the command line', () => {
     await expect(
       tickets('create', '-f', draft, '--hld', 'HLD-0001', '--track', 'risky'),
     ).rejects.toThrow(/unknown option/);
+  });
+});
+
+describe('writing a ticket into an iteration', () => {
+  const setIteration = vi.fn(async (key: string, iteration: string) => ({ key, iteration }));
+  const provider = { setIteration } as never;
+  beforeEach(() => setIteration.mockClear());
+
+  it('schedules the ticket once written, and only when an iteration is given', async () => {
+    const written = { key: 'TASK-0001' } as never;
+    expect(await writeAndSchedule(provider, async () => written)).toBe(written);
+    expect(setIteration).not.toHaveBeenCalled();
+    await writeAndSchedule(provider, async () => written, 'Sprint 3');
+    expect(setIteration.mock.calls).toEqual([['TASK-0001', 'Sprint 3']]);
+  });
+
+  it('still schedules a ticket whose sub tasks could not be linked, then refuses', async () => {
+    const unlinked = async () => {
+      throw new SubTasksNotLinked('TASK-0001', ['ST-02 → ST-01 could not be linked: no']);
+    };
+    await expect(writeAndSchedule(provider, unlinked, 'Sprint 3')).rejects.toThrow(
+      /^TASK-0001 was written, but ST-02 → ST-01 could not be linked: no$/,
+    );
+    expect(setIteration).toHaveBeenCalledTimes(1);
+    const refused = async () => {
+      throw new Error('no such draft');
+    };
+    await expect(writeAndSchedule(provider, refused, 'Sprint 3')).rejects.toThrow('no such draft');
+    expect(setIteration).toHaveBeenCalledTimes(1);
   });
 });

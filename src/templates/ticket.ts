@@ -13,11 +13,13 @@ import {
 } from './artifact.js';
 import { z } from 'zod';
 import {
+  addedCol,
   bulletList,
   col,
   diagrams,
   group,
   id,
+  idList,
   numbered,
   OPEN_QUESTIONS,
   optionalText,
@@ -28,6 +30,7 @@ import {
   workItemCell,
   type Layout,
 } from './layout.js';
+import type { Block } from './markdown.js';
 
 const C4_KINDS = ['classDiagram'] as const;
 export const TICKET_STATUSES = ['Pending', 'In progress', 'To review', 'Done'] as const;
@@ -50,7 +53,7 @@ export const ticket = (provider: Provider) => {
   const Status = local ? z.enum(TICKET_STATUSES) : absent;
   const Promoted = z.object({ promotedTo: artifactRef('TASK') }).strict();
   const SubTaskStatus = local ? z.union([z.enum(SUB_TASK_STATUSES), Promoted]) : absent;
-  /** With Azure DevOps a sub task names its child work item, until it is promoted to a ticket. */
+  /** With Azure DevOps a sub task names its child work item, or the ticket it was promoted to. */
   const SubTaskWorkItem = local ? absent : z.union([z.number().int().positive(), Promoted]);
   /**
    * What only Azure DevOps knows about the ticket. With an Azure board it names the
@@ -102,6 +105,8 @@ export const ticket = (provider: Provider) => {
           z.object({
             id: localId('ST'),
             subTask: Text,
+            /** Absent in a table written before the column existed. */
+            dependsOn: z.array(localId('ST')).optional(),
             status: SubTaskStatus,
             workItem: SubTaskWorkItem,
             notes: z.string().optional(),
@@ -182,12 +187,25 @@ export const TICKET_HEADINGS = {
   openQuestions: 'Open Questions',
 } as const;
 
+const DEPENDS_ON = 'Depends on';
+const OLD_SUB_TASK_COLUMNS = 4;
+
+/** Whether the Sub Tasks section `blocks` holds a table with no "Depends on" column. */
+export function isOldSubTaskTable(blocks: Block[] = []): boolean {
+  const table = blocks.find((b) => b.type === 'table');
+  return (
+    table?.type === 'table' &&
+    !table.header.includes(DEPENDS_ON) &&
+    table.header.length === OLD_SUB_TASK_COLUMNS
+  );
+}
+
 /**
  * How each section is laid out in the Markdown file. With Azure DevOps the Sub Tasks
  * table has no Status column: Boards holds each sub task's status, and the table names
- * the child work item that carries it.
+ * the child work item that carries it. `old` leaves out the "Depends on" column.
  */
-export const ticketLayout = (provider: Provider): Layout => ({
+export const ticketLayout = (provider: Provider, old = false): Layout => ({
   description: record(['Item', 'Description'], ['What', 'what'], ['Why', 'why']),
   scope: group(
     sub('In Scope', 'inScope', bulletList()),
@@ -197,6 +215,7 @@ export const ticketLayout = (provider: Provider): Layout => ({
   subTasks: tableOf(
     id('ID', 'id', 'ST'),
     col('Sub task', 'subTask'),
+    ...(old ? [] : [addedCol(DEPENDS_ON, 'dependsOn', idList)]),
     provider === 'local'
       ? col('Status', 'status', subTaskStatus)
       : col('Work item', 'workItem', workItemCell),

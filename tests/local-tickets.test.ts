@@ -5,7 +5,7 @@ import { LocalTicketProvider } from '../src/providers/local.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
 import { lintArtifact } from '../src/spec/lint.js';
 import { APPROVER, AUTHOR, specProject } from './helpers/spec-project.js';
-import { ticketDraft } from './helpers/ticket-draft.js';
+import { draftWithSubTasks, inOldShape, ticketDraft } from './helpers/ticket-draft.js';
 
 let p: ReturnType<typeof specProject>;
 let provider: LocalTicketProvider;
@@ -58,15 +58,16 @@ describe('creating a ticket', () => {
       {
         id: 'ST-01',
         subTask: 'Add the channel_opt_in table',
+        dependsOn: [],
         status: 'todo',
         notes: 'backend/migrations/ (new)',
       },
-      { id: 'ST-02', subTask: 'Build the opt-in screen', status: 'todo' },
+      { id: 'ST-02', subTask: 'Build the opt-in screen', dependsOn: ['ST-01'], status: 'todo' },
     ]);
     const text = readFileSync(t.path, 'utf-8');
     expect(text).toContain('| 1 | PRD-0001#FR-01: a user opts in per channel |');
     expect(text).toContain(
-      '| ST-01 | Add the channel_opt_in table | todo | backend/migrations/ (new) |',
+      '| ST-01 | Add the channel_opt_in table | none | todo | backend/migrations/ (new) |',
     );
     expect(lint('TASK-0001')).toEqual([]);
   });
@@ -157,12 +158,19 @@ describe('creating a ticket', () => {
   it('gives a sub task without an ID the next one, and starts each as todo', async () => {
     const sections = ticketDraft().sections as Record<string, unknown>;
     const t = await create({
-      sections: { ...sections, subTasks: [{ subTask: 'One' }, { subTask: 'Two', status: 'done' }] },
+      sections: {
+        ...sections,
+        subTasks: [
+          { subTask: 'One', dependsOn: [] },
+          { subTask: 'Two', dependsOn: ['ST-01', 'ST-01'], status: 'done' },
+        ],
+      },
     });
     expect(t.subTasks.map((s) => `${s.id} ${String(s.status)}`)).toEqual([
       'ST-01 todo',
       'ST-02 done',
     ]);
+    expect(t.subTasks[1].dependsOn).toEqual(['ST-01']);
   });
 });
 
@@ -205,11 +213,11 @@ describe('moving a ticket', () => {
     );
   });
 
-  it('goes to review only when every sub task is done or promoted', async () => {
+  it('goes to review only when every sub task is done', async () => {
     await create();
     await provider.start('TASK-0001');
     await expect(provider.setStatus('TASK-0001', 'To review')).rejects.toThrow(
-      /TASK-0001 cannot move to To review: ST-01 \(todo\), ST-02 \(todo\)/,
+      /TASK-0001 cannot move to To review: ST-01 \(todo\), ST-02 \(todo\) — every sub task must be done$/,
     );
     await provider.setSubTask('TASK-0001', 'ST-01', 'done');
     await provider.setSubTask('TASK-0001', 'st-2', 'in progress');
@@ -243,6 +251,7 @@ describe('sub tasks', () => {
     expect(t.subTasks[2]).toEqual({
       id: 'ST-03',
       subTask: 'Validate the phone number',
+      dependsOn: [],
       status: 'todo',
     });
     expect(lint('TASK-0001')).toEqual([]);
@@ -258,49 +267,251 @@ describe('sub tasks', () => {
     );
   });
 
-  it('promotes one to a ticket the original then depends on', async () => {
+  it('adds one that depends on the sub tasks named, in any form, and refuses an unknown one', async () => {
     await create();
-    await provider.start('TASK-0001');
-    const made = await provider.promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
-    expect(made).toMatchObject({
-      key: 'TASK-0002',
-      name: 'Build the opt-in screen',
-      status: 'Pending',
-      hld: 'HLD-0001',
-      dependsOn: [],
-    });
-    expect(made.frontMatter.derived_from).toEqual(['PRD-0001']);
-    expect(made.sections.acceptanceCriteria).toEqual(
-      (ticketDraft().sections as Record<string, unknown>).acceptanceCriteria,
+    const t = await provider.addSubTask('TASK-0001', 'Write the tests', ['st-1', 'ST-02', 'ST-1']);
+    expect(t.subTasks[2].dependsOn).toEqual(['ST-01', 'ST-02']);
+    expect(p.read('TASK-0001')).toContain('| ST-03 | Write the tests | ST-01, ST-02 | todo |  |');
+    const before = p.read('TASK-0001');
+    await expect(provider.addSubTask('TASK-0001', 'Ship it', ['ST-09'])).rejects.toThrow(
+      /^ST-04 depends on ST-09, which is not a sub task of this ticket$/,
     );
+    expect(p.read('TASK-0001')).toBe(before);
+  });
 
-    const original = (await provider.get('TASK-0001'))!;
-    expect(original.dependsOn).toEqual(['TASK-0002']);
-    expect(original.subTasks[1].status).toEqual({ promotedTo: 'TASK-0002' });
-    expect(readFileSync(original.path, 'utf-8')).toContain(
-      '| ST-02 | Build the opt-in screen | promoted to TASK-0002 |  |',
+  it('goes in progress only once every one it depends on is settled', async () => {
+    await provider.create(
+      draftWithSubTasks([
+        { subTask: 'One', dependsOn: [] },
+        { subTask: 'Two', dependsOn: [] },
+        { subTask: 'Three', dependsOn: ['ST-01', 'ST-02'] },
+      ]),
+      { hld, author: AUTHOR },
     );
+    await provider.setSubTask('TASK-0001', 'ST-02', 'in progress');
+    const before = p.read('TASK-0001');
+    await expect(provider.setSubTask('TASK-0001', 'ST-03', 'in progress')).rejects.toThrow(
+      /^ST-03 cannot start: it depends on ST-01 \(todo\), ST-02 \(in progress\), and each must be done first$/,
+    );
+    expect(p.read('TASK-0001')).toBe(before);
+    await provider.setSubTask('TASK-0001', 'ST-01', 'done');
+    await provider.setSubTask('TASK-0001', 'ST-02', 'done');
+    await provider.setSubTask('TASK-0001', 'ST-03', 'in progress');
+    // Moving one back leaves the ones that depend on it where they stand.
+    const t = await provider.setSubTask('TASK-0001', 'ST-01', 'todo');
+    expect(t.subTasks.map((s) => s.status)).toEqual(['todo', 'done', 'in progress']);
+  });
+
+  it('a "parallel:" prefix in the notes stays as text and changes nothing', async () => {
+    const t = await provider.create(
+      draftWithSubTasks([
+        { subTask: 'One', dependsOn: [] },
+        { subTask: 'Two', dependsOn: ['ST-01'], notes: 'parallel: with ST-01' },
+      ]),
+      { hld, author: AUTHOR },
+    );
+    expect(t.subTasks[1]).toMatchObject({ dependsOn: ['ST-01'], notes: 'parallel: with ST-01' });
+    await expect(provider.setSubTask('TASK-0001', 'ST-02', 'in progress')).rejects.toThrow(
+      /cannot start/,
+    );
+  });
+});
+
+describe('the sub tasks a draft must have', () => {
+  const none = [[], undefined, { notApplicable: 'one step' }];
+
+  it('refuses a ticket with none, when it is created and when its content is edited', async () => {
+    for (const subTasks of none) {
+      await expect(
+        provider.create(draftWithSubTasks(subTasks), { hld, author: AUTHOR }),
+      ).rejects.toThrow(/^a ticket needs at least one sub task$/);
+    }
+    expect(await provider.list()).toEqual([]);
+    await create();
+    const before = p.read('TASK-0001');
+    for (const subTasks of none) {
+      await expect(provider.amend('TASK-0001', draftWithSubTasks(subTasks))).rejects.toThrow(
+        /^a ticket needs at least one sub task$/,
+      );
+    }
+    expect(p.read('TASK-0001')).toBe(before);
+  });
+
+  const refused: Array<[string, unknown[], RegExp]> = [
+    [
+      'one that does not say what it depends on',
+      [{ subTask: 'One', dependsOn: [] }, { subTask: 'Two' }],
+      /^the draft is not in the shape of a ticket:\n {2}- sections\.subTasks\.1\.dependsOn: /,
+    ],
+    [
+      'a dependency on one the ticket lacks',
+      [{ subTask: 'One', dependsOn: ['ST-07'] }],
+      /^ST-01 depends on ST-07, which is not a sub task of this ticket$/,
+    ],
+    [
+      'one that depends on itself',
+      [{ subTask: 'One', dependsOn: ['ST-01'] }],
+      /^sub tasks depend on each other in a cycle: ST-01 → ST-01$/,
+    ],
+    [
+      'a longer cycle',
+      [
+        { subTask: 'One', dependsOn: [] },
+        { subTask: 'Two', dependsOn: ['ST-01', 'ST-03'] },
+        { subTask: 'Three', dependsOn: ['ST-02'] },
+      ],
+      /^sub tasks depend on each other in a cycle: ST-02 → ST-03 → ST-02$/,
+    ],
+  ];
+  it.each(refused)('refuses %s, on create and on amend', async (_name, subTasks, message) => {
+    const draft = draftWithSubTasks(subTasks);
+    await expect(provider.create(draft, { hld, author: AUTHOR })).rejects.toThrow(message);
+    await create();
+    const before = p.read('TASK-0001');
+    await expect(provider.amend('TASK-0001', draft)).rejects.toThrow(message);
+    expect(p.read('TASK-0001')).toBe(before);
+  });
+
+  it('never promotes one from a draft', async () => {
+    const t = await provider.create(
+      draftWithSubTasks([{ subTask: 'One', dependsOn: [], status: { promotedTo: 'TASK-0009' } }]),
+      { hld, author: AUTHOR },
+    );
+    expect(t.subTasks[0].status).toBe('todo');
+  });
+});
+
+describe('a ticket written before sub tasks had dependencies', () => {
+  /** TASK-0001 with its table in the old shape. */
+  async function old(): Promise<string> {
+    await create();
+    const text = inOldShape(p.read('TASK-0001'));
+    expect(text).toContain('| ID | Sub task | Status | Notes |\n|---|---|---|---|\n| ST-01 |');
+    p.write('TASK-0001', text);
+    return text;
+  }
+
+  it('reads as sequential, in table order, and lints clean', async () => {
+    await old();
+    const t = (await provider.get('TASK-0001'))!;
+    expect(t.subTasks.map((s) => s.dependsOn)).toEqual([[], ['ST-01']]);
     expect(lint('TASK-0001')).toEqual([]);
-    expect(lint('TASK-0002')).toEqual([]);
-
-    await expect(provider.promoteSubTask('TASK-0001', 'ST-02', AUTHOR)).rejects.toThrow(
-      /already promoted to TASK-0002/,
-    );
-    await expect(provider.setSubTask('TASK-0001', 'ST-02', 'done')).rejects.toThrow(
-      /promoted to TASK-0002/,
+    await expect(provider.setSubTask('TASK-0001', 'ST-02', 'in progress')).rejects.toThrow(
+      /^ST-02 cannot start: it depends on ST-01 \(todo\)/,
     );
   });
 
-  it('holds the original ticket until the promoted one is Done, and counts it as settled', async () => {
-    await create();
-    await provider.promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
+  it('keeps its table, byte for byte but for the status, through every move', async () => {
+    const text = await old();
+    await create({ name: 'Second ticket' });
+    await provider.setStatus('TASK-0002', 'Done');
+    await provider.start('TASK-0001');
+    await provider.linkPr('TASK-0001', '42');
+    await provider.addDependencies('TASK-0001', ['TASK-0002']);
+    await provider.setSubTask('TASK-0001', 'ST-01', 'done');
+    await provider.setSubTask('TASK-0001', 'ST-02', 'done');
+    await provider.setStatus('TASK-0001', 'To review');
+    expect(p.read('TASK-0001')).toBe(
+      text
+        .replace('status: Pending', 'status: To review')
+        .replace('depends_on: []\n', 'depends_on:\n  - TASK-0002\nazure:\n  pr: "42"\n')
+        .replaceAll('| todo |', '| done |'),
+    );
+  });
+
+  it('is written in the new shape when a sub task is added, with the same order', async () => {
+    await old();
+    const t = await provider.addSubTask('TASK-0001', 'Write the tests');
+    expect(t.subTasks.map((s) => s.dependsOn)).toEqual([[], ['ST-01'], []]);
+    expect(p.read('TASK-0001')).toContain(
+      '| ID | Sub task | Depends on | Status | Notes |\n|---|---|---|---|---|\n' +
+        '| ST-01 | Add the channel_opt_in table | none | todo | backend/migrations/ (new) |\n' +
+        '| ST-02 | Build the opt-in screen | ST-01 | todo |  |\n' +
+        '| ST-03 | Write the tests | none | todo |  |\n',
+    );
+  });
+
+  it('is written in the new shape when its content is edited, each status kept', async () => {
+    await old();
+    await provider.setSubTask('TASK-0001', 'ST-01', 'done');
+    const t = await provider.amend('TASK-0001', ticketDraft());
+    expect(t.subTasks.map((s) => [s.status, s.dependsOn])).toEqual([
+      ['done', []],
+      ['todo', ['ST-01']],
+    ]);
+    expect(p.read('TASK-0001')).toContain('| ID | Sub task | Depends on | Status | Notes |');
+  });
+
+  it.each([
+    [
+      'an empty table',
+      '| ID | Sub task | Status | Notes |\n|---|---|---|---|\n| ST-01 |  |  |  |\n',
+    ],
+    ['N/A', '- N/A: one step\n'],
+  ])(
+    'with no sub task (%s) is still read, started, handed off and moved',
+    async (_name, section) => {
+      await create();
+      const text = p
+        .read('TASK-0001')
+        .replace(/(## 4\. Sub Tasks\n\n)[\s\S]*?(?=\n## 5)/, `$1${section}`);
+      p.write('TASK-0001', text);
+      expect((await provider.get('TASK-0001'))!.subTasks).toEqual([]);
+      expect(lint('TASK-0001')).toEqual([]);
+      await provider.start('TASK-0001');
+      await provider.linkPr('TASK-0001', '42');
+      await provider.setStatus('TASK-0001', 'To review');
+      await provider.setStatus('TASK-0001', 'Done');
+      expect(p.read('TASK-0001')).toContain(`## 4. Sub Tasks\n\n${section}\n## 5.`);
+    },
+  );
+
+  /** TASK-0001 in the old shape, its ST-02 promoted to TASK-0002, which stands in `status`. */
+  async function promoted(status: 'Pending' | 'Done') {
+    await old();
+    await create({ name: 'Second ticket' });
+    if (status === 'Done') await provider.setStatus('TASK-0002', status);
+    p.write(
+      'TASK-0001',
+      p
+        .read('TASK-0001')
+        .replace('depends_on: []', 'depends_on:\n  - TASK-0002')
+        .replace('opt-in screen | todo |', 'opt-in screen | promoted to TASK-0002 |'),
+    );
+  }
+
+  it('with a promoted sub task is read, and that status is the one of its ticket', async () => {
+    await promoted('Pending');
+    expect(lint('TASK-0001')).toEqual([]);
+    const t = (await provider.get('TASK-0001'))!;
+    expect(t.subTasks[1].status).toEqual({ promotedTo: 'TASK-0002' });
+    await expect(provider.setSubTask('TASK-0001', 'ST-02', 'done')).rejects.toThrow(
+      /^ST-02 was promoted to TASK-0002; its status is that ticket's$/,
+    );
     await expect(provider.start('TASK-0001')).rejects.toThrow(
       /it depends on TASK-0002 \(Pending\)/,
     );
-    await provider.setStatus('TASK-0002', 'Done');
+  });
+
+  it('counts a promoted sub task as settled, for the next one and for review', async () => {
+    await promoted('Done');
+    await provider.addSubTask('TASK-0001', 'Write the tests', ['ST-02']);
     await provider.start('TASK-0001');
+    await provider.setSubTask('TASK-0001', 'ST-03', 'in progress');
+    await provider.setSubTask('TASK-0001', 'ST-03', 'done');
     await provider.setSubTask('TASK-0001', 'ST-01', 'done');
     expect((await provider.setStatus('TASK-0001', 'To review')).status).toBe('To review');
+    const t = await provider.amend(
+      'TASK-0001',
+      draftWithSubTasks(
+        [
+          { id: 'ST-01', subTask: 'One', dependsOn: [] },
+          { id: 'ST-02', subTask: 'Two', dependsOn: [] },
+        ],
+        { depends_on: ['TASK-0002'] },
+      ),
+    );
+    expect(t.subTasks[1].status).toEqual({ promotedTo: 'TASK-0002' });
   });
 });
 
@@ -316,9 +527,9 @@ describe('changing a ticket', () => {
         sections: {
           ...sections,
           subTasks: [
-            { id: 'ST-01', subTask: 'Add the table', status: 'todo' },
-            { id: 'ST-02', subTask: 'Build the screen' },
-            { subTask: 'Write the tests' },
+            { id: 'ST-01', subTask: 'Add the table', dependsOn: [], status: 'todo' },
+            { id: 'ST-02', subTask: 'Build the screen', dependsOn: [] },
+            { subTask: 'Write the tests', dependsOn: ['ST-01', 'ST-02'] },
           ],
         },
       }),
@@ -410,8 +621,8 @@ describe('linting a ticket', () => {
     p.write(
       'TASK-0001',
       readFileSync(t.path, 'utf-8').replace(
-        '| ST-02 | Build the opt-in screen | todo |',
-        '| ST-02 | Build the opt-in screen | promoted to TASK-0042 |',
+        '| ST-02 | Build the opt-in screen | ST-01 | todo |',
+        '| ST-02 | Build the opt-in screen | ST-01 | promoted to TASK-0042 |',
       ),
     );
     expect(
@@ -419,6 +630,18 @@ describe('linting a ticket', () => {
         .map((f) => f.rule)
         .sort(),
     ).toEqual(['TKT-06', 'TKT-06']);
+  });
+
+  it.each([
+    ['ST-09', 'Sub Tasks: ST-02 depends on ST-09, which is not a sub task of this ticket'],
+    ['ST-02', 'Sub Tasks: sub tasks depend on each other in a cycle: ST-02 → ST-02'],
+    ['', 'Sub Tasks › row 2 › dependsOn › row 1: must look like ST-01'],
+  ])('TKT-09: a sub task cannot depend on "%s"', async (dep, message) => {
+    await create();
+    p.write('TASK-0001', p.read('TASK-0001').replace('| ST-01 | todo |', `| ${dep} | todo |`));
+    expect(lint('TASK-0001')).toEqual([
+      expect.objectContaining({ rule: 'TKT-09', severity: 'error', message }),
+    ]);
   });
 
   it('TKT-07: a PRD above it that left force is a warning', async () => {

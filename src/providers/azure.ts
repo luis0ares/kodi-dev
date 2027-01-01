@@ -2,7 +2,6 @@ import type { ColumnMap } from '../config.js';
 import { execRead, execMutate } from '../exec.js';
 import { mdToHtml } from '../html.js';
 import { splitFrontMatter } from '../templates/markdown.js';
-import { renderArtifact } from '../templates/render.js';
 import type { SubTaskStatus, TicketStatus } from '../templates/ticket.js';
 import { azFileArg } from '../tmpfile.js';
 import {
@@ -507,6 +506,57 @@ export class AzureTicketProvider extends FileTicketProvider {
     }
   }
 
+  /**
+   * Make the Predecessor links between the child Tasks of a ticket say what its table
+   * says: missing ones are added, and the others between those Tasks removed. Any other
+   * link is left alone, and so is a promoted sub task, which has no child Task. A Task
+   * that was not there `before` has no links to read.
+   */
+  protected async linkSubTasks(file: TicketFile, before?: TicketFile): Promise<string[]> {
+    const rows = subTaskRows(file.doc);
+    const existing = new Set((before ? subTaskRows(before.doc) : []).map((r) => r.workItem));
+    // A preview numbers no new Task.
+    const targetOf = (row?: SubTaskRow): string | undefined =>
+      row && typeof row.workItem !== 'object'
+        ? String(row.workItem ?? `<new ${row.id}>`)
+        : undefined;
+    const problems: string[] = [];
+    const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    const change = (action: 'add' | 'remove', from: string, to: string, pair: string) => {
+      try {
+        execMutate(
+          [...relationArgs(action, from, 'predecessor', to), ...this.orgArgs()],
+          this.opts.dryRun,
+        );
+      } catch (e) {
+        problems.push(
+          `${pair} could not be ${action === 'add' ? 'linked' : 'unlinked'}: ${reason(e)}`,
+        );
+      }
+    };
+    for (const row of rows) {
+      const self = targetOf(row);
+      if (!self) continue;
+      let current: string[] = [];
+      if (typeof row.workItem === 'number' && existing.has(row.workItem)) {
+        try {
+          current = this.predecessorsOf(row.workItem).map(String);
+        } catch (e) {
+          problems.push(`the links of ${row.id} could not be read: ${reason(e)}`);
+          continue;
+        }
+      }
+      for (const other of rows) {
+        const target = targetOf(other);
+        if (!target) continue;
+        const wanted = row.dependsOn?.includes(other.id) ?? false;
+        if (wanted === current.includes(target)) continue;
+        change(wanted ? 'add' : 'remove', self, target, `${row.id} → ${other.id}`);
+      }
+    }
+    return problems;
+  }
+
   /** Fetch a work item's raw id + fields (the fields carry the hidden Kanban
    * column field a move needs). */
   private showRaw(key: string): { id: number; fields: Record<string, unknown> } {
@@ -687,7 +737,7 @@ export class AzureTicketProvider extends FileTicketProvider {
 
   /** The ticket's Markdown body as the HTML Boards stores in a description. */
   private descriptionOf(file: TicketFile): string {
-    const text = renderArtifact(file.doc, this.def, this.def.frontMatterFields);
+    const text = this.render(file);
     return mdToHtml(splitFrontMatter(text)?.body ?? text);
   }
 
@@ -716,7 +766,7 @@ export class AzureTicketProvider extends FileTicketProvider {
   /**
    * Make Boards follow the file: create the issue the first time, a child Task for
    * each new sub task (in the iteration the issue is scheduled in), drop the child of
-   * a sub task that is gone or was promoted, link the issue to the issues of the
+   * a sub task that is gone, link the issue to the issues of the
    * tickets it depends on, and write the issue's title and description from the file
    * as it now is.
    */

@@ -33,7 +33,14 @@ export interface BoardTicket {
   inScope: string[];
   outOfScope: string[];
   acceptanceCriteria: string[];
-  subTasks: Array<{ id: string; subTask: string; status: string; notes?: string }>;
+  subTasks: Array<{
+    id: string;
+    subTask: string;
+    /** The sub tasks it depends on, in the order of the table. */
+    dependsOn: string[];
+    status: string;
+    notes?: string;
+  }>;
   technicalNotes: string[];
   pr?: string;
   workItem?: number;
@@ -91,6 +98,7 @@ function subTaskLabel(state: SubTaskState): string {
   return typeof state === 'string' ? state : `promoted to ${state.promotedTo}`;
 }
 
+const SUB_TASK_ID = /^ST-\d{2,}$/;
 const DOCUMENT_ID = /\b(?:HLD|PRD|FDD|ADR)-\d{4}\b/g;
 
 /**
@@ -149,6 +157,7 @@ function toBoardTicket(
     subTasks: t.subTasks.map((s) => ({
       id: s.id,
       subTask: s.subTask,
+      dependsOn: s.dependsOn.filter((id) => SUB_TASK_ID.test(id)),
       status: subTaskLabel(s.status),
       ...(s.notes ? { notes: s.notes } : {}),
     })),

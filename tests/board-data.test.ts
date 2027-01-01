@@ -12,7 +12,7 @@ import { templateDef } from '../src/templates/registry.js';
 import { renderArtifact, type ArtifactDocument } from '../src/templates/render.js';
 import { sample } from './helpers/sample.js';
 import { AUTHOR, specProject } from './helpers/spec-project.js';
-import { ticketDraft } from './helpers/ticket-draft.js';
+import { draftWithSubTasks, inOldShape, ticketDraft } from './helpers/ticket-draft.js';
 
 let p: ReturnType<typeof specProject>;
 let hld: string;
@@ -36,7 +36,12 @@ describe('the board of a project', () => {
     });
     await tickets.start('TASK-0001');
     await tickets.setSubTask('TASK-0001', 'ST-01', 'done');
-    await tickets.promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
+    await tickets.create(ticketDraft({ name: 'Third' }), { hld, author: AUTHOR });
+    await tickets.addDependencies('TASK-0001', ['TASK-0003']);
+    p.write(
+      'TASK-0001',
+      p.read('TASK-0001').replace('| ST-01 | todo |', '| ST-01 | promoted to TASK-0003 |'),
+    );
     await tickets.linkPr('TASK-0001', 'https://dev.azure.com/acme/pr/42');
 
     const model = await boardModel(p.dir);
@@ -69,10 +74,16 @@ describe('the board of a project', () => {
         {
           id: 'ST-01',
           subTask: 'Add the channel_opt_in table',
+          dependsOn: [],
           status: 'done',
           notes: 'backend/migrations/ (new)',
         },
-        { id: 'ST-02', subTask: 'Build the opt-in screen', status: 'promoted to TASK-0003' },
+        {
+          id: 'ST-02',
+          subTask: 'Build the opt-in screen',
+          dependsOn: ['ST-01'],
+          status: 'promoted to TASK-0003',
+        },
       ],
       technicalNotes: ['Pattern: backend/app/preferences/use_cases.py'],
       pr: 'https://dev.azure.com/acme/pr/42',
@@ -84,6 +95,30 @@ describe('the board of a project', () => {
       author: AUTHOR,
       created: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/),
     });
+  });
+
+  it('says what each sub task depends on, the one before it in a table without the column', async () => {
+    const tickets = new LocalTicketProvider(p.dir);
+    const draft = draftWithSubTasks([
+      { subTask: 'One', dependsOn: [] },
+      { subTask: 'Two', dependsOn: [] },
+      { subTask: 'Three', dependsOn: ['ST-02', 'ST-01'] },
+    ]);
+    await tickets.create(draft, { hld, author: AUTHOR });
+    const shown = async () =>
+      (await boardModel(p.dir)).columns[0].tickets[0].subTasks.map((s) => s.dependsOn);
+    expect(await shown()).toEqual([[], [], ['ST-02', 'ST-01']]);
+
+    const text = p.read('TASK-0001');
+    p.write('TASK-0001', inOldShape(text));
+    expect(await shown()).toEqual([[], ['ST-01'], ['ST-02']]);
+
+    // Edited by hand: what is no sub task ID is dropped, an ID the table lacks is kept.
+    p.write(
+      'TASK-0001',
+      text.replace('| Two | none |', '| Two |  |').replace('ST-02, ST-01', 'ST-09, soon, ST-01,'),
+    );
+    expect(await shown()).toEqual([[], [], ['ST-09', 'ST-01']]);
   });
 
   it('cites each document a ticket names once, in planning, origin, ADR and text order', async () => {

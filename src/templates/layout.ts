@@ -50,6 +50,12 @@ export const subTaskStatus: Codec = {
       : String(value ?? ''),
 };
 
+/** A list of IDs separated by commas, or `none`. An empty cell is kept, for validation to refuse. */
+export const idList: Codec = {
+  parse: (cell) => (/^none$/i.test(cell) ? [] : cell.split(',').map((id) => id.trim())),
+  render: (value) => (Array.isArray(value) ? value.join(', ') || (value.length ? '' : 'none') : ''),
+};
+
 /** The child work item of a sub task: its number, or `promoted to TASK-NNNN`. */
 export const workItemCell: Codec = {
   parse: (cell) => {
@@ -65,7 +71,14 @@ export type Column =
   | { kind: 'index'; header: string }
   /** A local ID column (`FR-01`): stored, and prefilled on an empty row. */
   | { kind: 'id'; header: string; field: string; prefix: string }
-  | { kind: 'value'; header: string; field: string; codec: Codec };
+  | {
+      kind: 'value';
+      header: string;
+      field: string;
+      codec: Codec;
+      /** The column came later: a table written before it is read without it. */
+      added?: boolean;
+    };
 
 export const index = (header: string): Column => ({ kind: 'index', header });
 export const id = (header: string, field: string, prefix: string): Column => ({
@@ -79,6 +92,15 @@ export const col = (header: string, field: string, codec: Codec = text): Column 
   header,
   field,
   codec,
+});
+
+/** A column a table written before it may lack. */
+export const addedCol = (header: string, field: string, codec: Codec): Column => ({
+  kind: 'value',
+  header,
+  field,
+  codec,
+  added: true,
 });
 
 /** One piece of a group: an optional `###` heading or bold label, then its content. */

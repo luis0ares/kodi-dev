@@ -15,7 +15,7 @@ import {
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
 import { lintArtifact } from '../src/spec/lint.js';
 import { AUTHOR, specProject } from './helpers/spec-project.js';
-import { ticketDraft } from './helpers/ticket-draft.js';
+import { draftWithSubTasks, inOldShape, ticketDraft } from './helpers/ticket-draft.js';
 
 /** A stand-in for Boards: the work items `az` would hold, and every call made to it. */
 const boards = vi.hoisted(() => ({
@@ -24,6 +24,8 @@ const boards = vi.hoisted(() => ({
   reads: [] as string[][],
   mutations: [] as Array<{ args: string[]; ran: boolean }>,
   relations: [] as Array<{ id: number; type: string; target: number }>,
+  /** Calls Boards answers with an error. */
+  refuses: (_args: string[]): boolean => false,
 }));
 
 vi.mock('../src/exec.js', async (importOriginal) => {
@@ -45,6 +47,7 @@ vi.mock('../src/exec.js', async (importOriginal) => {
     execRead: (args: string[]) => {
       if (args[0] === 'git') return real.execRead(args);
       boards.reads.push(args);
+      if (boards.refuses(args)) throw new Error('Boards said no');
       if (args.includes('signed-in-user')) return JSON.stringify({ mail: 'ada@example.com' });
       if (args.includes('show')) {
         const id = Number(flag(args, '--id'));
@@ -81,6 +84,7 @@ vi.mock('../src/exec.js', async (importOriginal) => {
     execMutate: (args: string[], dryRun: boolean) => {
       boards.mutations.push({ args, ran: !dryRun });
       if (dryRun) return { command: args.join(' '), ran: false, stdout: '', stderr: '', code: 0 };
+      if (boards.refuses(args)) throw new Error('Boards said no');
       let stdout = '{}';
       if (args.includes('relation')) {
         const link = {
@@ -123,6 +127,7 @@ beforeEach(() => {
   boards.reads.length = 0;
   boards.mutations.length = 0;
   boards.relations = [];
+  boards.refuses = () => false;
   p = specProject('azure');
   hld = p.approvedHld();
   p.approve(p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] }));
@@ -158,7 +163,19 @@ describe('creating a ticket with Azure DevOps', () => {
       'relation',
       'create Task',
       'relation',
+      // ST-02 depends on ST-01
+      'relation',
     ]);
+    const link = boards.mutations.at(-1)!.args;
+    expect(link.slice(link.indexOf('--id'), link.indexOf('--output'))).toEqual([
+      '--id',
+      '<new ST-02>',
+      '--relation-type',
+      'predecessor',
+      '--target-id',
+      '<new ST-01>',
+    ]);
+    expect(boards.reads).toEqual([]);
     expect(boards.items.size).toBe(0);
     expect(existsSync(join(p.get(hld).hldFolder, 'tickets'))).toBe(false);
   });
@@ -172,11 +189,11 @@ describe('creating a ticket with Azure DevOps', () => {
     const text = readFileSync(t.path, 'utf-8');
     expect(text).not.toMatch(/^status:/m);
     expect(text).toContain('depends_on: []\nazure:\n  work_item: 1196\n---\n');
-    expect(text).toContain('| ID | Sub task | Work item | Notes |');
+    expect(text).toContain('| ID | Sub task | Depends on | Work item | Notes |');
     expect(text).toContain(
-      '| ST-01 | Add the channel_opt_in table | 1197 | backend/migrations/ (new) |',
+      '| ST-01 | Add the channel_opt_in table | none | 1197 | backend/migrations/ (new) |',
     );
-    expect(text).toContain('| ST-02 | Build the opt-in screen | 1198 |  |');
+    expect(text).toContain('| ST-02 | Build the opt-in screen | ST-01 | 1198 |  |');
 
     const issue = boards.items.get(1196)!;
     expect(issue['System.WorkItemType']).toBe('Issue');
@@ -184,7 +201,7 @@ describe('creating a ticket with Azure DevOps', () => {
     expect(issue['System.State']).toBe('To Do');
     expect(issue['System.Description']).toContain('<h2>3. Acceptance Criteria</h2>');
     expect(issue['System.Description']).toContain(
-      '<td>ST-02</td><td>Build the opt-in screen</td><td>1198</td>',
+      '<td>ST-02</td><td>Build the opt-in screen</td><td>ST-01</td><td>1198</td>',
     );
     expect(issue['System.Description']).not.toContain('kodi:ticket:');
 
@@ -199,14 +216,13 @@ describe('creating a ticket with Azure DevOps', () => {
       'System.Title': 'ST-01 — Add the channel_opt_in table',
       'System.State': 'To Do',
     });
-    const relations = ran().filter((a) => a.includes('relation'));
+    const relations = ran().filter((a) => a.includes('parent'));
     expect(
       relations.map((a) => [a[a.indexOf('--id') + 1], a[a.indexOf('--target-id') + 1]]),
     ).toEqual([
       ['1197', '1196'],
       ['1198', '1196'],
     ]);
-    expect(relations.every((a) => a[a.indexOf('--relation-type') + 1] === 'parent')).toBe(true);
   });
 
   it('checks the draft before anything is created on Boards', async () => {
@@ -334,38 +350,36 @@ describe('content with Azure DevOps: the file wins', () => {
     expect(t.subTasks[2]).toMatchObject({ id: 'ST-03', workItem: 1199, status: 'todo' });
     expect(boards.items.get(1199)!['System.Title']).toBe('ST-03 — Validate the phone number');
     expect(readFileSync(t.path, 'utf-8')).toContain(
-      '| ST-03 | Validate the phone number | 1199 |  |',
+      '| ST-03 | Validate the phone number | none | 1199 |  |',
     );
   });
 
   it('drops the child Task of a sub task the amended draft no longer has', async () => {
     await create();
-    const sections = ticketDraft().sections as Record<string, unknown>;
     await azure().amend(
       'TASK-0001',
-      ticketDraft({
-        sections: { ...sections, subTasks: [{ id: 'ST-01', subTask: 'Add the table' }] },
-      }),
+      draftWithSubTasks([{ id: 'ST-01', subTask: 'Add the table', dependsOn: [] }]),
     );
     expect(boards.items.has(1198)).toBe(false);
     expect(boards.items.get(1197)!['System.Title']).toBe('ST-01 — Add the table');
   });
 
-  it('promotes a sub task: a new issue, the child Task gone, the row naming the new ticket', async () => {
+  it('reads an old ticket with a promoted sub task, which counts as settled', async () => {
     await create();
-    const made = await azure().promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
-    expect(made).toMatchObject({
-      key: 'TASK-0002',
-      workItem: 1199,
-      name: 'Build the opt-in screen',
-    });
-    expect(boards.items.has(1198)).toBe(false);
-    const original = (await azure().get('TASK-0001'))!;
-    expect(original.dependsOn).toEqual(['TASK-0002']);
-    expect(original.subTasks[1].status).toEqual({ promotedTo: 'TASK-0002' });
-    expect(readFileSync(original.path, 'utf-8')).toContain(
-      '| ST-02 | Build the opt-in screen | promoted to TASK-0002 |  |',
+    await create({ name: 'Second ticket' });
+    p.write(
+      'TASK-0001',
+      inOldShape(p.read('TASK-0001'))
+        .replace('depends_on: []', 'depends_on:\n  - TASK-0002')
+        .replace('opt-in screen | 1198 |', 'opt-in screen | promoted to TASK-0002 |'),
     );
+    const t = (await azure().get('TASK-0001'))!;
+    expect(t.subTasks.map((s) => s.status)).toEqual(['todo', { promotedTo: 'TASK-0002' }]);
+    await expect(azure().setSubTask('TASK-0001', 'ST-02', 'done')).rejects.toThrow(
+      /promoted to TASK-0002/,
+    );
+    await azure().setSubTask('TASK-0001', 'ST-01', 'done');
+    expect((await azure().setStatus('TASK-0001', 'To review')).status).toBe('To review');
   });
 
   it('records a pull request beside the work item', async () => {
@@ -413,17 +427,11 @@ describe('dependencies and iterations on Boards', () => {
     expect(predecessors(1199)).toEqual([]);
   });
 
-  it('links the original ticket to the one a sub task was promoted to', async () => {
-    await create();
-    const made = await azure().promoteSubTask('TASK-0001', 'ST-02', AUTHOR);
-    expect(predecessors(1196)).toEqual([made.workItem]);
-  });
-
   it('does not ask Boards for links of a ticket that has no dependency', async () => {
     await create();
     boards.reads.length = 0;
     await azure().amend('TASK-0001', ticketDraft({ name: 'Renamed ticket' }));
-    expect(boards.reads.some((r) => r.includes('--expand'))).toBe(false);
+    expect(boards.reads.some((r) => r.includes('--expand') && r.includes('1196'))).toBe(false);
   });
 
   it('puts a sub task added later in the iteration its issue is scheduled in', async () => {
@@ -431,6 +439,122 @@ describe('dependencies and iterations on Boards', () => {
     boards.items.get(1196)!['System.IterationPath'] = 'Shop\\Sprint 3';
     await azure().addSubTask('TASK-0001', 'Validate the phone number');
     expect(boards.items.get(1199)!['System.IterationPath']).toBe('Shop\\Sprint 3');
+  });
+});
+
+describe('dependencies between sub tasks on Boards', () => {
+  const three = (two: string[], threeOn: string[]) =>
+    draftWithSubTasks([
+      { id: 'ST-01', subTask: 'One', dependsOn: [] },
+      { id: 'ST-02', subTask: 'Two', dependsOn: two },
+      { id: 'ST-03', subTask: 'Three', dependsOn: threeOn },
+    ]);
+  /** TASK-0001: the issue 1196, its child Tasks 1197 to 1199, and each link made for them. */
+  const createThree = (two: string[], threeOn: string[]) =>
+    azure().create(three(two, threeOn), { hld, author: AUTHOR });
+  const links = () =>
+    boards.relations.filter((r) => r.type === 'predecessor').map((r) => `${r.id} → ${r.target}`);
+
+  it('links each child Task to the ones it depends on when the ticket is created', async () => {
+    await createThree(['ST-01'], ['ST-01', 'ST-02']);
+    expect(links()).toEqual(['1198 → 1197', '1199 → 1197', '1199 → 1198']);
+  });
+
+  it('follows an edit: the missing link added, the others between child Tasks removed', async () => {
+    await createThree(['ST-01'], ['ST-02']);
+    boards.mutations.length = 0;
+    await azure().amend('TASK-0001', three([], ['ST-02', 'ST-01']));
+    expect(links()).toEqual(['1199 → 1198', '1199 → 1197']);
+    expect(ran().filter((a) => a.includes('predecessor'))).toHaveLength(2);
+  });
+
+  it('puts right a link changed by hand, and leaves every other link alone', async () => {
+    await createThree(['ST-01'], []);
+    boards.relations = boards.relations.filter((r) => r.type !== 'predecessor');
+    boards.relations.push(
+      { id: 1199, type: 'predecessor', target: 1198 },
+      { id: 1199, type: 'predecessor', target: 7 },
+    );
+    const parents = boards.relations.filter((r) => r.type === 'parent');
+    await azure().amend('TASK-0001', three(['ST-01'], []));
+    expect(links()).toEqual(['1199 → 7', '1198 → 1197']);
+    expect(boards.relations.filter((r) => r.type === 'parent')).toEqual(parents);
+  });
+
+  it('links a sub task added later', async () => {
+    await createThree([], []);
+    await azure().addSubTask('TASK-0001', 'Four', ['ST-03', 'ST-01']);
+    expect(links()).toEqual(['1200 → 1197', '1200 → 1199']);
+  });
+
+  it('gives an old table no link until it is written in the new shape', async () => {
+    await createThree([], []);
+    await create({ name: 'Second ticket' });
+    p.write('TASK-0001', inOldShape(p.read('TASK-0001')));
+    const before = links();
+    boards.reads.length = 0;
+    await azure().addDependencies('TASK-0001', ['TASK-0002']);
+    await azure().setSubTask('TASK-0001', 'ST-01', 'done');
+    await azure().linkPr('TASK-0001', '42');
+    expect(links().filter((l) => !before.includes(l))).toEqual(['1196 → 1200']);
+    expect(p.read('TASK-0001')).toContain('| ID | Sub task | Work item | Notes |');
+    expect(boards.items.get(1196)!['System.Description']).not.toContain('Depends on');
+
+    await azure().addSubTask('TASK-0001', 'Four');
+    expect(links().filter((l) => /^119[789]/.test(l))).toEqual(['1198 → 1197', '1199 → 1198']);
+    expect(boards.items.get(1196)!['System.Description']).toContain('Depends on');
+  });
+
+  it('skips a promoted sub task, which has no child Task', async () => {
+    await createThree(['ST-01'], ['ST-02']);
+    await create({ name: 'Second ticket' });
+    const dependsOn = { depends_on: ['TASK-0002'] };
+    p.write(
+      'TASK-0001',
+      p
+        .read('TASK-0001')
+        .replace('depends_on: []', 'depends_on:\n  - TASK-0002')
+        .replace('| 1198 |', '| promoted to TASK-0002 |'),
+    );
+    boards.mutations.length = 0;
+    await azure().amend('TASK-0001', { ...three(['ST-01'], ['ST-02', 'ST-01']), ...dependsOn });
+    const made = ran().filter((a) => a.includes('predecessor') && !a.includes('1196'));
+    expect(made.map((a) => [a[a.indexOf('--id') + 1], a[a.indexOf('--target-id') + 1]])).toEqual([
+      ['1199', '1197'],
+    ]);
+  });
+
+  it('previews the links without --yes, and changes none', async () => {
+    await createThree(['ST-01'], []);
+    const before = structuredClone(boards.relations);
+    const text = p.read('TASK-0001');
+    boards.mutations.length = 0;
+    await azure(true).amend('TASK-0001', three([], ['ST-01']));
+    const shown = boards.mutations.filter((m) => m.args.includes('predecessor'));
+    expect(shown.map((m) => [m.args[4], m.ran])).toEqual([
+      ['remove', false],
+      ['add', false],
+    ]);
+    expect(boards.relations).toEqual(before);
+    expect(p.read('TASK-0001')).toBe(text);
+  });
+
+  it('keeps the ticket when a link cannot be written, names it, and tries again next time', async () => {
+    boards.refuses = (args) => args.includes('predecessor') && args.includes('1197');
+    await expect(createThree(['ST-01'], ['ST-01', 'ST-02'])).rejects.toThrow(
+      /^TASK-0001 was written, but ST-02 → ST-01 could not be linked: Boards said no\nTASK-0001 was written, but ST-03 → ST-01 could not be linked: Boards said no$/,
+    );
+    expect(p.read('TASK-0001')).toContain('| ST-02 | Two | ST-01 | 1198 |  |');
+    expect(links()).toEqual(['1199 → 1198']);
+
+    boards.refuses = (args) => args.includes('--expand') && args.includes('1198');
+    await expect(azure().amend('TASK-0001', three(['ST-01'], ['ST-01', 'ST-02']))).rejects.toThrow(
+      /^TASK-0001 was written, but the links of ST-02 could not be read: Boards said no$/,
+    );
+
+    boards.refuses = () => false;
+    await azure().amend('TASK-0001', three(['ST-01'], ['ST-01', 'ST-02']));
+    expect(links().sort()).toEqual(['1198 → 1197', '1199 → 1197', '1199 → 1198']);
   });
 });
 

@@ -38,6 +38,10 @@ export class LocalTicketProvider extends FileTicketProvider {
     // Nothing follows a local ticket: the file is all there is.
   }
 
+  protected async linkSubTasks(): Promise<string[]> {
+    return [];
+  }
+
   /** The status, and the approver once Done; a ticket that leaves Done loses its approver. */
   protected async writeStatus(
     file: TicketFile,

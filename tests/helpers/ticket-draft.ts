@@ -26,10 +26,16 @@ export function ticketDraft(over: Record<string, unknown> = {}): Record<string, 
         {
           id: 'ST-01',
           subTask: 'Add the channel_opt_in table',
+          dependsOn: [],
           status: 'todo',
           notes: 'backend/migrations/ (new)',
         },
-        { id: 'ST-02', subTask: 'Build the opt-in screen', status: 'todo' },
+        {
+          id: 'ST-02',
+          subTask: 'Build the opt-in screen',
+          dependsOn: ['ST-01'],
+          status: 'todo',
+        },
       ],
       technicalNotes: ['Pattern: backend/app/preferences/use_cases.py'],
       diagrams: { c4: [], other: [] },
@@ -37,4 +43,18 @@ export function ticketDraft(over: Record<string, unknown> = {}): Record<string, 
     },
     ...over,
   };
+}
+
+/** The ticket draft with other sub tasks. */
+export function draftWithSubTasks(subTasks: unknown, over: Record<string, unknown> = {}) {
+  const draft = ticketDraft(over);
+  return { ...draft, sections: { ...(draft.sections as Record<string, unknown>), subTasks } };
+}
+
+/** The text of a ticket file as it was before its table had the "Depends on" column. */
+export function inOldShape(text: string): string {
+  return text.replace(
+    /^(\| (?:ID \| Sub task|ST-\d+ \| [^|]*) )\| [^|]* (?=\|)|^\|---(?=\|---\|---\|---\|---\|$)/gm,
+    (_, row?: string) => row ?? '',
+  );
 }

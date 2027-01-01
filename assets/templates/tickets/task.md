@@ -88,11 +88,11 @@ HOW TO FILL THIS TEMPLATE (Skeleton-of-Thought)
 
 ## 4. Sub Tasks
 
-<!-- The steps of work inside this ticket, in execution order. Status: todo | in progress | done | promoted to TASK-NNNN (local provider only: with Azure DevOps the Status column gives way to a Work item column that names the child work item on Boards, which holds the sub task's status). Add sub tasks here instead of opening new tickets. Promote a sub task to its own ticket only when it is big enough to stand on its own (it needs its own acceptance criteria and sub tasks); the ticket that needs the other one finished first lists it in depends_on. -->
+<!-- The steps of work inside this ticket: at least one. Depends on: the IDs of the sub tasks of this ticket that must be done first, separated by commas, or none; their order comes from it, not from their numbers. Status: todo | in progress | done (local provider only: with Azure DevOps the Status column gives way to a Work item column that names the child work item on Boards, which holds the sub task's status). Add sub tasks here instead of opening new tickets. -->
 
-| ID | Sub task | Status | Notes |
-|---|---|---|---|
-| ST-01 |  |  |  |
+| ID | Sub task | Depends on | Status | Notes |
+|---|---|---|---|---|
+| ST-01 |  |  |  |  |
 
 ## 5. Technical Notes
 

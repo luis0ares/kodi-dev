@@ -7,6 +7,7 @@ import {
   type Mode,
 } from '../templates/artifact.js';
 import { hasComment, splitFrontMatter } from '../templates/markdown.js';
+import { dependencyIssues } from '../providers/sub-tasks.js';
 import { isEmpty, type ParsedArtifact } from '../templates/parse.js';
 import type { TemplateDef } from '../templates/registry.js';
 import {
@@ -321,6 +322,7 @@ function ruleFor(kind: SpecKind, issue: z.ZodIssue): string {
     if (field === 'acceptanceCriteria') return 'TKT-03';
     if (field === 'subTasks') {
       if (/promoted/.test(issue.message)) return 'TKT-06';
+      if (has('dependsOn')) return 'TKT-09';
       return last === 'status' ? 'TKT-05' : 'TKT-04';
     }
   }
@@ -592,6 +594,7 @@ function lintTicket(index: SpecIndex, a: SpecArtifact, parsed: ParsedArtifact, a
 
   const rows = parsed.sections.subTasks;
   if (!Array.isArray(rows)) return;
+  for (const issue of dependencyIssues(rows)) add('TKT-09', 'error', `Sub Tasks: ${issue}`);
   const ids = (rows as Array<{ id?: string }>).map((r) => r.id ?? '');
   const sequence = ids.map((_, i) => `ST-${String(i + 1).padStart(2, '0')}`);
   if (ids.join(',') !== sequence.join(',')) {

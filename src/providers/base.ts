@@ -10,7 +10,6 @@ import {
   type SpecArtifact,
   type SpecIndex,
 } from '../spec/artifacts.js';
-import { rootHldOf } from '../spec/chain.js';
 import { formatCreated } from '../spec/dates.js';
 import { writeFileAtomic } from '../spec/files.js';
 import { readiness, Refused, slugify } from '../spec/lifecycle.js';
@@ -29,12 +28,21 @@ import { parseArtifact } from '../templates/parse.js';
 import { templateDef, type TemplateDef } from '../templates/registry.js';
 import { renderArtifact, type ArtifactDocument } from '../templates/render.js';
 import {
+  isOldSubTaskTable,
   SUB_TASK_STATUSES,
+  ticketLayout,
   type Provider,
   type SubTaskStatus,
   type TicketStatus,
 } from '../templates/ticket.js';
 import { readyFromActive } from './ready.js';
+import {
+  dependenciesOf,
+  dependencyIssues,
+  isSettled,
+  subTaskId,
+  unsettledDependencies,
+} from './sub-tasks.js';
 import type {
   AmendedTicket,
   CreateOptions,
@@ -54,12 +62,16 @@ export interface TicketFile {
   path: string;
   hldFolder: string;
   doc: ArtifactDocument;
+  /** Its Sub Tasks table has no "Depends on" column, and a write keeps it so. */
+  oldTable?: boolean;
 }
 
 /** One row of a ticket's Sub Tasks table, as the file holds it. */
 export interface SubTaskRow {
   id: string;
   subTask: string;
+  /** The sub tasks that must be settled first; absent in an old table. */
+  dependsOn?: string[];
   /** Local board only. */
   status?: SubTaskState;
   /** Azure DevOps only: the child work item, or the ticket the sub task became. */
@@ -87,7 +99,18 @@ const TicketDraft = z
     skeleton: z.record(z.string()),
     sections: z.record(z.unknown()),
   })
-  .strict();
+  .strict()
+  .superRefine(({ sections }, ctx) => {
+    if (!Array.isArray(sections.subTasks)) return;
+    (sections.subTasks as Array<Partial<SubTaskRow> | null>).forEach((row, i) => {
+      if (z.array(z.string()).safeParse(row?.dependsOn).success) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['sections', 'subTasks', i, 'dependsOn'],
+        message: 'needs the list of the sub tasks it depends on, [] when it depends on none',
+      });
+    });
+  });
 type TicketDraft = z.infer<typeof TicketDraft>;
 
 const promotedTo = (state: unknown): string | undefined =>
@@ -101,6 +124,16 @@ export function subTaskRows(doc: ArtifactDocument): SubTaskRow[] {
   return Array.isArray(rows) ? (rows as SubTaskRow[]) : [];
 }
 
+/** A ticket that was written while a link of its sub tasks on the remote board was not. */
+export class SubTasksNotLinked extends Refused {
+  constructor(
+    readonly key: string,
+    problems: string[],
+  ) {
+    super(problems.map((problem) => `${key} was written, but ${problem}`).join('\n'));
+  }
+}
+
 /**
  * What both providers share: a ticket is a file in the `tickets/` folder of its HLD,
  * created from a draft, validated whole on every write. What differs is where the
@@ -111,6 +144,7 @@ export abstract class FileTicketProvider implements TicketProvider {
   abstract readonly name: string;
   protected readonly root: string;
   protected readonly def: TemplateDef;
+  private readonly oldDef: TemplateDef;
 
   constructor(
     protected readonly kind: Provider,
@@ -120,6 +154,7 @@ export abstract class FileTicketProvider implements TicketProvider {
   ) {
     this.root = hldRoot(cwd);
     this.def = templateDef('ticket', 'task', kind);
+    this.oldDef = { ...this.def, layout: ticketLayout(kind, true) };
   }
 
   /** Where each of `files` stands. A ticket left out is not part of this listing. */
@@ -131,6 +166,11 @@ export abstract class FileTicketProvider implements TicketProvider {
   protected abstract subTaskStates(file: TicketFile): Promise<SubTaskState[]>;
   /** Make a remote board follow a ticket's content; `before` is the ticket as it was. */
   protected abstract publish(file: TicketFile, before?: TicketFile): Promise<void>;
+  /**
+   * Make the links between the sub tasks on a remote board equal to the table, once the
+   * file is written; `before` is the ticket as it was. Returns what could not be linked.
+   */
+  protected abstract linkSubTasks(file: TicketFile, before?: TicketFile): Promise<string[]>;
   /** Record a new status for a ticket, and who approved it when it moves to Done. */
   protected abstract writeStatus(
     file: TicketFile,
@@ -163,6 +203,7 @@ export abstract class FileTicketProvider implements TicketProvider {
             skeleton: parsed.skeleton,
             sections: parsed.sections,
           },
+          oldTable: isOldSubTaskTable(parsed.blocks.subTasks),
         };
       });
   }
@@ -196,6 +237,8 @@ export abstract class FileTicketProvider implements TicketProvider {
    * validated before anything is created remotely.
    */
   protected validate(file: TicketFile, pending = false): void {
+    const issues = dependencyIssues(subTaskRows(file.doc));
+    if (issues.length) throw new Refused(issues.join('\n'));
     let doc = file.doc;
     if (pending && this.kind === 'azure') {
       const azure = (doc.frontMatter.azure ?? {}) as Record<string, unknown>;
@@ -221,14 +264,18 @@ export abstract class FileTicketProvider implements TicketProvider {
     }
   }
 
+  /** The ticket as the text of its file. */
+  protected render(file: TicketFile): string {
+    const def = file.oldTable ? this.oldDef : this.def;
+    return renderArtifact(file.doc, def, def.frontMatterFields);
+  }
+
   /** Write a ticket file, with its open-question count recounted. Skipped in a preview. */
   protected save(file: TicketFile, create = false): void {
     if (this.dryRun) return;
     file.doc.frontMatter.open_questions = openQuestionCount(file.doc);
     this.validate(file);
-    writeFileAtomic(file.path, renderArtifact(file.doc, this.def, this.def.frontMatterFields), {
-      create,
-    });
+    writeFileAtomic(file.path, this.render(file), { create });
   }
 
   /** HLD folder -> the ID of the HLD that owns it. */
@@ -249,6 +296,8 @@ export abstract class FileTicketProvider implements TicketProvider {
     const fm = file.doc.frontMatter;
     const azure = fm.azure as { pr?: string } | undefined;
     const workItem = this.workItemOf(file);
+    const rows = subTaskRows(file.doc);
+    const dependencies = dependenciesOf(rows);
     return {
       key: file.key,
       name: String(fm.name ?? ''),
@@ -256,9 +305,10 @@ export abstract class FileTicketProvider implements TicketProvider {
       slug: String(fm.slug ?? ''),
       dependsOn: Array.isArray(fm.depends_on) ? (fm.depends_on as string[]) : [],
       hld: hlds.get(file.hldFolder),
-      subTasks: subTaskRows(file.doc).map((row, i): SubTaskRef => ({
+      subTasks: rows.map((row, i): SubTaskRef => ({
         id: row.id,
         subTask: row.subTask,
+        dependsOn: dependencies[i],
         status: subStates[i] ?? 'todo',
         ...(row.notes ? { notes: row.notes } : {}),
         ...(typeof row.workItem === 'number' ? { workItem: row.workItem } : {}),
@@ -468,9 +518,12 @@ export abstract class FileTicketProvider implements TicketProvider {
     sections.subTasks = (sections.subTasks as Array<Partial<SubTaskRow>>).map((row, i) => {
       const id = row.id || `ST-${String(i + 1).padStart(2, '0')}`;
       const before = existing.find((r) => r.id === id);
-      const { status, workItem: _workItem, ...rest } = row;
+      const { status, workItem: _workItem, ...fields } = row;
+      const rest = { ...fields, dependsOn: [...new Set(row.dependsOn)] };
+      // A sub task is never promoted from a draft: only an old ticket that says so keeps it.
+      const given = promotedTo(status) ? undefined : status;
       return this.kind === 'local'
-        ? { ...rest, id, status: before?.status ?? status ?? 'todo' }
+        ? { ...rest, id, status: before?.status ?? given ?? 'todo' }
         : { ...rest, id, ...(before?.workItem ? { workItem: before.workItem } : {}) };
     });
   }
@@ -484,6 +537,19 @@ export abstract class FileTicketProvider implements TicketProvider {
           .map((i) => `  - ${i.path.join('.') || 'draft'}: ${i.message}`)
           .join('\n'),
     );
+  }
+
+  private assertHasSubTasks(draft: TicketDraft): void {
+    const rows = draft.sections.subTasks;
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Refused('a ticket needs at least one sub task');
+    }
+  }
+
+  /** Bring the links of the sub tasks in line with a ticket already written. */
+  private async link(file: TicketFile, before?: TicketFile): Promise<void> {
+    const problems = await this.linkSubTasks(file, before);
+    if (problems.length) throw new SubTasksNotLinked(file.key, problems);
   }
 
   async create(input: unknown, opts: CreateOptions): Promise<TicketView> {
@@ -505,16 +571,8 @@ export abstract class FileTicketProvider implements TicketProvider {
             .join('\n'),
       );
     }
-    return this.createIn(hld, draft, opts.author);
-  }
-
-  /** Build a ticket from a checked draft, publish it and write its file. */
-  private async createIn(
-    hld: SpecArtifact,
-    draft: TicketDraft,
-    author: string,
-  ): Promise<TicketView> {
     const { links } = this.checkLinks(draft);
+    this.assertHasSubTasks(draft);
     const slug = draft.slug ?? slugify(draft.name);
     if (!Slug.safeParse(slug).success || !slug) {
       throw new Refused(`slug "${slug}" must be kebab-case, at most 60 characters`);
@@ -535,7 +593,7 @@ export abstract class FileTicketProvider implements TicketProvider {
           artifact: 'ticket',
           type: 'task',
           ...(this.kind === 'local' ? { status: 'Pending' } : {}),
-          author,
+          author: opts.author,
           created: formatCreated(),
           open_questions: openQuestionCount({ sections }),
           ...links,
@@ -548,6 +606,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     this.validate(file, true);
     await this.publish(file);
     this.save(file, true);
+    await this.link(file);
     return this.viewWith(file, { status: 'Pending' });
   }
 
@@ -557,6 +616,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     const file = this.must(key, files);
     const before: TicketFile = { ...file, doc: structuredClone(file.doc) };
     const { links, warnings } = this.checkLinks(draft, file.key);
+    this.assertHasSubTasks(draft);
     this.assertNoCycle(file.key, links.depends_on, files);
     const sections = { ...draft.sections };
     this.normalizeSubTasks(sections, subTaskRows(before.doc));
@@ -565,9 +625,11 @@ export abstract class FileTicketProvider implements TicketProvider {
       skeleton: draft.skeleton,
       sections,
     };
+    file.oldTable = false;
     this.validate(file, true);
     await this.publish(file, before);
     this.save(file);
+    await this.link(file, before);
     return { ...(await this.view(file)), warnings };
   }
 
@@ -608,7 +670,7 @@ export abstract class FileTicketProvider implements TicketProvider {
 
   /**
    * Move a ticket. Starting it needs every ticket it depends on Done; handing it to
-   * review needs every sub task done or promoted.
+   * review needs every sub task settled.
    */
   private async move(
     key: string,
@@ -639,12 +701,12 @@ export abstract class FileTicketProvider implements TicketProvider {
       const states = await this.subTaskStates(file);
       const open = rows
         .map((r, i) => ({ id: r.id, state: states[i] ?? 'todo' }))
-        .filter((r) => r.state !== 'done' && !promotedTo(r.state));
+        .filter((r) => !isSettled(r.state));
       if (open.length) {
         throw new Refused(
           `${file.key} cannot move to To review: ` +
             open.map((r) => `${r.id} (${String(r.state)})`).join(', ') +
-            ' — every sub task must be done or promoted',
+            ' — every sub task must be done',
         );
       }
     }
@@ -662,29 +724,32 @@ export abstract class FileTicketProvider implements TicketProvider {
     if (!this.dryRun) rmSync(file.path);
   }
 
-  async addSubTask(key: string, text: string): Promise<TicketView> {
+  async addSubTask(key: string, text: string, dependsOn: string[] = []): Promise<TicketView> {
     const file = this.must(key);
     if (!text.trim()) throw new Refused('a sub task needs its text');
     const before: TicketFile = { ...file, doc: structuredClone(file.doc) };
     const rows = subTaskRows(file.doc);
     const next = Math.max(0, ...rows.map((r) => Number(/^ST-(\d+)$/.exec(r.id)?.[1] ?? 0))) + 1;
+    // An old table is written in the new shape, with the order it implied spelled out.
+    const implied = dependenciesOf(rows);
+    rows.forEach((r, i) => (r.dependsOn = implied[i]));
+    file.oldTable = false;
     const row: SubTaskRow = {
       id: `ST-${String(next).padStart(2, '0')}`,
       subTask: text.trim(),
+      dependsOn: [...new Set(dependsOn.map(subTaskId))],
       ...(this.kind === 'local' ? { status: 'todo' as const } : {}),
     };
     file.doc.sections.subTasks = [...rows, row];
     this.validate(file, true);
     await this.publish(file, before);
     this.save(file);
+    await this.link(file, before);
     return this.view(file);
   }
 
   private mustRow(file: TicketFile, ref: string): SubTaskRow {
-    const id = ref
-      .trim()
-      .toUpperCase()
-      .replace(/^ST-?0*(\d+)$/, (_, n: string) => `ST-${n.padStart(2, '0')}`);
+    const id = subTaskId(ref);
     const row = subTaskRows(file.doc).find((r) => r.id === id);
     if (!row) throw new Refused(`${file.key} has no sub task ${ref}`);
     return row;
@@ -698,67 +763,22 @@ export abstract class FileTicketProvider implements TicketProvider {
     const row = this.mustRow(file, subTask);
     const to = promotedTo(row.status) ?? promotedTo(row.workItem);
     if (to) throw new Refused(`${row.id} was promoted to ${to}; its status is that ticket's`);
+    if (status === 'in progress') {
+      const all = (await this.view(file)).subTasks;
+      const missing = unsettledDependencies(
+        all.find((s) => s.id === row.id)!,
+        all,
+      );
+      if (missing.length) {
+        throw new Refused(
+          `${row.id} cannot start: it depends on ` +
+            missing.map((d) => `${d.id} (${String(d.status)})`).join(', ') +
+            ', and each must be done first',
+        );
+      }
+    }
     await this.writeSubTaskStatus(file, row, status);
     this.save(file);
     return this.view(file);
-  }
-
-  async promoteSubTask(key: string, subTask: string, author: string): Promise<TicketView> {
-    const files = this.files();
-    const file = this.must(key, files);
-    const row = this.mustRow(file, subTask);
-    const already = promotedTo(row.status) ?? promotedTo(row.workItem);
-    if (already) throw new Refused(`${row.id} was already promoted to ${already}`);
-    const index = loadIndex(this.root);
-    const hld = rootHldOf(index, mustGet(index, file.key));
-    if (!hld) throw new Refused(`${file.key} sits in a folder that has no HLD`);
-    const ready = readiness(index, hld);
-    if (!ready.ready) throw new Refused(`${hld.id} is not ready for tickets`);
-
-    const fm = file.doc.frontMatter;
-    const own = file.doc.sections;
-    const short = row.subTask.split(/\s+/).slice(0, 10).join(' ');
-    const why =
-      typeof own.description === 'object' && own.description && 'why' in own.description
-        ? String(own.description.why)
-        : row.subTask;
-    const created = await this.createIn(
-      hld,
-      {
-        name: row.subTask,
-        derived_from: (fm.derived_from as string[]) ?? [],
-        related_adrs: (fm.related_adrs as string[]) ?? [],
-        depends_on: [],
-        skeleton: {
-          description: short,
-          scope: short,
-          acceptanceCriteria: file.doc.skeleton.acceptanceCriteria ?? '',
-          subTasks: 'None yet',
-          technicalNotes: row.notes ? 'From the sub task' : 'None',
-          diagrams: 'None',
-          openQuestions: 'None',
-        },
-        sections: {
-          description: { what: row.subTask, why },
-          scope: { inScope: [row.subTask], outOfScope: [] },
-          acceptanceCriteria: own.acceptanceCriteria,
-          subTasks: [],
-          technicalNotes: row.notes ? [row.notes] : [],
-          diagrams: { c4: [], other: [] },
-          openQuestions: [],
-        },
-      },
-      author,
-    );
-    if (this.dryRun) return created;
-
-    // The original ticket now waits for the new one.
-    const before: TicketFile = { ...file, doc: structuredClone(file.doc) };
-    if (this.kind === 'local') row.status = { promotedTo: created.key };
-    else row.workItem = { promotedTo: created.key };
-    fm.depends_on = [...new Set([...((fm.depends_on as string[]) ?? []), created.key])];
-    await this.publish(file, before);
-    this.save(file);
-    return created;
   }
 }
