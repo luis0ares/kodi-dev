@@ -4,9 +4,11 @@ slug: document-statuses-superseded-amended-deprecated
 name: "Document statuses: superseded, amended, deprecated"
 artifact: ticket
 type: task
-status: To review
+status: Done
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2027-01-01 13:55 (UTC-03:00)
+approved_by: LuisMSoares <luisedu.soares@outlook.com>
+approved_at: 2027-01-01 19:53 (UTC-03:00)
 open_questions: 0
 derived_from:
   - PRD-0018
