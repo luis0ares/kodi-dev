@@ -28,6 +28,7 @@ import {
   runShell,
   type ShellRunner,
 } from './gate.js';
+import { isInForce } from './templates/artifact.js';
 
 /**
  * The deterministic half of kodi's laws: each hook reads the event JSON Claude Code
@@ -214,10 +215,10 @@ function hldFolder(dir: string): string {
   }
 }
 
-/** Whether a document's front matter says it is approved. */
-export function isApproved(text: string): boolean {
+/** The status in a document's front matter; empty when it has none. */
+export function statusIn(text: string): string {
   const block = /^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'));
-  return block !== null && /^status:\s*approved\s*$/m.test(block[1]);
+  return /^status:[ \t]*(\S+)[ \t]*$/m.exec(block?.[1] ?? '')?.[1] ?? '';
 }
 
 function storeRefusal(path: string): HookResult {
@@ -250,7 +251,7 @@ function isInside(dir: string, path: string): boolean {
 }
 
 /**
- * PreToolUse Edit|Write: an approved ADR is not edited in place. An ADR is a file in
+ * PreToolUse Edit|Write: an ADR in force is not edited in place. An ADR is a file in
  * the `adrs/` folder of an HLD folder; its status changes only through the CLI. A file
  * inside the approval store is refused too.
  */
@@ -268,13 +269,14 @@ export function guardAdr(input: HookInput, deps: HookDeps = {}): HookResult {
   const rel = relative(root, abs).split(sep).join('/');
   const inAdrs = new RegExp(`^${escapeRegExp(hldFolder(root))}/[^/]+/adrs/[^/]+\\.md$`);
   if (!inAdrs.test(rel) || !existsSync(abs)) return ALLOW;
-  if (!isApproved(readFileSync(abs, 'utf-8'))) return ALLOW;
+  const status = statusIn(readFileSync(abs, 'utf-8'));
+  if (!isInForce(status)) return ALLOW;
   return {
     code: 2,
     stderr:
-      `refused: ${rel} is an approved ADR. Changing a decision is a new ADR ` +
-      `(kodi spec new adr) that the human approves and then puts in its place ` +
-      `(kodi spec supersede).`,
+      `refused: ${rel} is an ADR in force (${status}). Changing a decision is a new ADR ` +
+      `(kodi spec new adr) that replaces it (kodi spec supersede) or corrects it ` +
+      `(kodi spec amend) once the human approves it.`,
   };
 }
 

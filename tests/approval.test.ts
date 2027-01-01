@@ -33,6 +33,7 @@ const OPTIONS: Record<ApprovalAction, string[]> = {
   approve: ['Approve', 'Change it', 'Not now (Recommended)'],
   done: ['Approve', 'Change it', 'Not now (Recommended)'],
   reopen: ['Reopen', 'Not now'],
+  deprecate: ['Approve', 'Change it', 'Not now (Recommended)'],
 };
 
 /** An approval question in kodi's format, with `over` replacing any field. */
@@ -87,6 +88,7 @@ describe('approval question format', () => {
     ['approve', 'FDD-0001'],
     ['approve', 'ADR-0001'],
     ['reopen', 'HLD-0001'],
+    ['deprecate', 'ADR-0001'],
     ['done', 'TASK-0001'],
   ])('takes %s %s', (action, id) => {
     expect(readApprovalQuestion(question(action, id)).ok).toBe(true);
@@ -96,6 +98,8 @@ describe('approval question format', () => {
     ['approve', 'TASK-0001'],
     ['reopen', 'PRD-0001'],
     ['reopen', 'ADR-0001'],
+    ['deprecate', 'HLD-0001'],
+    ['deprecate', 'TASK-0001'],
     ['done', 'HLD-0001'],
     ['approve', 'nothing'],
     ['approve', ''],
@@ -265,6 +269,50 @@ describe('approval store', () => {
     writeFileSync(join(store, 'TASK-0001.done.json'), JSON.stringify({ id: 'TASK-0001' }));
     expect(cleanStore(store, T0)).toEqual(['HLD-0001.approve.json']);
     expect(readdirSync(store)).toEqual(['PRD-0001.approve.json']);
+  });
+
+  describe('a deprecation', () => {
+    const grant = (reason?: string) =>
+      writeToken(
+        store,
+        newToken({
+          id: 'PRD-0001',
+          action: 'deprecate',
+          fingerprint: contentFingerprint(project.read('PRD-0001')),
+          reason,
+          answer: 'Approve',
+          session_id: 'session-1',
+          tool_use_id: 'toolu_1',
+          now: T0,
+        }),
+      );
+    const check = (reason?: string) =>
+      checkApproval(project.dir, 'PRD-0001', 'deprecate', { now: at(1) }, { reason });
+
+    it('passes on the reason the human approved, spaces at both ends apart', () => {
+      grant('The channel was closed');
+      expect(check(' The channel was closed ').ok).toBe(true);
+    });
+
+    it('refuses another reason and deletes the token', () => {
+      grant('The channel was closed');
+      expect(check('Nobody used it')).toEqual({
+        ok: false,
+        message:
+          'refused: the reason is not the one the human approved for PRD-0001. ' +
+          'Ask the approval question again.',
+      });
+      expect(readdirSync(store)).toEqual([]);
+    });
+
+    it('takes no token without a reason, and none of another action', () => {
+      grant();
+      expect(check('Nobody used it').ok).toBe(false);
+      expect(readdirSync(store)).toEqual([]);
+      approve('PRD-0001');
+      expect(check('Nobody used it').ok).toBe(false);
+      expect(readdirSync(store)).toEqual(['PRD-0001.approve.json']);
+    });
   });
 
   describe('check', () => {

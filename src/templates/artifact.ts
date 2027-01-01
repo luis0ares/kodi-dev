@@ -70,7 +70,41 @@ export const Approver = {
 };
 /** The front-matter keys of {@link Approver}, in the order the file writes them. */
 export const APPROVER_FIELDS = Object.keys(Approver);
-export const DocumentStatus = z.enum(['draft', 'review', 'approved', 'deprecated']);
+export const DocumentStatus = z.enum([
+  'draft',
+  'review',
+  'approved',
+  'amended',
+  'superseded',
+  'deprecated',
+]);
+/** Whether a PRD, FDD or ADR in `status` is in force: followed, and citable. */
+export const isInForce = (status: string): boolean => status === 'approved' || status === 'amended';
+
+/** Why a document stopped being true: one line of at most 300 characters. */
+export const DeprecatedReason = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300, 'at most 300 characters')
+  .regex(/^[^\r\n]*$/, 'must be one line');
+
+/**
+ * What replaces or corrects a PRD, FDD or ADR, what it replaces or corrects, and why it
+ * was deprecated. Each ID is of the document's own kind, and the CLI writes them all.
+ */
+export const documentLinks = (prefix: string) => ({
+  superseded_by: artifactRef(prefix).nullable(),
+  supersedes: z.array(artifactRef(prefix)).min(1).optional(),
+  amended_by: z.array(artifactRef(prefix)).min(1).optional(),
+  amends: artifactRef(prefix).optional(),
+  deprecated_reason: DeprecatedReason.optional(),
+});
+/** The keys of {@link documentLinks} a file leaves out while they hold nothing. */
+export const OPTIONAL_LINK_FIELDS = ['supersedes', 'amended_by', 'amends', 'deprecated_reason'];
+/** Whether a document in `status` may name the one that replaces it. */
+export const mayNameReplacement = (status: string): boolean =>
+  isInForce(status) || status === 'superseded';
 export const OTHER_DIAGRAMS = [
   'flowchart',
   'sequenceDiagram',

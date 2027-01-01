@@ -76,10 +76,48 @@ describe('creating a ticket', () => {
     await expect(create()).rejects.toThrow(
       /HLD-0001 is not ready for tickets:\n {2}- PRD-0002: draft, not approved/,
     );
-    p.approve(draftPrd);
-    p.deprecate(draftPrd);
-    await expect(create()).rejects.toThrow(/PRD-0002: deprecated/);
     expect(await provider.list()).toEqual([]);
+    p.approve(draftPrd);
+    p.replace(draftPrd);
+    expect((await create()).key).toBe('TASK-0001');
+  });
+
+  it('takes an amended source, and refuses a superseded or a deprecated one', async () => {
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    p.approve(adr);
+    p.correct(prd);
+    p.correct(adr);
+    expect((await create({ related_adrs: [adr] })).frontMatter.derived_from).toEqual([prd]);
+
+    const middle = p.replace(prd);
+    const last = p.replace(middle);
+    await expect(create()).rejects.toThrow(
+      `derived_from: ${prd} is superseded by ${last}; cite the one in force`,
+    );
+    const newAdr = p.replace(adr);
+    await expect(create({ derived_from: [last], related_adrs: [adr] })).rejects.toThrow(
+      `related_adrs: ${adr} is superseded by ${newAdr}; cite the one in force`,
+    );
+    p.deprecate(newAdr, 'No queue is left');
+    await expect(create({ derived_from: [last], related_adrs: [newAdr] })).rejects.toThrow(
+      `related_adrs: ${newAdr} is deprecated: No queue is left`,
+    );
+    await expect(create({ derived_from: [last], related_adrs: [adr] })).rejects.toThrow(
+      `related_adrs: ${adr} is superseded by ${newAdr}`,
+    );
+  });
+
+  it('refuses a source that waits for approval, and takes an ADR that does', async () => {
+    const waiting = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [prd] });
+    await expect(create({ related_adrs: [waiting] })).rejects.toThrow(/is not ready for tickets/);
+    p.approve(waiting);
+    const other = p.approvedHld('Billing');
+    const draft = p.create({ kind: 'prd', type: 'general', name: 'Invoices', from: [other] });
+    await expect(create({ derived_from: [draft] })).rejects.toThrow(
+      /must be in force with no open question \(it is draft/,
+    );
+    const draftAdr = p.create({ kind: 'adr', type: 'lightweight', name: 'Ledger', from: [other] });
+    expect((await create({ related_adrs: [draftAdr] })).key).toBe('TASK-0001');
   });
 
   it('is refused under an HLD that does not exist', async () => {
@@ -295,6 +333,41 @@ describe('changing a ticket', () => {
     expect(t.frontMatter.id).toBe('TASK-0001');
   });
 
+  it('keeps a source that left force when the ticket cited it, and warns', async () => {
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    p.approve(adr);
+    await create({ related_adrs: [adr] });
+    expect(
+      (await provider.amend('TASK-0001', ticketDraft({ related_adrs: [adr] }))).warnings,
+    ).toEqual([]);
+    const newPrd = p.replace(prd);
+    p.deprecate(adr);
+    const t = await provider.amend('TASK-0001', ticketDraft({ related_adrs: [adr] }));
+    expect(t.warnings).toEqual([
+      `TASK-0001 cites ${prd}, superseded by ${newPrd}`,
+      `TASK-0001 cites ${adr}, which is deprecated`,
+    ]);
+    expect(t.frontMatter).toMatchObject({ derived_from: [prd], related_adrs: [adr] });
+  });
+
+  it('refuses to add a source that left force, one taken out before included', async () => {
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    p.approve(adr);
+    await create({ derived_from: [other] });
+    const newPrd = p.replace(prd);
+    p.deprecate(adr);
+    const before = p.read('TASK-0001');
+    await expect(provider.amend('TASK-0001', ticketDraft())).rejects.toThrow(
+      `TASK-0001 cannot add ${prd}: it is superseded by ${newPrd}`,
+    );
+    await expect(
+      provider.amend('TASK-0001', ticketDraft({ derived_from: [other], related_adrs: [adr] })),
+    ).rejects.toThrow(`TASK-0001 cannot add ${adr}: it is deprecated`);
+    expect(p.read('TASK-0001')).toBe(before);
+  });
+
   it('adds dependencies, and refuses a cycle or a ticket that is not there', async () => {
     await create();
     await create({ name: 'Second ticket', depends_on: ['TASK-0001'] });
@@ -348,7 +421,7 @@ describe('linting a ticket', () => {
     ).toEqual(['TKT-06', 'TKT-06']);
   });
 
-  it('TKT-07: a deprecated PRD above it is a warning', async () => {
+  it('TKT-07: a PRD above it that left force is a warning', async () => {
     await create();
     p.deprecate(prd);
     expect(lint('TASK-0001').map((f) => `${f.rule}:${f.severity}`)).toEqual(['TKT-07:warning']);

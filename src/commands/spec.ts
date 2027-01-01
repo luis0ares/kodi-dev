@@ -5,6 +5,7 @@ import { findProjectRoot } from '../config.js';
 import { execRead } from '../exec.js';
 import {
   DOCUMENT_KINDS,
+  idOf,
   listOf,
   loadIndex,
   mustGet,
@@ -18,9 +19,12 @@ import {
 import { syncDerivedTable } from '../spec/chain.js';
 import { ticketContext } from '../spec/context.js';
 import {
+  amend,
+  cancelAmend,
   cancelSupersede,
   changeLinks,
   createDocument,
+  deprecate,
   readiness,
   Refused,
   renderFindings,
@@ -28,6 +32,7 @@ import {
   supersede,
 } from '../spec/lifecycle.js';
 import { fixArtifact, lintArtifact, type Finding } from '../spec/lint.js';
+import { reachOf } from '../spec/links.js';
 import { hldRoot, nextId } from '../spec/store.js';
 
 function out(data: unknown, json: boolean, human: () => string) {
@@ -168,19 +173,33 @@ export function registerSpecCommand(program: Command) {
 
   spec
     .command('get <id>')
-    .description('The path and the front matter of one artifact')
+    .description(
+      'The path and the front matter of one artifact, and what approving or deprecating it ' +
+        'would replace, correct and take along',
+    )
     .option('--json', 'machine-readable output', false)
     .action((id: string, o) =>
       guarded(() => {
         const { projectRoot, index } = context();
         const a = mustGetOrRefuse(index, id);
-        const data = { path: relative(projectRoot, a.path), frontMatter: a.frontMatter };
+        const reach = reachOf(index, a);
+        const ids = (docs: SpecArtifact[]) => docs.map((d) => d.id);
+        const data = {
+          path: relative(projectRoot, a.path),
+          frontMatter: a.frontMatter,
+          ...(reach.replaces.length ? { replaces: ids(reach.replaces) } : {}),
+          ...(reach.corrects.length ? { corrects: reach.corrects[0].id } : {}),
+          ...(reach.takesAlong.length ? { takesAlong: ids(reach.takesAlong) } : {}),
+        };
         out(data, o.json, () =>
           [
             data.path,
             ...Object.entries(a.frontMatter).map(
               ([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') || '[]' : (v ?? '')}`,
             ),
+            ...(data.replaces ? [`replaces: ${data.replaces.join(', ')}`] : []),
+            ...(data.corrects ? [`corrects: ${data.corrects}`] : []),
+            ...(data.takesAlong ? [`takes along: ${data.takesAlong.join(', ')}`] : []),
           ].join('\n'),
         );
       }),
@@ -231,25 +250,27 @@ export function registerSpecCommand(program: Command) {
     .description(
       'Move a document: draft, review, approved (an HLD: draft, approved). Approving and ' +
         "reopening need the human's answer to the approval question; approving one " +
-        'deprecates what it supersedes',
+        'supersedes what it replaces and amends what it corrects',
     )
     .option('--json', 'machine-readable output', false)
     .action((id: string, status: string, o) =>
       guarded(() => {
         const { index } = context();
         const a = setStatus(index, mustGetOrRefuse(index, id), status);
-        const deprecated =
-          statusOf(a) === 'approved'
-            ? loadIndex(index.root)
-                .all.filter(
-                  (x) => x.frontMatter.superseded_by === a.id && statusOf(x) === 'deprecated',
-                )
-                .map((x) => x.id)
-            : [];
-        out({ id: a.id, status: statusOf(a), deprecated }, o.json, () =>
+        const approved = statusOf(a) === 'approved';
+        const superseded = approved ? listOf(a, 'supersedes') : [];
+        const amends = approved ? idOf(a, 'amends') : undefined;
+        const data = {
+          id: a.id,
+          status: statusOf(a),
+          superseded,
+          amended: amends ? [amends] : [],
+        };
+        out(data, o.json, () =>
           [
             `${a.id} → ${statusOf(a)}`,
-            ...deprecated.map((d) => `${d} → deprecated, superseded by ${a.id}`),
+            ...superseded.map((d) => `${d} → superseded, replaced by ${a.id}`),
+            ...data.amended.map((d) => `${d} → amended, corrected by ${a.id}`),
           ].join('\n'),
         );
       }),
@@ -291,10 +312,10 @@ export function registerSpecCommand(program: Command) {
   spec
     .command('supersede <id>')
     .description(
-      'Name the PRD, FDD or ADR that replaces an approved one; the old one becomes ' +
-        'deprecated when the new one is approved',
+      'Name the PRD, FDD or ADR that replaces one in force; the old one becomes ' +
+        'superseded when the new one is approved',
     )
-    .option('--by <id>', 'the artifact of the same kind that replaces it')
+    .option('--by <id>', 'the draft or review artifact of the same kind that replaces it')
     .option('--cancel', 'withdraw the replacement named, while it is not approved', false)
     .option('--json', 'machine-readable output', false)
     .action((id: string, o) =>
@@ -311,16 +332,86 @@ export function registerSpecCommand(program: Command) {
           return;
         }
         if (!o.by) throw new Refused('supersede needs --by <ID of the replacement>, or --cancel');
-        const { old, deprecated } = supersede(
-          index,
-          mustGetOrRefuse(index, id),
-          mustGetOrRefuse(index, o.by),
+        const by = mustGetOrRefuse(index, o.by);
+        const old = supersede(index, mustGetOrRefuse(index, id), by);
+        out(
+          { id: old.id, status: statusOf(old), superseded_by: by.id },
+          o.json,
+          () =>
+            `${old.id} will be superseded by ${by.id}: it stays ${statusOf(old)} until ` +
+            `${by.id} is approved`,
         );
-        const by = String(old.frontMatter.superseded_by);
-        out({ id: old.id, status: statusOf(old), superseded_by: by }, o.json, () =>
-          deprecated
-            ? `${old.id} → deprecated, superseded by ${by}`
-            : `${old.id} will be superseded by ${by}: it becomes deprecated when ${by} is approved`,
+      }),
+    );
+
+  spec
+    .command('amend <id>')
+    .description(
+      'Name the PRD, FDD or ADR that corrects one in force; both stay in force, and the ' +
+        'corrected one becomes amended when the correction is approved. Not kodi tickets ' +
+        'amend, which edits the content of a ticket',
+    )
+    .option('--by <id>', 'the draft or review artifact of the same kind that corrects it')
+    .option('--cancel', 'withdraw the correction named in --by, while it is not approved', false)
+    .option('--json', 'machine-readable output', false)
+    .action((id: string, o) =>
+      guarded(() => {
+        if (!o.by) throw new Refused('amend needs --by <ID of the correction>');
+        const { index } = context();
+        const corrected = mustGetOrRefuse(index, id);
+        const by = mustGetOrRefuse(index, o.by);
+        if (o.cancel) cancelAmend(index, corrected, by);
+        else amend(index, corrected, by);
+        const status = statusOf(corrected);
+        out(
+          { id: corrected.id, status, amended_by: listOf(corrected, 'amended_by') },
+          o.json,
+          () =>
+            o.cancel
+              ? `${corrected.id}: correction ${by.id} withdrawn, still ${status}`
+              : `${corrected.id} will be corrected by ${by.id}: it stays ${status} until ` +
+                `${by.id} is approved`,
+        );
+      }),
+    );
+
+  spec
+    .command('deprecate <id>')
+    .description(
+      'Deprecate a PRD, FDD or ADR in force that stopped being true, with no replacement, or ' +
+        "record why one already deprecated was. Needs the human's answer to the approval question",
+    )
+    .option('--reason <text>', 'why, in one line: the same text as in the approval question')
+    .option('--json', 'machine-readable output', false)
+    .action((id: string, o) =>
+      guarded(() => {
+        const { index } = context();
+        const done = deprecate(index, mustGetOrRefuse(index, id), String(o.reason ?? ''));
+        const a = done.document;
+        const data = {
+          id: a.id,
+          status: statusOf(a),
+          deprecated_reason: idOf(a, 'deprecated_reason'),
+          deprecated: done.along.map((x) => x.id),
+          still_in_force: done.stillInForce.map((x) => x.id),
+        };
+        out(data, o.json, () =>
+          [
+            `${a.id} → deprecated`,
+            ...data.deprecated.map((x) => `${x} → deprecated, with ${a.id}`),
+            ...(done.corrected
+              ? [
+                  `${done.corrected.id} → ${statusOf(done.corrected)}, no longer corrected ` +
+                    `by ${a.id}`,
+                ]
+              : []),
+            ...(done.stillInForce.length
+              ? [
+                  'Still in force, and derived from what was deprecated; decide about each one:',
+                  ...done.stillInForce.map((x) => `${x.id}  ${statusOf(x)}  ${nameOf(x)}`),
+                ]
+              : []),
+          ].join('\n'),
         );
       }),
     );
@@ -349,7 +440,7 @@ export function registerSpecCommand(program: Command) {
     .command('ready <id>')
     .description(
       'Whether tickets can be created from an HLD: it and everything derived from it ' +
-        'approved, with no open question',
+        'in force, with no open question; what was replaced or deprecated is left out',
     )
     .option('--json', 'machine-readable output', false)
     .action((id: string, o) =>
@@ -367,7 +458,8 @@ export function registerSpecCommand(program: Command) {
               (a) =>
                 `${a.id}  ${a.type.padEnd(11)}  ${a.status.padEnd(10)}  ` +
                 `open questions: ${a.open_questions}` +
-                (a.blocking.length ? `  ✗ ${a.blocking.join('; ')}` : ''),
+                (a.blocking.length ? `  ✗ ${a.blocking.join('; ')}` : '') +
+                (a.left_out ? `  left out: ${a.left_out}` : ''),
             ),
             result.ready
               ? `${artifacts[0].id} is ready for tickets.`

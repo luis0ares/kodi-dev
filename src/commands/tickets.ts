@@ -326,7 +326,11 @@ export function registerTicketsCommand(program: Command) {
         if (!o.file && !o.iteration) throw new Refused('amend needs -f <draft> or --iteration');
         const provider = resolveProvider(process.cwd(), { yes: o.yes });
         let t: TicketView | undefined;
-        if (o.file) t = await provider.amend(key, readDraft(String(o.file)));
+        if (o.file) {
+          const { warnings, ...amended } = await provider.amend(key, readDraft(String(o.file)));
+          for (const w of warnings) process.stderr.write(`warning: ${w}\n`);
+          t = amended;
+        }
         if (o.iteration) t = await provider.setIteration(key, o.iteration);
         out(t, o.json, () => `Amended ${t!.key}`);
       }),

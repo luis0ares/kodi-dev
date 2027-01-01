@@ -13,13 +13,14 @@ import { hldRoot, parseId, resolveId, type SpecKind } from './spec/store.js';
  */
 export const APPROVAL_MARKER = '[kodi-approval]';
 
-export const APPROVAL_ACTIONS = ['approve', 'reopen', 'done'] as const;
+export const APPROVAL_ACTIONS = ['approve', 'reopen', 'deprecate', 'done'] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
 /** The kinds of ID each action takes. */
 const ACTION_KINDS: Record<ApprovalAction, SpecKind[]> = {
   approve: ['hld', 'prd', 'fdd', 'adr'],
   reopen: ['hld'],
+  deprecate: ['prd', 'fdd', 'adr'],
   done: ['ticket'],
 };
 
@@ -113,6 +114,8 @@ export interface ApprovalToken {
   id: string;
   action: ApprovalAction;
   fingerprint: string;
+  /** Why the document is deprecated, as the human approved it: on `deprecate` only. */
+  reason?: string;
   answer: string;
   created: string;
   expires: string;
@@ -177,6 +180,8 @@ function readToken(path: string, name: string): ApprovalToken | undefined {
   if (!(APPROVAL_ACTIONS as readonly string[]).includes(token.action)) return undefined;
   if (name !== tokenFileName(token.id, token.action)) return undefined;
   if (!/^[0-9a-f]{64}$/.test(token.fingerprint)) return undefined;
+  const reasoned = typeof token.reason === 'string' && token.reason.trim() !== '';
+  if (token.action === 'deprecate' ? !reasoned : token.reason !== undefined) return undefined;
   if (!ISO.test(token.created) || !ISO.test(token.expires)) return undefined;
   return token;
 }
@@ -208,6 +213,7 @@ export function newToken(fields: {
   id: string;
   action: ApprovalAction;
   fingerprint: string;
+  reason?: string;
   answer: string;
   session_id: string;
   tool_use_id: string;
@@ -218,6 +224,7 @@ export function newToken(fields: {
     id: rest.id,
     action: rest.action,
     fingerprint: rest.fingerprint,
+    ...(rest.reason === undefined ? {} : { reason: rest.reason }),
     answer: rest.answer,
     created: now.toISOString(),
     expires: new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(),
@@ -265,7 +272,8 @@ export function missingApprovalMessage(id: string, action: ApprovalAction): stri
 /**
  * Whether a human-only move of `ref` may run: after the store is cleaned, its token
  * must exist, name the same ID and action, be unexpired, and carry the fingerprint of
- * the file as it is now. A fingerprint mismatch deletes the token. A passing check
+ * the file as it is now and, to deprecate, the same reason. A difference in the content
+ * or the reason deletes the token. A passing check
  * leaves the token in place; {@link consumeApproval} deletes it once the move is written.
  */
 export function checkApproval(
@@ -273,6 +281,7 @@ export function checkApproval(
   ref: string,
   action: ApprovalAction,
   deps: StoreDeps = {},
+  step: { reason?: string } = {},
 ): ApprovalCheck {
   const refuse = (message: string): ApprovalCheck => ({ ok: false, message });
   const id = approvalId(ref);
@@ -295,6 +304,13 @@ export function checkApproval(
     deleteToken(dir, id, action);
     return refuse(
       `refused: ${id} changed after the human approved it. Ask the approval question again.`,
+    );
+  }
+  if (action === 'deprecate' && step.reason?.trim() !== token.reason?.trim()) {
+    deleteToken(dir, id, action);
+    return refuse(
+      `refused: the reason is not the one the human approved for ${id}. ` +
+        'Ask the approval question again.',
     );
   }
   return { ok: true, token };

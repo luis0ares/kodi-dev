@@ -46,7 +46,7 @@ export function registerHookCommand(program: Command) {
     ],
     [
       'guard-adr',
-      'PreToolUse Edit|Write: refuse an edit to an approved ADR, or a write into the approval store',
+      'PreToolUse Edit|Write: refuse an edit to an ADR in force, or a write into the approval store',
       guardAdr,
     ],
     ['format', "PostToolUse Edit|Write: run the project's formatter on the file", formatFile],

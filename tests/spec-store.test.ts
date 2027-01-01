@@ -1,7 +1,17 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadIndex, mustGet, writeFrontMatter } from '../src/spec/artifacts.js';
+import { GroupWriteError, writeFilesTogether } from '../src/spec/files.js';
 import {
   artifactFileName,
   artifactPathIn,
@@ -14,6 +24,7 @@ import {
   resolveId,
   scanArtifacts,
 } from '../src/spec/store.js';
+import { templateDef } from '../src/templates/registry.js';
 
 let dir: string;
 let root: string;
@@ -154,5 +165,84 @@ describe('a project with nothing yet', () => {
     mkdirSync(join(dir, '.claude'));
     writeFileSync(join(dir, '.claude', 'kodi-dev.yaml'), 'provider: local\npaths:\n  hld: specs\n');
     expect(hldRoot(join(dir, '.claude'))).toBe(join(dir, 'specs'));
+  });
+});
+
+describe('writing several files as one', () => {
+  let files: string[];
+  const read = () => files.map((f) => readFileSync(f, 'utf-8'));
+  const group = (rename?: (from: string, to: string) => void) =>
+    writeFilesTogether(
+      files.map((path, i) => ({ path, content: `new ${i}` })),
+      { rename },
+    );
+  const failure = (run: () => void): GroupWriteError => {
+    try {
+      run();
+    } catch (e) {
+      return e as GroupWriteError;
+    }
+    throw new Error('it did not fail');
+  };
+  beforeEach(() => {
+    files = ['a.md', 'b.md', 'c.md'].map((name) => join(dir, name));
+    files.forEach((f, i) => writeFileSync(f, `old ${i}`));
+  });
+
+  it('replaces every file, in the order given', () => {
+    const order: string[] = [];
+    group((from, to) => {
+      order.push(to);
+      renameSync(from, to);
+    });
+    expect(order).toEqual(files);
+    expect(read()).toEqual(['new 0', 'new 1', 'new 2']);
+    expect(readdirSync(dir)).toEqual(['a.md', 'b.md', 'c.md']);
+  });
+
+  it('puts back what it replaced when a later one fails, and leaves no temporary file', () => {
+    const e = failure(() =>
+      group((from, to) => {
+        if (to === files[2]) throw new Error('disk full');
+        renameSync(from, to);
+      }),
+    );
+    expect(e).toMatchObject({ path: files[2], reason: 'disk full', unrestored: [] });
+    expect(read()).toEqual(['old 0', 'old 1', 'old 2']);
+    expect(readdirSync(dir)).toEqual(['a.md', 'b.md', 'c.md']);
+  });
+
+  it('names what it could not put back', () => {
+    let renames = 0;
+    const e = failure(() =>
+      group((from, to) => {
+        if (++renames > 2) throw new Error('disk full');
+        renameSync(from, to);
+      }),
+    );
+    expect(e.unrestored).toEqual([files[1], files[0]]);
+  });
+
+  it('changes nothing when a new content cannot be prepared', () => {
+    files.push(join(dir, 'gone.md'));
+    const e = failure(() => group());
+    expect(e).toMatchObject({ path: files[3], unrestored: [] });
+    files.pop();
+    expect(read()).toEqual(['old 0', 'old 1', 'old 2']);
+    expect(readdirSync(dir)).toEqual(['a.md', 'b.md', 'c.md']);
+  });
+});
+
+describe('the front matter of a file', () => {
+  it('is replaced with the body left byte for byte, line endings included', () => {
+    touch('0001-billing/adrs/adr-0001-queue.md');
+    const file = join(root, '0001-billing/adrs/adr-0001-queue.md');
+    const body = '\r\n# Queue\r\n\r\nOne line\nand another  \r\n\r\n\r\n';
+    writeFileSync(file, `---\r\nid: ADR-0001\r\nstatus: review\r\n---\r\n${body}`);
+    const adr = mustGet(loadIndex(root), 'ADR-0001');
+    writeFrontMatter(adr, templateDef('adr', 'full'), { ...adr.stored, status: 'approved' });
+    expect(readFileSync(file, 'utf-8')).toBe(
+      `---\r\nid: ADR-0001\r\nstatus: approved\r\n---\r\n${body}`,
+    );
   });
 });

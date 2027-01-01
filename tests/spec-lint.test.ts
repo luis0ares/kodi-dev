@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { listOf } from '../src/spec/artifacts.js';
 import { fixArtifact, lintArtifact } from '../src/spec/lint.js';
 import { APPROVER, specProject } from './helpers/spec-project.js';
 
@@ -68,7 +69,7 @@ describe('front matter rules', () => {
     expect(rules(prd).filter((r) => r.startsWith('FM-06'))).toHaveLength(2);
   });
 
-  it('FM-07: the approver is accepted on an approved or deprecated document, and absent before', () => {
+  it('FM-07: the approver is accepted from the approval on, and absent before', () => {
     const approver =
       'approved_by: Grace Hopper <grace@example.com>\napproved_at: 2026-12-27 14:30 (UTC-03:00)\n';
     edit(prd, /(created: .*\n)/, `$1${approver}`);
@@ -82,8 +83,17 @@ describe('front matter rules', () => {
     p.approve(prd);
     expect(p.get(prd).frontMatter.approved_by).toBe(APPROVER);
     expect(lint(prd)).toEqual([]);
-    p.deprecate(prd);
-    expect(p.get(prd).frontMatter).toMatchObject({ status: 'deprecated', approved_by: APPROVER });
+    const correction = p.correct(prd);
+    expect(p.get(prd).frontMatter).toMatchObject({ status: 'amended', approved_by: APPROVER });
+    expect(lint(prd)).toEqual([]);
+    p.deprecate(correction);
+    expect(p.get(correction).frontMatter).toMatchObject({
+      status: 'deprecated',
+      approved_by: APPROVER,
+    });
+    expect(lint(correction)).toEqual([]);
+    p.replace(prd);
+    expect(p.get(prd).frontMatter).toMatchObject({ status: 'superseded', approved_by: APPROVER });
     expect(lint(prd)).toEqual([]);
 
     // An approved document without them is still clean.
@@ -147,6 +157,11 @@ describe('section rules', () => {
       'a placeholder is left: {persona}',
       'a "TBD" is left',
     ]);
+  });
+
+  it('SEC-04: binds an amended document as an approved one', () => {
+    p.fill(prd, { usersAndUseCases: [{ user: 'Admin', need: 'TBD', useCase: 'x' }] });
+    expect(rules(prd, 'amended')).toContain('SEC-04:error');
   });
 
   it('SEC-03: an empty section must say N/A and why', () => {
@@ -230,37 +245,29 @@ describe('open questions', () => {
 });
 
 describe('superseded_by', () => {
-  it('PRD-08: a deprecated PRD names its replacement, and only a deprecated one names any', () => {
+  it('PRD-08: names an existing PRD other than itself, in force or superseded only', () => {
     p.approve(prd);
-    const by = p.deprecate(prd);
-    expect(lint(prd)).toEqual([]);
-    edit(prd, /superseded_by: .*/, 'superseded_by:');
-    expect(lint(prd).map((f) => `${f.rule} ${f.message}`)).toEqual([
-      'PRD-08 a deprecated artifact names the one that replaced it in superseded_by',
-    ]);
+    const own = () =>
+      lint(prd)
+        .filter((f) => f.rule === 'PRD-08')
+        .map((f) => f.message);
     edit(prd, /superseded_by:.*/, `superseded_by: ${hld}`);
-    expect(rules(prd)).toContain('PRD-08:error');
-    expect(lint(by)).toEqual([]);
-    // An approved PRD may name a replacement waiting for approval.
-    const next = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in v3', from: [hld] });
-    edit(by, /superseded_by:.*/, `superseded_by: ${next}`);
-    expect(lint(by)).toEqual([]);
-    // A draft one may not, and a deprecated one names an approved replacement.
-    edit(next, /superseded_by:.*/, `superseded_by: ${by}`);
-    expect(lint(next).map((f) => `${f.rule} ${f.message}`)).toEqual([
-      'PRD-08 superseded_by: only an approved or deprecated PRD names a replacement',
-    ]);
-    edit(prd, /superseded_by: .*/, `superseded_by: ${next}`);
-    expect(lint(prd).map((f) => `${f.rule} ${f.message}`)).toEqual([
-      `PRD-08 superseded_by: ${next} is draft, not approved`,
-    ]);
+    expect(own()).toEqual(['superseded_by: HLD-0001 is not an existing PRD']);
+    edit(prd, /superseded_by:.*/, 'superseded_by: PRD-0001');
+    expect(own()).toEqual(['superseded_by: the artifact names itself']);
+    edit(prd, /superseded_by:.*/, 'superseded_by:');
+    const next = p.sibling(prd, 'Opt-in v2');
+    edit(next, /superseded_by:.*/, `superseded_by: ${prd}`);
+    expect(lint(next).map((f) => `${f.rule} ${f.message}`)).toContain(
+      'PRD-08 superseded_by: only a PRD in force or superseded names a replacement',
+    );
   });
 
   it('FDD-08: the same for an FDD', () => {
     p.approve(prd);
     const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
     p.approve(fdd);
-    p.deprecate(fdd);
+    p.replace(fdd);
     edit(fdd, /superseded_by: .*/, 'superseded_by: FDD-0099');
     expect(rules(fdd)).toEqual(['FDD-08:error']);
   });
@@ -275,6 +282,152 @@ describe('superseded_by', () => {
   it('FM-02: a PRD written before the field existed is missing it', () => {
     edit(prd, 'superseded_by:\n', '');
     expect(rules(prd)).toEqual(['FM-02:error', 'PRD-08:error']);
+  });
+});
+
+describe('the links between documents', () => {
+  const messages = (id: string, as?: string) => lint(id, as).map((f) => `${f.rule} ${f.message}`);
+  beforeEach(() => p.approve(prd));
+
+  it('are clean after every command that writes them', () => {
+    const c1 = p.correct(prd);
+    p.correct(c1);
+    const c3 = p.correct(prd);
+    p.replace(c3);
+    p.replace(prd);
+    for (const a of p.index().all.filter((x) => x.kind === 'prd'))
+      expect(messages(a.id), a.id).toEqual([]);
+  });
+
+  it('LNK-01: each side names the other', () => {
+    const correction = p.correct(prd);
+    edit(correction, /amends: .*\n/, '');
+    expect(messages(prd)).toEqual([
+      `LNK-01 amended_by: ${correction} does not name this document in amends`,
+    ]);
+    edit(correction, /(superseded_by:.*\n)/, `$1amends: ${prd}\n`);
+    edit(prd, /amended_by:\n.*\n/, '');
+    expect(messages(correction)).toEqual([
+      `LNK-01 amends: ${prd} does not name this document in amended_by`,
+    ]);
+
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    const by = p.replace(other);
+    edit(by, /supersedes:\n.*\n/, `supersedes:\n  - ${prd}\n`);
+    expect(messages(by)).toEqual([
+      `LNK-01 supersedes: ${prd} does not name this document in superseded_by`,
+    ]);
+    expect(messages(other)).toEqual([
+      `LNK-01 superseded_by: ${by} does not name this document in supersedes`,
+    ]);
+  });
+
+  it('LNK-02: a link names an existing document of the kind, another one, once', () => {
+    edit(
+      prd,
+      /(superseded_by:.*\n)/,
+      `$1supersedes:\n  - HLD-0001\n  - nothing\n  - ${prd}\namends: PRD-0099\n`,
+    );
+    expect(messages(prd)).toEqual([
+      'LNK-02 supersedes: HLD-0001 is not an existing PRD',
+      'LNK-02 supersedes: nothing is not an existing PRD',
+      'LNK-02 supersedes: the artifact names itself',
+      'LNK-02 amends: PRD-0099 is not an existing PRD',
+    ]);
+    edit(prd, /supersedes:[\s\S]*?amends: .*\n/, '');
+    const correction = p.correct(prd);
+    edit(prd, `  - ${correction}\n`, `  - ${correction}\n  - ${correction}\n`);
+    expect(messages(prd)).toEqual(['LNK-02 amended_by: an ID is listed twice']);
+  });
+
+  it('LNK-03: the status is the one the links give', () => {
+    const say = (status: string) => {
+      edit(prd, /^status: .*$/m, `status: ${status}`);
+      return messages(prd);
+    };
+    expect(say('superseded')).toEqual(['LNK-03 superseded needs superseded_by']);
+    expect(say('amended')).toEqual(['LNK-03 amended needs a correction in force in amended_by']);
+    say('approved');
+    const correction = p.correct(prd);
+    expect(say('approved')).toEqual([
+      `LNK-03 approved, but ${correction} in amended_by is in force: it is amended`,
+    ]);
+    edit(prd, /(amended_by:\n.*\n)/, '$1deprecated_reason: Gone\n');
+    expect(say('deprecated')).toEqual([
+      `LNK-03 deprecated, but its correction ${correction} is still in force`,
+    ]);
+    expect(say('amended')).toEqual([
+      'LNK-03 deprecated_reason belongs to a deprecated document only',
+    ]);
+  });
+
+  it('LNK-03: a replacement that waits replaced nothing, and a draft has no correction', () => {
+    const by = p.replace(prd);
+    edit(by, /^status: .*$/m, 'status: review');
+    edit(by, /approved_by: .*\napproved_at: .*\n/, '');
+    expect(messages(prd)).toEqual([
+      `LNK-03 superseded_by: ${by} is review, so it replaced nothing`,
+    ]);
+    const next = p.sibling(prd, 'Later');
+    edit(next, /(superseded_by:.*\n)/, `$1amended_by:\n  - ${by}\n`);
+    expect(messages(next)).toContain('LNK-03 a draft document has no amended_by');
+  });
+
+  it('FM-02: the optional fields keep their place', () => {
+    edit(prd, /(superseded_by:.*\n)/, `deprecated_reason: Gone\n$1`);
+    expect(rules(prd)).toContain('FM-02:error');
+  });
+
+  it('FM-06: the reason is one line of at most 300 characters', () => {
+    p.deprecate(prd);
+    edit(prd, /deprecated_reason: .*/, `deprecated_reason: ${'x'.repeat(301)}`);
+    expect(rules(prd)).toEqual(['FM-06:error']);
+  });
+});
+
+describe('a document an earlier kodi wrote', () => {
+  const messages = (id: string) => lint(id).map((f) => `${f.rule}:${f.severity} ${f.message}`);
+
+  it('LNK-04: a replaced one and its replacement are warnings, not errors', () => {
+    p.approve(prd);
+    const by = p.replace(prd);
+    edit(prd, 'status: superseded', 'status: deprecated');
+    edit(by, /supersedes:\n.*\n/, '');
+    expect(messages(prd)).toEqual([
+      `LNK-04:warning not migrated: it was replaced by ${by}, so it is superseded; run kodi upgrade`,
+    ]);
+    expect(messages(by)).toEqual([
+      `LNK-04:warning not migrated: supersedes is missing ${prd}; run kodi upgrade`,
+    ]);
+    expect(p.get(prd).frontMatter.status).toBe('superseded');
+    expect(p.get(prd).stored.status).toBe('deprecated');
+    expect(listOf(p.get(by), 'supersedes')).toEqual([prd]);
+    expect(Object.keys(p.get(by).frontMatter).slice(-2)).toEqual(['superseded_by', 'supersedes']);
+  });
+
+  it('LNK-04: a deprecated one with no reason', () => {
+    p.approve(prd);
+    edit(prd, 'status: approved', 'status: deprecated');
+    expect(messages(prd)).toEqual([
+      `LNK-04:warning deprecated with no reason; record it with kodi spec deprecate ${prd} ` +
+        '--reason "<why>"',
+    ]);
+  });
+
+  it('reads as it is when what it names cannot have replaced it', () => {
+    p.approve(prd);
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    for (const [id, by] of [
+      [prd, other],
+      [other, prd],
+    ]) {
+      edit(id, 'status: approved', 'status: deprecated');
+      edit(id, /superseded_by:.*/, `superseded_by: ${by}`);
+    }
+    expect(p.get(prd).frontMatter.status).toBe('deprecated');
+    expect(p.get(prd).frontMatter).not.toHaveProperty('supersedes');
   });
 });
 
@@ -363,10 +516,17 @@ describe('an FDD', () => {
     expect(rules(fdd, 'review')).toContain('FDD-04:error');
   });
 
-  it('FDD-06: a deprecated PRD above it is a warning', () => {
+  it('FDD-06: a PRD above it that left force is a warning, an amended one is not', () => {
     p.fill(fdd, { functionalRequirements: [{ id: 'FR-01', requirement: 'One' }] });
-    p.deprecate(prd);
-    expect(rules(fdd)).toEqual(['FDD-06:warning']);
+    p.correct(prd);
+    expect(lint(fdd)).toEqual([]);
+    const by = p.replace(prd);
+    expect(lint(fdd).map((f) => `${f.rule}:${f.severity} ${f.message}`)).toEqual([
+      'FDD-06:warning derived_from: PRD-0001 is superseded',
+    ]);
+    edit(fdd, `derived_from:\n  - ${prd}`, `derived_from:\n  - ${by}`);
+    p.deprecate(by);
+    expect(lint(fdd).map((f) => f.message)).toEqual([`derived_from: ${by} is deprecated`]);
   });
 });
 
@@ -400,7 +560,7 @@ describe('an ADR', () => {
     expect(rules(adr, 'review').sort()).toEqual(['ADR-04:error', 'ADR-05:error']);
   });
 
-  it('ADR-07 and ADR-09: a deprecated ADR still listed, and what superseded_by names', () => {
+  it('ADR-07 and ADR-09: a superseded ADR still listed, and what superseded_by names', () => {
     const adr = p.create({
       kind: 'adr',
       type: 'lightweight',
@@ -409,9 +569,9 @@ describe('an ADR', () => {
       linkBack: true,
     });
     p.approve(adr);
-    p.deprecate(adr);
+    p.replace(adr);
     expect(lint(adr).map((f) => `${f.rule} ${f.message}`)).toEqual([
-      'ADR-07 PRD-0001 (draft) still lists this deprecated ADR',
+      'ADR-07 PRD-0001 (draft) still lists this superseded ADR',
     ]);
     expect(rules(prd)).toEqual(['PRD-06:warning']);
     edit(adr, /superseded_by: .*/, 'superseded_by: ADR-0099');

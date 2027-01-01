@@ -5,7 +5,7 @@ import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerTicketsCommand } from '../src/commands/tickets.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
-import { createDocument, setStatus } from '../src/spec/lifecycle.js';
+import { createDocument, deprecate, setStatus } from '../src/spec/lifecycle.js';
 import { fixArtifact } from '../src/spec/lint.js';
 import { defOf } from '../src/spec/artifacts.js';
 import { hldRoot } from '../src/spec/store.js';
@@ -99,6 +99,21 @@ describe('kodi tickets, from the command line', () => {
     const missing = await tickets('create', '-f', join(dir, 'nope.json'), '--hld', 'HLD-0001');
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain('cannot read the draft');
+  });
+
+  it('amend warns on stderr of a source that left force, and prints the ticket as before', async () => {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
+    grantApproval(dir, 'PRD-0001', 'deprecate', new Date(), 'Dropped');
+    const index = loadIndex(hldRoot(dir));
+    deprecate(index, mustGet(index, 'PRD-0001'), 'Dropped');
+    const amended = await tickets('amend', 'TASK-0001', '-f', draft, '--yes');
+    expect(amended).toEqual({
+      stdout: 'Amended TASK-0001\n',
+      stderr: 'warning: TASK-0001 cites PRD-0001, which is deprecated\n',
+      code: 0,
+    });
+    const json = await tickets('amend', 'TASK-0001', '-f', draft, '--yes', '--json');
+    expect(JSON.parse(json.stdout)).not.toHaveProperty('warnings');
   });
 
   it('start cuts slice/<key> in lower case, and no branch for a ticket that cannot start', async () => {

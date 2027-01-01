@@ -43,13 +43,14 @@ export function approvalProject() {
 
 /**
  * Plant the approval token the approval hook writes when the human approves `id`:
- * bound to the file as it is now, valid for the window from `now`. Returns its path.
+ * bound to the file as it is now and, to deprecate, to `reason`; valid for the window from `now`. Returns its path.
  */
 export function grantApproval(
   cwd: string,
   id: string,
   action: ApprovalAction,
   now = new Date(),
+  reason?: string,
 ): string {
   const dir = approvalStoreDir(cwd);
   const file = approvalTarget(cwd, id);
@@ -60,6 +61,7 @@ export function grantApproval(
       id,
       action,
       fingerprint: contentFingerprint(readFileSync(file, 'utf-8')),
+      reason,
       answer: approvingLabel(action),
       session_id: 'session',
       tool_use_id: 'tool-use',

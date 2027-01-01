@@ -1,11 +1,18 @@
 import { parse as parseYaml } from 'yaml';
 import type { z } from 'zod';
-import { APPROVER_FIELDS, type Mode } from '../templates/artifact.js';
+import {
+  APPROVER_FIELDS,
+  isInForce,
+  OPTIONAL_LINK_FIELDS,
+  type Mode,
+} from '../templates/artifact.js';
 import { hasComment, splitFrontMatter } from '../templates/markdown.js';
 import { isEmpty, type ParsedArtifact } from '../templates/parse.js';
 import type { TemplateDef } from '../templates/registry.js';
 import {
   defOf,
+  idOf,
+  inForce,
   listOf,
   parseOf,
   statusOf,
@@ -14,6 +21,7 @@ import {
 } from './artifacts.js';
 import { chainOf, currentDerivedRows, derivedTableInSync, syncDerivedTable } from './chain.js';
 import { writeFileAtomic } from './files.js';
+import { isWaiting } from './links.js';
 import { ID_PREFIX, KIND_FOLDER, parseId, type SpecKind } from './store.js';
 
 export type Severity = 'error' | 'warning';
@@ -117,9 +125,9 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
     return out;
   }
 
-  const keys = Object.keys(fm);
+  const keys = Object.keys(a.stored);
   const expected = def.frontMatterFields.filter(
-    (f) => f in fm || !def.optionalFrontMatterFields?.includes(f),
+    (f) => f in a.stored || !def.optionalFrontMatterFields?.includes(f),
   );
   if (keys.join(',') !== expected.join(',')) {
     add(
@@ -170,6 +178,12 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
     for (const issue of result.error.issues.flatMap(flatten)) {
       if (issue.path.join('.') === 'frontMatter.open_questions' && issue.code === 'custom')
         continue;
+      // A link that is not an ID is reported with the links, by what it names.
+      if (
+        issue.code === 'invalid_string' &&
+        LINK_PAIRS.some(({ field }) => issue.path[1] === field)
+      )
+        continue;
       add(ruleFor(a.kind, issue), 'error', `${where(def, issue.path)}${issue.message}`);
     }
   }
@@ -191,7 +205,7 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   if (hasComment(a.text)) {
     add('SEC-04', ticket ? 'warning' : 'error', 'the file holds an HTML comment');
   }
-  if (ticket || as === 'approved') {
+  if (ticket || isInForce(as)) {
     const severity: Severity = ticket ? 'warning' : 'error';
     const placeholder = /\{[A-Za-z][A-Za-z0-9 _-]*\}/.exec(text);
     if (placeholder) add('SEC-04', severity, `a placeholder is left: ${placeholder[0]}`);
@@ -199,7 +213,12 @@ export function lintArtifact(index: SpecIndex, a: SpecArtifact, opts: LintOption
   }
 
   lintLinks(index, a, add);
-  if (a.kind === 'prd' || a.kind === 'fdd' || a.kind === 'adr') lintSupersede(index, a, add);
+  if (a.kind === 'prd' || a.kind === 'fdd' || a.kind === 'adr') {
+    lintReplacement(index, a, add);
+    lintBothSides(index, a, add);
+    lintStatusFitsLinks(index, a, as, add);
+    lintNotMigrated(a, add);
+  }
   if (a.kind === 'hld') lintHld(index, a, parsed, as, add);
   if (a.kind === 'prd') lintPrd(parsed, add);
   if (a.kind === 'fdd') lintFdd(index, a, parsed, add);
@@ -212,7 +231,7 @@ type Add = (rule: string, severity: Severity, message: string) => void;
 
 /**
  * The approver and the approval date come as a pair. A document carries them only
- * once approved or deprecated; `status` is undefined for a ticket.
+ * from its approval on; `status` is undefined for a ticket.
  */
 function lintApprover(fm: Record<string, unknown>, status: string | undefined, add: Add): void {
   const present = APPROVER_FIELDS.filter((k) => k in fm);
@@ -277,6 +296,8 @@ function ruleFor(kind: SpecKind, issue: z.ZodIssue): string {
     if (field === 'derived_from') return own('01');
     if (field === 'related_adrs' || field === 'depends_on') return 'REF-01';
     if (field === 'superseded_by') return kind === 'adr' ? 'ADR-09' : own('08');
+    if (field === 'deprecated_reason') return 'FM-06';
+    if (OPTIONAL_LINK_FIELDS.includes(String(field))) return 'LNK-02';
     return 'FM-02';
   }
   if (top === 'skeleton') return 'SEC-02';
@@ -321,11 +342,11 @@ function lintLinks(index: SpecIndex, a: SpecArtifact, add: Add): void {
           `${field}: ${id} is a ${ID_PREFIX[target.kind]}; expected ` +
             kinds!.map((k) => ID_PREFIX[k]).join(' or '),
         );
-      } else if (statusOf(target) === 'deprecated' && a.kind !== 'adr') {
+      } else if (hasLeftForce(target) && a.kind !== 'adr') {
         add(
           `${RULE_PREFIX[a.kind]}-0${a.kind === 'ticket' ? 7 : 6}`,
           'warning',
-          `${field}: ${id} is deprecated`,
+          `${field}: ${id} is ${statusOf(target)}`,
         );
       }
       if (id === a.id) add('REF-02', 'error', `${field}: the artifact references itself`);
@@ -341,27 +362,104 @@ const SUPERSEDE_RULE: Partial<Record<SpecKind, string>> = {
   adr: 'ADR-09',
 };
 
-/**
- * A deprecated PRD, FDD or ADR names the approved artifact that replaced it. An approved
- * one may name the replacement waiting for approval. Either way it exists and is of the
- * same kind.
- */
-function lintSupersede(index: SpecIndex, a: SpecArtifact, add: Add): void {
+/** Whether a document is superseded or deprecated. */
+const hasLeftForce = (a: SpecArtifact): boolean =>
+  statusOf(a) === 'superseded' || statusOf(a) === 'deprecated';
+
+/** The replacement a document names exists, is of its own kind and is not itself. */
+function lintReplacement(index: SpecIndex, a: SpecArtifact, add: Add): void {
   const rule = SUPERSEDE_RULE[a.kind]!;
   const by = a.frontMatter.superseded_by;
-  const named = by !== null && by !== undefined && by !== '';
-
-  if (statusOf(a) === 'deprecated' && !named) {
-    add(rule, 'error', 'a deprecated artifact names the one that replaced it in superseded_by');
-  }
-  if (!named) return;
+  if (by === null || by === undefined || by === '') return;
   const target = typeof by === 'string' ? index.get(by) : undefined;
   if (!target || target.kind !== a.kind) {
     add(rule, 'error', `superseded_by: ${String(by)} is not an existing ${ID_PREFIX[a.kind]}`);
-  } else if (target.id === a.id) {
-    add(rule, 'error', 'superseded_by: the artifact names itself');
-  } else if (statusOf(a) === 'deprecated' && statusOf(target) !== 'approved') {
-    add(rule, 'error', `superseded_by: ${target.id} is ${statusOf(target)}, not approved`);
+  } else if (target.id === a.id) add(rule, 'error', 'superseded_by: the artifact names itself');
+}
+
+/** Each field that links two documents of a kind, and the field that answers it on the other. */
+const LINK_PAIRS = [
+  { field: 'superseded_by', other: 'supersedes' },
+  { field: 'supersedes', other: 'superseded_by' },
+  { field: 'amended_by', other: 'amends' },
+  { field: 'amends', other: 'amended_by' },
+];
+
+/** The IDs a link field holds, whether it takes one or a list. */
+function linkedIds(a: SpecArtifact, field: string): string[] {
+  const one = idOf(a, field);
+  return one ? [one] : listOf(a, field);
+}
+
+/** Every link names a document of the same kind, once, and that document links back. */
+function lintBothSides(index: SpecIndex, a: SpecArtifact, add: Add): void {
+  for (const { field, other } of LINK_PAIRS) {
+    const ids = linkedIds(a, field);
+    // The rule of the kind reports a `superseded_by` that names nothing.
+    const report = field !== 'superseded_by';
+    for (const id of new Set(ids)) {
+      const target = index.get(id);
+      if (!target || target.kind !== a.kind) {
+        if (report)
+          add('LNK-02', 'error', `${field}: ${id} is not an existing ${ID_PREFIX[a.kind]}`);
+      } else if (target.id === a.id) {
+        if (report) add('LNK-02', 'error', `${field}: the artifact names itself`);
+      } else if (!linkedIds(target, other).includes(a.id)) {
+        add('LNK-01', 'error', `${field}: ${id} does not name this document in ${other}`);
+      }
+    }
+    if (new Set(ids).size !== ids.length) {
+      add('LNK-02', 'error', `${field}: an ID is listed twice`);
+    }
+  }
+}
+
+/** The status `as` is the one the links of the document give it. */
+function lintStatusFitsLinks(index: SpecIndex, a: SpecArtifact, as: string, add: Add): void {
+  const wrong = (message: string) => add('LNK-03', 'error', message);
+  const correction = listOf(a, 'amended_by').find((id) => {
+    const c = index.get(id);
+    return c !== undefined && c.kind === a.kind && inForce(c);
+  });
+  const by = idOf(a, 'superseded_by');
+  if (as === 'superseded') {
+    const target = index.get(by ?? '');
+    if (!by) wrong('superseded needs superseded_by');
+    else if (target && isWaiting(target)) {
+      wrong(`superseded_by: ${by} is ${statusOf(target)}, so it replaced nothing`);
+    }
+  }
+  if (as === 'amended' && !correction) wrong('amended needs a correction in force in amended_by');
+  if (as === 'approved' && correction) {
+    wrong(`approved, but ${correction} in amended_by is in force: it is amended`);
+  }
+  if ((as === 'superseded' || as === 'deprecated') && correction) {
+    wrong(`${as}, but its correction ${correction} is still in force`);
+  }
+  if (as !== 'deprecated' && 'deprecated_reason' in a.frontMatter) {
+    wrong('deprecated_reason belongs to a deprecated document only');
+  }
+  if ((as === 'draft' || as === 'review') && 'amended_by' in a.frontMatter) {
+    wrong(`a ${as} document has no amended_by`);
+  }
+}
+
+/** A document whose front matter is still in the shape an earlier kodi wrote. */
+function lintNotMigrated(a: SpecArtifact, add: Add): void {
+  const warn = (message: string) => add('LNK-04', 'warning', message);
+  if (a.stored.status !== a.frontMatter.status) {
+    warn(
+      `not migrated: it was replaced by ${idOf(a, 'superseded_by')}, so it is superseded; ` +
+        'run kodi upgrade',
+    );
+  }
+  if ('supersedes' in a.frontMatter && !('supersedes' in a.stored)) {
+    warn(
+      `not migrated: supersedes is missing ${listOf(a, 'supersedes').join(', ')}; run kodi upgrade`,
+    );
+  }
+  if (statusOf(a) === 'deprecated' && !idOf(a, 'deprecated_reason')) {
+    warn(`deprecated with no reason; record it with kodi spec deprecate ${a.id} --reason "<why>"`);
   }
 }
 
@@ -467,11 +565,15 @@ function lintAdr(index: SpecIndex, a: SpecArtifact, parsed: ParsedArtifact, add:
   if (Array.isArray(options) && options.length < 2) {
     add('ADR-03', 'warning', 'Considered Options: a full ADR weighs at least two options');
   }
-  if (statusOf(a) !== 'deprecated') return;
+  if (!hasLeftForce(a)) return;
   for (const other of index.all) {
     if (!['draft', 'review'].includes(statusOf(other))) continue;
     if (listOf(other, 'related_adrs').includes(a.id)) {
-      add('ADR-07', 'warning', `${other.id} (${statusOf(other)}) still lists this deprecated ADR`);
+      add(
+        'ADR-07',
+        'warning',
+        `${other.id} (${statusOf(other)}) still lists this ${statusOf(a)} ADR`,
+      );
     }
   }
 }
@@ -527,6 +629,7 @@ export function fixArtifact(index: SpecIndex, a: SpecArtifact): string[] {
       const next = `---\n${split.yaml.replace(line, `open_questions: ${count}`)}\n---\n${split.body}`;
       writeFileAtomic(a.path, next);
       a.text = next;
+      a.stored = { ...a.stored, open_questions: count };
       a.frontMatter = { ...a.frontMatter, open_questions: count };
       fixed.push(`open_questions: ${count}`);
     }

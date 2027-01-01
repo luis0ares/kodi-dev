@@ -103,6 +103,45 @@ describe('every template', () => {
   });
 });
 
+describe('the links and the reason of a document', () => {
+  const linked = allTemplateDefs().filter((d) => ['prd', 'fdd', 'adr'].includes(d.artifact));
+  const optional = ['supersedes', 'amended_by', 'amends', 'deprecated_reason'];
+
+  it.each(linked.map((d) => [label(d), d] as const))('%s', (_name, def) => {
+    const id = `${def.artifact.toUpperCase()}-0002`;
+    const accepts = (over: object) => {
+      const doc = sample(def.schema('complete')) as Doc;
+      for (const key of optional) delete doc.frontMatter[key];
+      Object.assign(doc.frontMatter, over);
+      return def.schema('complete').safeParse(doc).success;
+    };
+    expect(def.frontMatterFields.slice(-5)).toEqual(['superseded_by', ...optional]);
+    expect(accepts({})).toBe(true);
+    for (const status of ['approved', 'amended', 'superseded']) {
+      expect(accepts({ status, superseded_by: id }), status).toBe(true);
+    }
+    for (const status of ['draft', 'review', 'deprecated']) {
+      expect(accepts({ status, superseded_by: id }), status).toBe(false);
+    }
+    expect(accepts({ status: 'deprecated', deprecated_reason: 'Nobody used it' })).toBe(true);
+    for (const deprecated_reason of ['', 'One\nTwo', 'x'.repeat(301)]) {
+      expect(accepts({ status: 'deprecated', deprecated_reason })).toBe(false);
+    }
+    expect(accepts({ supersedes: [] })).toBe(false);
+    expect(accepts({ amends: 'HLD-0001' })).toBe(false);
+  });
+
+  it('an HLD has none of them, and keeps its two statuses', () => {
+    const def = templateDef('hld', 'feature');
+    expect(def.frontMatterFields.at(-1)).toBe('open_questions');
+    const doc = sample(def.schema('complete')) as Doc;
+    for (const status of ['review', 'amended', 'superseded', 'deprecated']) {
+      doc.frontMatter.status = status;
+      expect(def.schema('complete').safeParse(doc).success, status).toBe(false);
+    }
+  });
+});
+
 describe('repeating blocks', () => {
   it('reads one block per use case, by its ### heading', () => {
     const def = templateDef('fdd', 'feature');

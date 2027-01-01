@@ -1,11 +1,20 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { z } from 'zod';
 import type { ApproverFields } from '../approval.js';
-import { loadIndex, mustGet, statusOf, type SpecArtifact } from '../spec/artifacts.js';
+import {
+  inForce,
+  listOf,
+  loadIndex,
+  mustGet,
+  statusOf,
+  type SpecArtifact,
+  type SpecIndex,
+} from '../spec/artifacts.js';
 import { rootHldOf } from '../spec/chain.js';
 import { formatCreated } from '../spec/dates.js';
 import { writeFileAtomic } from '../spec/files.js';
 import { readiness, Refused, slugify } from '../spec/lifecycle.js';
+import { leftForce } from '../spec/links.js';
 import { openQuestionCount, schemaIssues } from '../spec/lint.js';
 import {
   artifactPathIn,
@@ -27,6 +36,7 @@ import {
 } from '../templates/ticket.js';
 import { readyFromActive } from './ready.js';
 import type {
+  AmendedTicket,
   CreateOptions,
   Iteration,
   ListOptions,
@@ -350,11 +360,46 @@ export abstract class FileTicketProvider implements TicketProvider {
     return readyFromActive(await this.list());
   }
 
-  /** The artifacts a ticket links to, each checked to exist and be of the right kind. */
+  /**
+   * Refuse a source that left force; on an edit, one the ticket already cited is kept,
+   * and the warning to show is returned.
+   */
+  private checkInForce(
+    index: SpecIndex,
+    source: SpecArtifact,
+    field: string,
+    existing?: SpecArtifact,
+  ): string | undefined {
+    const left = leftForce(index, source);
+    if (!left) return undefined;
+    const by = left.by ? ` by ${left.by}` : '';
+    if (existing) {
+      const cited = [...listOf(existing, 'derived_from'), ...listOf(existing, 'related_adrs')];
+      if (!cited.includes(source.id)) {
+        throw new Refused(`${existing.id} cannot add ${source.id}: it is ${left.status}${by}`);
+      }
+      return left.status === 'superseded'
+        ? `${existing.id} cites ${source.id}, superseded${by}`
+        : `${existing.id} cites ${source.id}, which is deprecated`;
+    }
+    const why =
+      left.status === 'deprecated'
+        ? left.reason && `: ${left.reason}`
+        : left.byInForce && '; cite the one in force';
+    throw new Refused(`${field}: ${source.id} is ${left.status}${by}${why || ''}`);
+  }
+
+  /**
+   * The artifacts a ticket links to, each checked to exist, to be of the right kind and
+   * to be one a ticket may cite. `self` is the ticket being edited, when there is one.
+   */
   private checkLinks(
     draft: TicketDraft,
     self?: string,
-  ): Pick<TicketDraft, 'derived_from' | 'related_adrs' | 'depends_on'> {
+  ): {
+    links: Pick<TicketDraft, 'derived_from' | 'related_adrs' | 'depends_on'>;
+    warnings: string[];
+  } {
     const index = loadIndex(this.root);
     const ids = (refs: string[], kinds: SpecArtifact['kind'][], field: string) =>
       [...new Set(refs)].map((ref) => {
@@ -367,18 +412,30 @@ export abstract class FileTicketProvider implements TicketProvider {
       });
     try {
       const sources = ids(draft.derived_from, ['prd', 'fdd'], 'derived_from');
+      const adrs = ids(draft.related_adrs, ['adr'], 'related_adrs');
+      const existing = self ? mustGet(index, self) : undefined;
+      const warnings: string[] = [];
       for (const source of sources) {
-        if (statusOf(source) !== 'approved' || source.frontMatter.open_questions !== 0) {
+        const warning = this.checkInForce(index, source, 'derived_from', existing);
+        if (warning) warnings.push(warning);
+        else if (!inForce(source) || source.frontMatter.open_questions !== 0) {
           throw new Refused(
-            `derived_from: ${source.id} must be approved with no open question ` +
+            `derived_from: ${source.id} must be in force with no open question ` +
               `(it is ${statusOf(source)}, open questions: ${String(source.frontMatter.open_questions)})`,
           );
         }
       }
+      for (const adr of adrs) {
+        const warning = this.checkInForce(index, adr, 'related_adrs', existing);
+        if (warning) warnings.push(warning);
+      }
       return {
-        derived_from: sources.map((a) => a.id),
-        related_adrs: ids(draft.related_adrs, ['adr'], 'related_adrs').map((a) => a.id),
-        depends_on: ids(draft.depends_on, ['ticket'], 'depends_on').map((a) => a.id),
+        links: {
+          derived_from: sources.map((a) => a.id),
+          related_adrs: adrs.map((a) => a.id),
+          depends_on: ids(draft.depends_on, ['ticket'], 'depends_on').map((a) => a.id),
+        },
+        warnings,
       };
     } catch (e) {
       throw e instanceof Refused ? e : new Refused(e instanceof Error ? e.message : String(e));
@@ -457,7 +514,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     draft: TicketDraft,
     author: string,
   ): Promise<TicketView> {
-    const links = this.checkLinks(draft);
+    const { links } = this.checkLinks(draft);
     const slug = draft.slug ?? slugify(draft.name);
     if (!Slug.safeParse(slug).success || !slug) {
       throw new Refused(`slug "${slug}" must be kebab-case, at most 60 characters`);
@@ -494,12 +551,12 @@ export abstract class FileTicketProvider implements TicketProvider {
     return this.viewWith(file, { status: 'Pending' });
   }
 
-  async amend(key: string, input: unknown): Promise<TicketView> {
+  async amend(key: string, input: unknown): Promise<AmendedTicket> {
     const draft = this.parseDraft(input);
     const files = this.files();
     const file = this.must(key, files);
     const before: TicketFile = { ...file, doc: structuredClone(file.doc) };
-    const links = this.checkLinks(draft, file.key);
+    const { links, warnings } = this.checkLinks(draft, file.key);
     this.assertNoCycle(file.key, links.depends_on, files);
     const sections = { ...draft.sections };
     this.normalizeSubTasks(sections, subTaskRows(before.doc));
@@ -511,7 +568,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     this.validate(file, true);
     await this.publish(file, before);
     this.save(file);
-    return this.view(file);
+    return { ...(await this.view(file)), warnings };
   }
 
   async addDependencies(key: string, deps: string[]): Promise<TicketView> {

@@ -6,6 +6,8 @@ import {
   Created,
   Approver,
   DocumentStatus,
+  documentLinks,
+  mayNameReplacement,
   OTHER_DIAGRAMS,
   diagram,
   filled,
@@ -47,7 +49,7 @@ export const adrFull = (mode: Mode) => {
       ...Approver,
       open_questions: z.number().int().min(0),
       derived_from: z.array(artifactRef('HLD', 'PRD', 'FDD')).min(1),
-      superseded_by: artifactRef('ADR').nullable(),
+      ...documentLinks('ADR'),
     })
     .strict();
 
@@ -120,14 +122,11 @@ export const adrFull = (mode: Mode) => {
           path: ['frontMatter', 'open_questions'],
           message: 'must equal the number of rows in Open Questions',
         });
-      if (
-        doc.frontMatter.superseded_by !== null &&
-        !['approved', 'deprecated'].includes(doc.frontMatter.status)
-      )
+      if (doc.frontMatter.superseded_by !== null && !mayNameReplacement(doc.frontMatter.status))
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['frontMatter', 'superseded_by'],
-          message: 'only an approved or deprecated ADR names a replacement',
+          message: 'only an ADR in force or superseded names a replacement',
         });
       const {
         consideredOptions: options,

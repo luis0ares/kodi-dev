@@ -40,6 +40,11 @@ export interface TicketView extends TicketRef {
   sections: Record<string, unknown>;
 }
 
+/** A ticket after an edit, with what the human should know about what it kept. */
+export interface AmendedTicket extends TicketView {
+  warnings: string[];
+}
+
 /**
  * One iteration/sprint on a board that supports them (azure only).
  * `id` is the provider-native identifier — Azure's full iteration path
@@ -116,8 +121,11 @@ export interface TicketProvider {
   setStatus(key: string, status: TicketStatus, approver?: ApproverFields): Promise<TicketView>;
   /** Move a ticket to In progress and, on azure, assign it to whoever runs it. */
   start(key: string): Promise<TicketView>;
-  /** Replace a ticket's content from a JSON draft; sub tasks keep their status by ID. */
-  amend(key: string, draft: unknown): Promise<TicketView>;
+  /**
+   * Replace a ticket's content from a JSON draft; sub tasks keep their status by ID. A
+   * source that left force stays when the ticket already cited it, with a warning.
+   */
+  amend(key: string, draft: unknown): Promise<AmendedTicket>;
   /** Add dependencies to a ticket. */
   addDependencies(key: string, deps: string[]): Promise<TicketView>;
   /** Record a pull request on a ticket. */

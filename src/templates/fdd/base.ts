@@ -8,6 +8,8 @@ import {
   Created,
   Approver,
   DocumentStatus,
+  documentLinks,
+  mayNameReplacement,
   OTHER_DIAGRAMS,
   diagram,
   unique,
@@ -76,11 +78,7 @@ export const fddBase = <T extends FddType>(mode: Mode, type: T) => {
       open_questions: z.number().int().min(0),
       derived_from: z.array(artifactRef('PRD')).min(1),
       related_adrs: z.array(artifactRef('ADR')),
-      /**
-       * The FDD that replaces this one. Written by the CLI when a replacement is
-       * named; this FDD becomes deprecated when that one is approved. Empty until then.
-       */
-      superseded_by: artifactRef('FDD').nullable(),
+      ...documentLinks('FDD'),
     })
     .strict();
 
@@ -164,11 +162,11 @@ export const fddBase = <T extends FddType>(mode: Mode, type: T) => {
             message: 'must equal the number of rows in Open Questions',
           });
         const by = doc.frontMatter.superseded_by;
-        if (by !== null && !['approved', 'deprecated'].includes(doc.frontMatter.status))
+        if (by !== null && !mayNameReplacement(doc.frontMatter.status))
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['frontMatter', 'superseded_by'],
-            message: 'only an approved or deprecated FDD names a replacement',
+            message: 'only an FDD in force or superseded names a replacement',
           });
         const {
           functionalRequirements: fr,

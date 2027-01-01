@@ -1,3 +1,5 @@
+import { relative } from 'node:path';
+import { findProjectRoot } from '../config.js';
 import { readBlocks, table } from '../templates/markdown.js';
 import {
   defOf,
@@ -9,6 +11,7 @@ import {
   type SpecIndex,
 } from './artifacts.js';
 import { Refused } from './lifecycle.js';
+import { correctionsOf } from './links.js';
 import { sectionText, subBlocks } from './sections.js';
 import { parseId } from './store.js';
 
@@ -62,11 +65,22 @@ function cite(a: SpecArtifact, headings: string[], anchor: string): string | und
   return pieces.length ? pieces.join('\n\n') : undefined;
 }
 
+/** One line per correction in force of an amended document, each before its own corrections. */
+function correctionLines(index: SpecIndex, a: SpecArtifact): string[] {
+  if (statusOf(a) !== 'amended') return [];
+  const project = findProjectRoot(index.root);
+  return correctionsOf(index, a).map(
+    (c) =>
+      `Corrected by: ${c.id} — ${nameOf(c)} (${relative(project, c.path)}). Read it with this ` +
+      'document; where they differ, the correction holds.',
+  );
+}
+
 /**
  * What the build of a ticket needs to read: the whole ticket, then, from each
  * artifact it points to, only what it cites. An ADR gives its decision; a PRD or FDD
- * gives the requirements and sections the ticket names as `PRD-0003#FR-02`. Never a
- * whole document.
+ * gives the requirements and sections the ticket names as `PRD-0003#FR-02`. An amended
+ * one also names its corrections. Never a whole document.
  */
 export function ticketContext(index: SpecIndex, ticket: SpecArtifact): string {
   if (ticket.kind !== 'ticket') throw new Refused(`${ticket.id} is not a ticket`);
@@ -80,6 +94,7 @@ export function ticketContext(index: SpecIndex, ticket: SpecArtifact): string {
     const def = defOf(a, index.provider);
     const head = `## ${a.id} — ${nameOf(a)} (${a.kind} ${typeOf(a)}, ${statusOf(a)})`;
     const headings = def ? Object.values(def.headings) : [];
+    const corrections = correctionLines(index, a);
     const parts: string[] = [];
     if (a.kind === 'adr') {
       const heading = DECISION_HEADING[typeOf(a)];
@@ -91,7 +106,8 @@ export function ticketContext(index: SpecIndex, ticket: SpecArtifact): string {
       parts.push(`### ${a.id}#${anchor}\n\n${text ?? '(not found in the document)'}`);
     }
     if (!parts.length) parts.push('(the ticket cites no part of this document)');
-    out.push([head, ...parts].join('\n\n'));
+    const top = corrections.length ? [head, corrections.join('\n')] : [head];
+    out.push([...top, ...parts].join('\n\n'));
   }
   return out.join('\n\n---\n\n') + '\n';
 }

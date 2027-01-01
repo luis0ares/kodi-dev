@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gitAuthor, registerSpecCommand } from '../src/commands/spec.js';
@@ -218,14 +218,163 @@ describe('kodi spec, from the command line', () => {
     await expect(spec('supersede', 'ADR-0001', '--by', 'ADR-0002', '--force')).rejects.toThrow(
       /unknown option/,
     );
+    expect((await spec('amend', 'ADR-0001')).stderr).toBe(
+      'amend needs --by <ID of the correction>\n',
+    );
+    expect((await spec('amend', 'ADR-0001', '--cancel')).code).toBe(1);
     expect((await spec('set-status', 'HLD-0001', 'deprecated')).stderr).toContain(
       'cannot move to "deprecated"',
+    );
+  });
+
+  it('no command that a human decides has an option that stands in for the token', () => {
+    const options = (name: string) =>
+      specCommand()
+        .commands.find((c) => c.name() === name)!
+        .options.map((o) => o.long);
+    expect(options('deprecate')).toEqual(['--reason', '--json']);
+    expect(options('supersede')).toEqual(['--by', '--cancel', '--json']);
+    expect(options('amend')).toEqual(['--by', '--cancel', '--json']);
+  });
+
+  it('the help of amend tells it apart from the command that edits a ticket', () => {
+    const amend = specCommand().commands.find((c) => c.name() === 'amend')!;
+    expect(amend.helpInformation().replace(/\s+/g, ' ')).toContain(
+      'Not kodi tickets amend, which edits the content of a ticket',
     );
   });
 
   it('needs a git identity to sign an artifact', () => {
     expect(() => gitAuthor(dir, () => '')).toThrow(/set user.name and user.email/);
     expect(gitAuthor(dir)).toBe('t <t@example.com>');
+  });
+});
+
+describe('replacing, correcting and deprecating, from the command line', () => {
+  let p: ReturnType<typeof specProject>;
+  let cwd: string;
+  let prd: string;
+  let printed: { stdout: string; stderr: string };
+  beforeEach(() => {
+    p = specProject();
+    const hld = p.approvedHld();
+    prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
+    p.approve(prd);
+    cwd = process.cwd();
+    process.chdir(p.dir);
+    for (const stream of ['stdout', 'stderr'] as const) {
+      vi.spyOn(process[stream], 'write').mockImplementation((chunk) => {
+        printed[stream] += String(chunk);
+        return true;
+      });
+    }
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.chdir(cwd);
+    rmSync(p.dir, { recursive: true, force: true });
+  });
+  async function spec(...args: string[]) {
+    printed = { stdout: '', stderr: '' };
+    process.exitCode = 0;
+    const program = new Command().exitOverride();
+    registerSpecCommand(program);
+    await program.parseAsync(['node', 'kodi', 'spec', ...args]);
+    const code = process.exitCode;
+    process.exitCode = 0;
+    return { ...printed, code };
+  }
+  const ready = (name: string) => {
+    const id = p.sibling(prd, name);
+    p.fill(id);
+    return id;
+  };
+
+  it('shows in get what the answer would reach, and in set-status what it changed', async () => {
+    const correction = ready('Correction');
+    expect((await spec('amend', prd, '--by', correction)).stdout).toBe(
+      `${prd} will be corrected by ${correction}: it stays approved until ${correction} is approved\n`,
+    );
+    expect((await spec('get', correction)).stdout).toMatch(new RegExp(`\ncorrects: ${prd}\n$`));
+    await spec('set-status', correction, 'review');
+    p.grant(correction, 'approve');
+    expect((await spec('set-status', correction, 'approved')).stdout).toBe(
+      `${correction} → approved\n${prd} → amended, corrected by ${correction}\n`,
+    );
+    expect((await spec('get', prd)).stdout).toMatch(new RegExp(`\ntakes along: ${correction}\n$`));
+
+    const next = ready('Opt-in v2');
+    expect((await spec('supersede', prd, '--by', next)).stdout).toBe(
+      `${prd} will be superseded by ${next}: it stays amended until ${next} is approved\n`,
+    );
+    expect(JSON.parse((await spec('get', next, '--json')).stdout)).toMatchObject({
+      replaces: [prd],
+      takesAlong: [correction],
+    });
+    await spec('set-status', next, 'review');
+    p.grant(next, 'approve');
+    expect(JSON.parse((await spec('set-status', next, 'approved', '--json')).stdout)).toEqual({
+      id: next,
+      status: 'approved',
+      superseded: [prd, correction],
+      amended: [],
+    });
+    const got = JSON.parse((await spec('get', next, '--json')).stdout);
+    expect(Object.keys(got)).toEqual(['path', 'frontMatter']);
+
+    const listed = await spec('ready', 'HLD-0001');
+    expect(listed.code).toBe(0);
+    expect(listed.stdout).toContain(`left out: superseded by ${next}`);
+  });
+
+  it('withdraws what it named', async () => {
+    const other = ready('Other');
+    await spec('amend', prd, '--by', other);
+    expect((await spec('amend', prd, '--by', other, '--cancel')).stdout).toBe(
+      `${prd}: correction ${other} withdrawn, still approved\n`,
+    );
+    await spec('supersede', prd, '--by', other);
+    expect((await spec('supersede', prd, '--cancel')).stdout).toBe(
+      `${prd}: replacement withdrawn, still approved\n`,
+    );
+  });
+
+  it('deprecates with a reason, listing what leaves and what stays', async () => {
+    const correction = p.correct(prd);
+    const child = p.create({ kind: 'prd', type: 'general', name: 'Child', from: [prd] });
+    p.approve(child);
+    expect((await spec('deprecate', prd)).stderr).toMatch(/^deprecate needs --reason/);
+    const refused = await spec('deprecate', prd, '--reason', 'Dropped');
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain(`${prd} needs the human's "Approve"`);
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Dropped');
+    expect((await spec('deprecate', prd, '--reason', 'Dropped')).stdout).toBe(
+      [
+        `${prd} → deprecated`,
+        `${correction} → deprecated, with ${prd}`,
+        'Still in force, and derived from what was deprecated; decide about each one:',
+        `${child}  approved  Child`,
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('says what became of the document a deprecated correction corrected', async () => {
+    const correction = p.correct(prd);
+    grantApproval(p.dir, correction, 'deprecate', new Date(), 'Wrong');
+    expect((await spec('deprecate', correction, '--reason', 'Wrong')).stdout).toBe(
+      `${correction} → deprecated\n${prd} → approved, no longer corrected by ${correction}\n`,
+    );
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Dropped');
+    expect(
+      JSON.parse((await spec('deprecate', prd, '--reason', 'Dropped', '--json')).stdout),
+    ).toEqual({
+      id: prd,
+      status: 'deprecated',
+      deprecated_reason: 'Dropped',
+      deprecated: [],
+      still_in_force: [],
+    });
   });
 });
 
@@ -298,6 +447,25 @@ describe('the context of a ticket', () => {
     expect(fromFdd).toContain('### FDD-0001#UC-09\n\n(not found in the document)');
     expect(fromAdr).toContain('### Decision\n\n- We will use the existing job queue');
     expect(fromAdr).not.toContain('Consequences');
+  });
+
+  it('names the corrections of an amended document, each before its own', () => {
+    const hld = p.approvedHld();
+    const prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
+    p.approve(prd);
+    const first = p.correct(prd);
+    const second = p.correct(prd);
+    const nested = p.correct(first);
+    ticket(hld, { id: 'TASK-0001', derived_from: [prd], related_adrs: [], depends_on: [] }, {});
+    const index = loadIndex(p.root);
+    const line = (id: string, of: string) =>
+      `Corrected by: ${id} — Corrects ${of} (${relative(p.dir, p.get(id).path)}). Read it with ` +
+      'this document; where they differ, the correction holds.';
+    expect(ticketContext(index, mustGet(index, 'TASK-0001'))).toContain(
+      `## ${prd} — Opt-in (prd general, amended)\n\n` +
+        [line(first, prd), line(nested, first), line(second, prd)].join('\n') +
+        '\n\n(the ticket cites no part',
+    );
   });
 
   it('says so when the ticket points at a document and cites no part of it', () => {

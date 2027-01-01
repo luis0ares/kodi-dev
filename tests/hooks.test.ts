@@ -23,8 +23,8 @@ import {
   guardAdr,
   guardApproval,
   guardPush,
-  isApproved,
   parsePushes,
+  statusIn,
   stopGate,
   type HookInput,
 } from '../src/hooks.js';
@@ -135,17 +135,23 @@ describe('guard-adr', () => {
     writeFileSync(join(adrs(), 'adr-0002-queue.md'), adr('review'));
   });
 
-  it('refuses an edit to an approved ADR, and says how a decision changes', () => {
+  it.each(['approved', 'amended'])('refuses an edit to an ADR that is %s, and says how', (is) => {
+    writeFileSync(join(adrs(), 'adr-0001-ledger.md'), adr(is));
     const res = guardAdr(edit(join(adrs(), 'adr-0001-ledger.md')));
     expect(res.code).toBe(2);
     expect(res.stderr).toContain(
-      'docs/hld/0001-billing/adrs/adr-0001-ledger.md is an approved ADR',
+      `docs/hld/0001-billing/adrs/adr-0001-ledger.md is an ADR in force (${is})`,
     );
+    expect(res.stderr).toContain('kodi spec amend');
     expect(res.stderr).toContain('kodi spec supersede');
     expect(guardAdr({ cwd: adrs(), tool_input: { file_path: 'adr-0001-ledger.md' } }).code).toBe(2);
   });
 
-  it('allows an ADR not yet approved, a new ADR and any other file', () => {
+  it('allows an ADR not in force, a new ADR and any other file', () => {
+    for (const is of ['superseded', 'deprecated']) {
+      writeFileSync(join(adrs(), 'adr-0004-old.md'), adr(is));
+      expect(guardAdr(edit(join(adrs(), 'adr-0004-old.md'))).code).toBe(0);
+    }
     expect(guardAdr(edit(join(adrs(), 'adr-0002-queue.md'))).code).toBe(0);
     expect(guardAdr(edit(join(adrs(), 'adr-0003-new.md'))).code).toBe(0);
     expect(guardAdr(edit(join(dir, 'CLAUDE.md'))).code).toBe(0);
@@ -171,14 +177,14 @@ describe('guard-adr', () => {
   });
 
   it.each([
-    ['---\nstatus: approved\n---\n', true],
-    ['---\nid: ADR-0001\nstatus: approved\nauthor: A <a@b.co>\n---\n# T\n', true],
-    ['---\nstatus: review\n---\n', false],
-    ['---\nstatus: deprecated\n---\n', false],
-    ['# T\n\nstatus: approved\n', false],
-    ['---\nname: x\n---\n\nstatus: approved\n', false],
-  ])('reads %j as approved: %s', (text, approved) => {
-    expect(isApproved(text)).toBe(approved);
+    ['---\nstatus: approved\n---\n', 'approved'],
+    ['---\nid: ADR-0001\nstatus: amended\nauthor: A <a@b.co>\n---\n# T\n', 'amended'],
+    ['---\r\nstatus: review\r\n---\r\n', 'review'],
+    ['---\nstatus:\nauthor: A\n---\n', ''],
+    ['# T\n\nstatus: approved\n', ''],
+    ['---\nname: x\n---\n\nstatus: approved\n', ''],
+  ])('reads the status of %j as %j', (text, status) => {
+    expect(statusIn(text)).toBe(status);
   });
 });
 
@@ -383,6 +389,12 @@ describe('approval hook', () => {
       expect(tokens()).toEqual([]);
     },
   );
+
+  it('records no usable approval for a deprecation that shows no reason', () => {
+    const labels = ['Approve', 'Change it', 'Not now (Recommended)'];
+    approvalHook(answered('Approve', asking('deprecate', 'PRD-0001', labels)), { now });
+    expect(checkApproval(project.dir, 'PRD-0001', 'deprecate', { now }).ok).toBe(false);
+  });
 
   it('approves a reopen only on "Reopen", and "Reopen" approves nothing else', () => {
     approvalHook(answered('Reopen', asking('reopen', 'HLD-0001', ['Reopen', 'Not now'])), { now });

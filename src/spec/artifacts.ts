@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { loadBoardConfig } from '../config.js';
+import { isInForce } from '../templates/artifact.js';
 import { splitFrontMatter } from '../templates/markdown.js';
 import { parseArtifact, type ParsedArtifact } from '../templates/parse.js';
 import { templateDef, typesOf, type TemplateDef } from '../templates/registry.js';
@@ -13,6 +14,11 @@ import { parseId, scanArtifacts, type SpecKind, type SpecLocation } from './stor
 export interface SpecArtifact extends SpecLocation {
   text: string;
   /** The front matter as YAML read it; empty when the block is missing or broken. */
+  stored: Record<string, unknown>;
+  /**
+   * The front matter every command reads: what is stored, except in a document not
+   * migrated yet, which reads as the migration would leave it.
+   */
   frontMatter: Record<string, unknown>;
 }
 
@@ -39,7 +45,62 @@ function readFrontMatter(text: string): Record<string, unknown> {
 
 export function readArtifact(loc: SpecLocation): SpecArtifact {
   const text = readFileSync(loc.path, 'utf-8');
-  return { ...loc, text, frontMatter: readFrontMatter(text) };
+  const stored = readFrontMatter(text);
+  return { ...loc, text, stored, frontMatter: stored };
+}
+
+/** The kinds of document that are replaced, corrected and deprecated. */
+export const REPLACEABLE: readonly SpecKind[] = ['prd', 'fdd', 'adr'];
+
+/** The one ID a front matter field holds; undefined when it is empty or not an ID. */
+export function idOf(a: SpecArtifact, field: string): string | undefined {
+  const value = a.frontMatter[field];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/**
+ * Read documents written before `superseded` and `supersedes` existed in the shape they
+ * have now: a deprecated one that names its replacement is superseded, and a
+ * replacement with no `supersedes` lists the documents that name it.
+ */
+function readAsMigrated(all: SpecArtifact[], byId: Map<string, SpecArtifact>): void {
+  const replacementOf = (a: SpecArtifact): SpecArtifact | undefined => {
+    const by = byId.get(idOf(a, 'superseded_by') ?? '');
+    return by && by.kind === a.kind && REPLACEABLE.includes(a.kind) ? by : undefined;
+  };
+  const leadsBack = (a: SpecArtifact): boolean => {
+    const seen = new Set<string>();
+    let at = replacementOf(a);
+    while (at && !seen.has(at.id)) {
+      if (at.id === a.id) return true;
+      seen.add(at.id);
+      at = replacementOf(at);
+    }
+    return false;
+  };
+  const replaced = new Map<string, string[]>();
+  for (const a of all) {
+    const by = replacementOf(a);
+    if (!by || leadsBack(a)) continue;
+    replaced.set(by.id, [...(replaced.get(by.id) ?? []), a.id]);
+    if (a.stored.status === 'deprecated') {
+      a.frontMatter = { ...a.frontMatter, status: 'superseded' };
+    }
+  }
+  for (const [id, olds] of replaced) {
+    const by = byId.get(id)!;
+    if ('supersedes' in by.stored) continue;
+    by.frontMatter = Object.fromEntries(
+      Object.entries(by.frontMatter).flatMap(([key, value]) =>
+        key === 'superseded_by'
+          ? [
+              [key, value],
+              ['supersedes', olds.sort()],
+            ]
+          : [[key, value]],
+      ),
+    );
+  }
 }
 
 /** The board provider of the project that owns the HLD root; local when unreadable. */
@@ -55,6 +116,7 @@ function providerOf(root: string): Provider {
 export function loadIndex(root: string): SpecIndex {
   const all = scanArtifacts(root).map(readArtifact);
   const byId = new Map(all.map((a) => [a.id, a]));
+  readAsMigrated(all, byId);
   return {
     root,
     provider: providerOf(root),
@@ -77,6 +139,8 @@ export function mustGet(index: SpecIndex, ref: string): SpecArtifact {
 
 export const statusOf = (a: SpecArtifact): string =>
   typeof a.frontMatter.status === 'string' ? a.frontMatter.status : '';
+/** Whether a PRD, FDD or ADR is in force: approved, or amended by a correction. */
+export const inForce = (a: SpecArtifact): boolean => isInForce(statusOf(a));
 export const typeOf = (a: SpecArtifact): string =>
   typeof a.frontMatter.type === 'string' ? a.frontMatter.type : '';
 export const nameOf = (a: SpecArtifact): string =>
@@ -100,18 +164,40 @@ export function parseOf(a: SpecArtifact, def: TemplateDef): ParsedArtifact {
   return parseArtifact(a.text, def);
 }
 
+/** The text of an artifact with another front matter, its body byte for byte. */
+export function withFrontMatter(
+  a: SpecArtifact,
+  def: TemplateDef,
+  frontMatter: Record<string, unknown>,
+): string {
+  const block = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)?/.exec(a.text)?.[0] ?? '';
+  const rendered = renderFrontMatter(frontMatter, def.frontMatterFields);
+  return (
+    (block.includes('\r\n') ? rendered.replace(/\n/g, '\r\n') : rendered) +
+    a.text.slice(block.length)
+  );
+}
+
+/** Record on `a` the text and front matter its file now has. */
+export function markWritten(
+  a: SpecArtifact,
+  text: string,
+  frontMatter: Record<string, unknown>,
+): void {
+  a.text = text;
+  a.stored = frontMatter;
+  a.frontMatter = frontMatter;
+}
+
 /** Replace the front matter block of a file, leaving its body byte for byte. */
 export function writeFrontMatter(
   a: SpecArtifact,
   def: TemplateDef,
   frontMatter: Record<string, unknown>,
 ): void {
-  const split = splitFrontMatter(a.text);
-  const body = split ? split.body : a.text;
-  const next = renderFrontMatter(frontMatter, def.frontMatterFields) + body;
+  const next = withFrontMatter(a, def, frontMatter);
   writeFileAtomic(a.path, next);
-  a.text = next;
-  a.frontMatter = frontMatter;
+  markWritten(a, next, frontMatter);
 }
 
 /** The kinds of document `kodi spec` creates and moves through the document statuses. */

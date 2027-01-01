@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { APPROVER_FIELDS, type Mode } from './artifact.js';
+import { APPROVER_FIELDS, OPTIONAL_LINK_FIELDS, type Mode } from './artifact.js';
 import { ADR_FULL_HEADINGS, ADR_FULL_LAYOUT, adrFull } from './adr/full.js';
 import {
   ADR_LIGHTWEIGHT_HEADINGS,
@@ -67,8 +67,9 @@ const COMMON_FIELDS = [
   'open_questions',
 ];
 const LINKED_FIELDS = [...COMMON_FIELDS, 'derived_from', 'related_adrs'];
-const ADR_FIELDS = [...COMMON_FIELDS, 'derived_from', 'superseded_by'];
-const REPLACEABLE_FIELDS = [...LINKED_FIELDS, 'superseded_by'];
+const REPLACEMENT_FIELDS = ['superseded_by', ...OPTIONAL_LINK_FIELDS];
+const ADR_FIELDS = [...COMMON_FIELDS, 'derived_from', ...REPLACEMENT_FIELDS];
+const REPLACEABLE_FIELDS = [...LINKED_FIELDS, ...REPLACEMENT_FIELDS];
 
 type Entry = Omit<TemplateDef, 'artifact' | 'type' | 'template' | 'frontMatterFields'>;
 
@@ -168,8 +169,9 @@ export function templateDef(
     // Both HLD types share one template file.
     template: artifact === 'hld' ? 'hld/hld.md' : `${artifact}/${type}.md`,
     frontMatterFields: FRONT_MATTER_FIELDS[artifact],
-    // Written on approval and removed on reopen, so a document may leave them out.
-    optionalFrontMatterFields: APPROVER_FIELDS,
+    // Each is there only once a command has something to write in it.
+    optionalFrontMatterFields:
+      artifact === 'hld' ? APPROVER_FIELDS : [...APPROVER_FIELDS, ...OPTIONAL_LINK_FIELDS],
     ...entry,
   };
 }

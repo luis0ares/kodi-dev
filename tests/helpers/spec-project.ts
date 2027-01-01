@@ -11,7 +11,9 @@ import {
 } from '../../src/spec/artifacts.js';
 import type { ApprovalAction } from '../../src/approval.js';
 import {
+  amend,
   createDocument,
+  deprecate as deprecateDocument,
   setStatus,
   supersede,
   type NewDocument,
@@ -97,22 +99,37 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
     human(id, 'approved');
   };
 
-  /**
-   * Deprecate an approved PRD, FDD or ADR the only way it can be: create a replacement
-   * of the same kind and type, from the same origins, name it, and approve it. Returns
-   * the replacement's ID.
-   */
-  const deprecate = (id: string): string => {
-    const old = get(id);
-    const by = create({
-      kind: old.kind as NewDocument['kind'],
-      type: String(old.frontMatter.type),
-      name: `Replaces ${id}`,
-      from: old.frontMatter.derived_from as string[],
+  /** A draft of the same kind, type and origins as `id`; returns its ID. */
+  const sibling = (id: string, name: string): string => {
+    const a = get(id);
+    return create({
+      kind: a.kind as NewDocument['kind'],
+      type: String(a.frontMatter.type),
+      name,
+      from: a.frontMatter.derived_from as string[],
     });
+  };
+
+  /** Replace a document in force with a new one, named and approved. Returns the new ID. */
+  const replace = (id: string): string => {
+    const by = sibling(id, `Replaces ${id}`);
     supersede(index(), get(id), get(by));
     approve(by);
     return by;
+  };
+
+  /** Correct a document in force with a new one, named and approved. Returns the new ID. */
+  const correct = (id: string): string => {
+    const by = sibling(id, `Corrects ${id}`);
+    amend(index(), get(id), get(by));
+    approve(by);
+    return by;
+  };
+
+  /** Deprecate a document in force, as the session does once the human approved the reason. */
+  const deprecate = (id: string, reason = 'The feature was dropped') => {
+    grantApproval(dir, id, 'deprecate', new Date(), reason);
+    return deprecateDocument(index(), get(id), reason);
   };
 
   /** An approved HLD; returns its ID. */
@@ -135,6 +152,9 @@ export function specProject(provider: 'local' | 'azure' = 'local') {
     grant,
     human,
     approve,
+    sibling,
+    replace,
+    correct,
     deprecate,
     approvedHld,
     read,

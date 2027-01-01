@@ -1,20 +1,24 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listOf, statusOf } from '../src/spec/artifacts.js';
 import { currentDerivedRows } from '../src/spec/chain.js';
 import { formatCreated } from '../src/spec/dates.js';
 import {
+  amend,
+  cancelAmend,
   changeLinks,
+  deprecate,
   readiness,
   setStatus,
   slugify,
   supersede,
   cancelSupersede,
 } from '../src/spec/lifecycle.js';
+import { correctionsOf, reachOf } from '../src/spec/links.js';
 import { hasComment } from '../src/templates/markdown.js';
-import { hasApproval } from './helpers/approval-project.js';
+import { grantApproval, hasApproval } from './helpers/approval-project.js';
 import { APPROVER, AUTHOR, specProject } from './helpers/spec-project.js';
 
 let p: ReturnType<typeof specProject>;
@@ -147,13 +151,15 @@ describe('creation gates', () => {
     ).toThrow(/--link-back is for an ADR/);
   });
 
-  it('refuses an FDD until its PRD is approved', () => {
+  it('refuses an FDD until its PRD is in force', () => {
     const hld = p.approvedHld();
     const prd = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] });
     expect(() => p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] })).toThrow(
-      /PRD-0001 is draft; an FDD needs its PRD approved/,
+      /PRD-0001 is draft; an FDD needs its PRD in force \(approved or amended\)/,
     );
     p.approve(prd);
+    p.correct(prd);
+    expect(status(prd)).toBe('amended');
     const fdd = p.create({ kind: 'fdd', type: 'integration', name: 'SMS gateway', from: [prd] });
     expect(p.get(fdd).path).toContain(join('fdds', 'fdd-0001-sms-gateway.md'));
   });
@@ -313,27 +319,27 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     expect(() => p.human(prd, 'approved')).toThrow(/SEC-04.*TBD/s);
   });
 
-  it('is deprecated only when its replacement is approved, and that is final', () => {
-    p.fill(prd);
-    move(prd, 'review');
-    p.human(prd, 'approved');
-    expect(() => move(prd, 'deprecated')).toThrow(
-      /becomes deprecated when the artifact that replaces it is approved.*kodi spec supersede PRD-0001 --by/,
+  it('reaches superseded, amended and deprecated by other commands, and never leaves the final ones', () => {
+    p.approve(prd);
+    expect(() => move(prd, 'superseded')).toThrow(
+      /becomes superseded when its replacement is approved. Name it: kodi spec supersede PRD-0001 --by/,
     );
-    const by = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in v2', from: [hld] });
-    expect(supersede(p.index(), p.get(prd), p.get(by)).deprecated).toBe(false);
-    expect(p.get(prd).frontMatter).toMatchObject({ status: 'approved', superseded_by: by });
-    p.fill(by);
-    move(by, 'review');
-    expect(status(prd)).toBe('approved');
-    p.human(by, 'approved');
-    expect(p.get(prd).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: by });
-    for (const to of ['draft', 'review', 'approved']) {
-      expect(() => p.human(prd, to)).toThrow(/deprecated is final/);
+    expect(() => move(prd, 'amended')).toThrow(
+      /becomes amended when its correction is approved. Name it: kodi spec amend PRD-0001 --by/,
+    );
+    expect(() => move(prd, 'deprecated')).toThrow(
+      'PRD-0001 is deprecated with: kodi spec deprecate PRD-0001 --reason "<why>"',
+    );
+    expect(() => move(prd, 'draft')).toThrow(/A document in force is replaced/);
+    const by = p.replace(prd);
+    p.deprecate(by);
+    for (const to of ['draft', 'review', 'approved', 'amended', 'deprecated', 'superseded']) {
+      expect(() => move(prd, to)).toThrow(/superseded is final/);
+      expect(() => move(by, to)).toThrow(/deprecated is final/);
     }
   });
 
-  it('holds an FDD until the PRD it derives from and its ADRs are approved', () => {
+  it('holds an FDD until the PRD it derives from and its ADRs are in force', () => {
     p.approve(prd);
     const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
     const adr = p.create({
@@ -349,8 +355,15 @@ describe('the status of a PRD, an FDD or an ADR', () => {
     move(fdd, 'review');
     expect(() => p.human(fdd, 'approved')).toThrow(/before ADR-0001 \(draft\)/);
     p.approve(adr);
-    p.deprecate(prd);
-    expect(() => p.human(fdd, 'approved')).toThrow(/before PRD-0001 \(deprecated\)/);
+    p.correct(adr);
+    p.correct(prd);
+    p.human(fdd, 'approved');
+    expect(status(fdd)).toBe('approved');
+    const later = p.sibling(fdd, 'Later flow');
+    p.fill(later, { functionalRequirements: [{ id: 'FR-01', requirement: 'Opt in' }] });
+    move(later, 'review');
+    p.replace(prd);
+    expect(() => p.human(later, 'approved')).toThrow(/before PRD-0001 \(superseded\)/);
   });
 
   it('refuses a status that does not exist', () => {
@@ -499,100 +512,542 @@ describe('links', () => {
     );
   });
 
-  it('refuses to relink an approved ADR', () => {
+  it('refuses to relink an ADR in force', () => {
     const hld = p.approvedHld();
     const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
     p.approve(adr);
     expect(() => changeLinks(p.index(), p.get(adr), { from: [hld] })).toThrow(
-      /an approved ADR is not edited/,
+      'ADR-0001 is approved: an ADR in force is not edited, only replaced or corrected',
+    );
+    p.correct(adr);
+    expect(() => changeLinks(p.index(), p.get(adr), { from: [hld] })).toThrow(/is amended: an ADR/);
+  });
+});
+
+/** An approved HLD and one approved PRD of the general type under it. */
+function approvedPrd(): { hld: string; prd: string } {
+  const hld = p.approvedHld();
+  const prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
+  p.approve(prd);
+  return { hld, prd };
+}
+const fm = (id: string) => p.get(id).frontMatter;
+const ids = (docs: Array<{ id: string }>) => docs.map((d) => d.id);
+const nameReplacement = (old: string, by: string) => supersede(p.index(), p.get(old), p.get(by));
+const nameCorrection = (corrected: string, by: string) =>
+  amend(p.index(), p.get(corrected), p.get(by));
+/** A draft filled and in review, ready for the human. */
+function reviewed(id: string, name: string): string {
+  const by = p.sibling(id, name);
+  p.fill(by);
+  move(by, 'review');
+  return by;
+}
+
+describe('superseding', () => {
+  it('names the replacement on both without a human, and supersedes the old one on approval', () => {
+    const { prd } = approvedPrd();
+    const next = p.sibling(prd, 'Opt-in v2');
+    nameReplacement(prd, next);
+    expect(fm(prd)).toMatchObject({ status: 'approved', superseded_by: next });
+    expect(fm(next)).toMatchObject({ status: 'draft', supersedes: [prd] });
+    expect(p.read(next)).toMatch(/superseded_by:\nsupersedes:\n {2}- PRD-0001\n---/);
+    p.approve(next);
+    expect(fm(prd)).toMatchObject({
+      status: 'superseded',
+      superseded_by: next,
+      approved_by: APPROVER,
+    });
+    expect(fm(next)).toMatchObject({ status: 'approved', supersedes: [prd], superseded_by: null });
+    expect(() => nameReplacement(prd, p.sibling(prd, 'Third'))).toThrow(
+      'PRD-0001 is superseded; only a document in force (approved or amended) is superseded',
+    );
+  });
+
+  it('refuses a replacement that no longer waits for approval', () => {
+    const { prd } = approvedPrd();
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    expect(() => nameReplacement(prd, other)).toThrow(
+      `${other} is approved; a replacement is named before it is approved, so the human's ` +
+        'answer covers it',
+    );
+    p.deprecate(other);
+    expect(() => nameReplacement(prd, other)).toThrow(/is deprecated; a replacement is named/);
+  });
+
+  it('works for an FDD and an ADR too, and one document may replace several', () => {
+    const { hld, prd } = approvedPrd();
+    const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
+    p.approve(fdd);
+    p.replace(fdd);
+    expect(status(fdd)).toBe('superseded');
+    const adrs = ['Queue', 'Cron'].map((name) => {
+      const id = p.create({ kind: 'adr', type: 'lightweight', name, from: [hld] });
+      p.approve(id);
+      return id;
+    });
+    const by = p.sibling(adrs[0], 'One scheduler');
+    nameReplacement(adrs[1], by);
+    nameReplacement(adrs[0], by);
+    expect(fm(by).supersedes).toEqual(adrs);
+    expect(ids(reachOf(p.index(), p.get(by)).replaces)).toEqual(adrs);
+    p.approve(by);
+    expect(adrs.map(status)).toEqual(['superseded', 'superseded']);
+  });
+
+  it('withdraws a replacement that is not approved, on both, byte for byte', () => {
+    const { prd } = approvedPrd();
+    const next = p.sibling(prd, 'Opt-in v2');
+    const before = [p.read(prd), p.read(next)];
+    nameReplacement(prd, next);
+    cancelSupersede(p.index(), p.get(prd));
+    expect([p.read(prd), p.read(next)]).toEqual(before);
+    p.approve(next);
+    expect(status(prd)).toBe('approved');
+    expect(() => cancelSupersede(p.index(), p.get(prd))).toThrow(
+      'PRD-0001 has no replacement waiting for approval',
+    );
+  });
+
+  it('takes the place of the replacement named before, on both sides', () => {
+    const { prd } = approvedPrd();
+    const first = p.sibling(prd, 'First try');
+    const second = p.sibling(prd, 'Second try');
+    nameReplacement(prd, first);
+    nameReplacement(prd, second);
+    expect(fm(prd).superseded_by).toBe(second);
+    expect(fm(first)).not.toHaveProperty('supersedes');
+    expect(fm(second).supersedes).toEqual([prd]);
+  });
+
+  it('takes two different documents of one replaceable kind', () => {
+    const { hld, prd } = approvedPrd();
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    expect(() => nameReplacement(prd, prd)).toThrow('PRD-0001 cannot supersede itself');
+    expect(() => nameReplacement(prd, adr)).toThrow(
+      'PRD-0001 is replaced by an artifact of its own kind; ADR-0001 is not PRD',
+    );
+    expect(() => nameReplacement(hld, hld)).toThrow(
+      'HLD-0001 cannot be superseded: only a PRD, an FDD or an ADR can',
+    );
+    expect(() => nameReplacement(adr, p.sibling(adr, 'Other'))).toThrow(
+      'ADR-0001 is draft; only a document in force (approved or amended) is superseded',
+    );
+  });
+
+  it('takes the corrections along, and the corrections of those', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const c2 = p.correct(c1);
+    const c3 = p.correct(prd);
+    const next = reviewed(prd, 'Opt-in v2');
+    nameReplacement(prd, next);
+    const reach = reachOf(p.index(), p.get(next));
+    expect(ids(reach.replaces)).toEqual([prd]);
+    expect(ids(reach.takesAlong)).toEqual([c1, c2, c3]);
+    expect(reach.corrects).toEqual([]);
+    p.human(next, 'approved');
+    for (const id of [prd, c1, c2, c3]) {
+      expect(fm(id)).toMatchObject({ status: 'superseded', superseded_by: next });
+    }
+    // What corrected what stays recorded.
+    expect(fm(prd).amended_by).toEqual([c1, c3]);
+    expect(fm(c1)).toMatchObject({ amends: prd, amended_by: [c2] });
+    expect(fm(next).supersedes).toEqual([prd, c1, c2, c3]);
+  });
+
+  it('gives a replaced correction its place, and the corrected document stays amended', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const c2 = p.correct(prd);
+    const next = p.sibling(prd, 'Better correction');
+    nameReplacement(c1, next);
+    expect(ids(reachOf(p.index(), p.get(next)).corrects)).toEqual([prd]);
+    p.approve(next);
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [next, c2] });
+    expect(fm(next)).toMatchObject({ amends: prd, supersedes: [c1] });
+    expect(fm(c1)).toMatchObject({ status: 'superseded', superseded_by: next });
+    expect(fm(c1)).not.toHaveProperty('amends');
+  });
+
+  it('puts one correction in the place of two, its own place included', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const c2 = p.correct(prd);
+    const c3 = p.correct(prd);
+    const next = p.sibling(prd, 'One correction');
+    nameCorrection(prd, next);
+    nameReplacement(c2, next);
+    nameReplacement(c3, next);
+    p.approve(next);
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [c1, next] });
+  });
+
+  it('refuses a replacement that would correct two documents', () => {
+    const { prd } = approvedPrd();
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    const c1 = p.correct(prd);
+    const c2 = p.correct(other);
+    const next = p.sibling(prd, 'Both');
+    nameReplacement(c1, next);
+    expect(() => nameReplacement(c2, next)).toThrow(
+      `${next} cannot replace ${c2}: it would correct both ${prd} and ${other}`,
+    );
+    expect(() => nameCorrection(other, next)).toThrow(
+      `${next} cannot replace ${c1}: it would correct both ${prd} and ${other}`,
+    );
+    const own = p.sibling(prd, 'Corrects one');
+    nameCorrection(prd, own);
+    expect(() => nameReplacement(c2, own)).toThrow(/it would correct both/);
+  });
+
+  it('does not take out of force what something waiting still corrects or replaces', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const waiting = p.sibling(prd, 'Waiting correction');
+    nameCorrection(c1, waiting);
+    const next = reviewed(prd, 'Opt-in v2');
+    nameReplacement(prd, next);
+    expect(() => p.human(next, 'approved')).toThrow(
+      `${c1} cannot leave force while ${waiting} waits to correct it: approve it, or run ` +
+        `kodi spec amend ${c1} --by ${waiting} --cancel`,
+    );
+    expect(hasApproval(p.dir, next, 'approve')).toBe(true);
+    cancelAmend(p.index(), p.get(c1), p.get(waiting));
+    nameReplacement(c1, waiting);
+    expect(() => p.human(next, 'approved')).toThrow(
+      `${c1} cannot leave force while ${waiting} waits to replace it: approve it, or run ` +
+        `kodi spec supersede ${c1} --cancel`,
+    );
+    expect(status(prd)).toBe('amended');
+    cancelSupersede(p.index(), p.get(c1));
+    move(next, 'approved');
+    expect([prd, c1].map(status)).toEqual(['superseded', 'superseded']);
+  });
+});
+
+describe('correcting', () => {
+  it('names the correction on both without a human, and amends on its approval', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.sibling(prd, 'Correction');
+    nameCorrection(prd, c1);
+    expect(fm(prd)).toMatchObject({ status: 'approved', amended_by: [c1] });
+    expect(fm(c1)).toMatchObject({ status: 'draft', amends: prd });
+    p.approve(c1);
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [c1], approved_by: APPROVER });
+    expect(status(c1)).toBe('approved');
+    const c2 = p.correct(prd);
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [c1, c2] });
+    expect(ids(correctionsOf(p.index(), p.get(prd)))).toEqual([c1, c2]);
+  });
+
+  it('withdraws a correction that is not approved, on both, byte for byte', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.sibling(prd, 'Correction');
+    const before = [p.read(prd), p.read(c1)];
+    nameCorrection(prd, c1);
+    cancelAmend(p.index(), p.get(prd), p.get(c1));
+    expect([p.read(prd), p.read(c1)]).toEqual(before);
+    const refusal = `${c1} is not a correction of ${prd} waiting for approval`;
+    expect(() => cancelAmend(p.index(), p.get(prd), p.get(c1))).toThrow(refusal);
+    nameCorrection(prd, c1);
+    p.approve(c1);
+    expect(() => cancelAmend(p.index(), p.get(prd), p.get(c1))).toThrow(refusal);
+  });
+
+  it('keeps its links when it goes back to draft', () => {
+    const { prd } = approvedPrd();
+    const c1 = reviewed(prd, 'Correction');
+    nameCorrection(prd, c1);
+    move(c1, 'draft');
+    expect(fm(c1).amends).toBe(prd);
+  });
+
+  it('has one target, of its kind, in force, and is not also its replacement', () => {
+    const { hld, prd } = approvedPrd();
+    const other = p.sibling(prd, 'Other');
+    p.approve(other);
+    const c1 = p.sibling(prd, 'Correction');
+    nameCorrection(prd, c1);
+    expect(() => nameCorrection(other, c1)).toThrow(
+      `${c1} already corrects ${prd}; a correction has one target. Withdraw it first: ` +
+        `kodi spec amend ${prd} --by ${c1} --cancel`,
+    );
+    expect(() => nameReplacement(prd, c1)).toThrow(
+      `${c1} is named to correct ${prd}; it cannot also replace it`,
+    );
+    const next = p.sibling(prd, 'Replacement');
+    nameReplacement(prd, next);
+    expect(() => nameCorrection(prd, next)).toThrow(
+      `${next} is named to replace ${prd}; it cannot also correct it`,
+    );
+    expect(() => nameCorrection(prd, prd)).toThrow(`${prd} cannot correct itself`);
+    expect(() => nameCorrection(prd, other)).toThrow(
+      `${other} is approved; a correction is named before it is approved`,
+    );
+    expect(() => nameCorrection(c1, next)).toThrow(
+      `${c1} is draft; only a document in force (approved or amended) is corrected`,
+    );
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
+    expect(() => nameCorrection(prd, adr)).toThrow(/is corrected by an artifact of its own kind/);
+    expect(() => nameCorrection(hld, hld)).toThrow(
+      'HLD-0001 cannot be corrected: only a PRD, an FDD or an ADR can',
     );
   });
 });
 
-describe('superseding', () => {
-  it('names the replacement without a human, and deprecates the old one on its approval', () => {
-    const hld = p.approvedHld();
-    const old = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
-    const next = p.create({ kind: 'adr', type: 'full', name: 'Broker', from: [hld] });
-    p.approve(old);
-    const named = supersede(p.index(), p.get(old), p.get(next));
-    expect(named.deprecated).toBe(false);
-    expect(p.get(old).frontMatter).toMatchObject({ status: 'approved', superseded_by: next });
-    p.approve(next);
-    expect(p.get(old).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: next });
-    expect(() => supersede(p.index(), p.get(old), p.get(next))).toThrow(
-      /only an approved artifact is superseded/,
+describe('deprecating', () => {
+  const ask = (id: string, reason = 'Nobody used it') => deprecate(p.index(), p.get(id), reason);
+
+  it('needs the approval token of the same reason, and consumes it', () => {
+    const { prd } = approvedPrd();
+    expect(() => ask(prd)).toThrow(
+      /PRD-0001 needs the human's "Approve" on the approval question \(deprecate\)/,
     );
+    p.grant(prd, 'approve');
+    expect(() => ask(prd)).toThrow(/needs the human's/);
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Too expensive');
+    expect(() => ask(prd)).toThrow(/the reason is not the one the human approved for PRD-0001/);
+    expect(hasApproval(p.dir, prd, 'deprecate')).toBe(false);
+    expect(status(prd)).toBe('approved');
+
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Nobody used it');
+    ask(prd, '  Nobody used it ');
+    expect(fm(prd)).toMatchObject({
+      status: 'deprecated',
+      deprecated_reason: 'Nobody used it',
+      superseded_by: null,
+      approved_by: APPROVER,
+    });
+    expect(hasApproval(p.dir, prd, 'deprecate')).toBe(false);
+    expect(() => ask(prd)).toThrow('PRD-0001 is already deprecated: Nobody used it');
   });
 
-  it('deprecates at once when the replacement is already approved', () => {
-    const hld = p.approvedHld();
-    const old = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
-    const next = p.create({ kind: 'prd', type: 'general', name: 'Opt-in v2', from: [hld] });
-    p.approve(old);
-    p.approve(next);
-    expect(supersede(p.index(), p.get(old), p.get(next)).deprecated).toBe(true);
-    expect(p.get(old).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: next });
+  it('refuses a reason that is not one line of 1 to 300 characters, and keeps the token', () => {
+    const { prd } = approvedPrd();
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Nobody used it');
+    for (const reason of ['', '   ', 'One\nTwo', 'x'.repeat(301)]) {
+      expect(() => ask(prd, reason)).toThrow(
+        'deprecate needs --reason "<why it stopped being true>", one line of at most 300 characters',
+      );
+    }
+    expect(hasApproval(p.dir, prd, 'deprecate')).toBe(true);
+    expect(p.deprecate(prd, 'x'.repeat(300)).document.id).toBe(prd);
   });
 
-  it('records the replacement of a PRD and of an FDD in their front matter', () => {
-    const hld = p.approvedHld();
-    const prd = p.create({ kind: 'prd', type: 'feature', name: 'Opt-in', from: [hld] });
-    p.approve(prd);
-    expect(p.get(prd).frontMatter.superseded_by).toBeNull();
+  it('refuses an HLD, a document not in force and a superseded one', () => {
+    const { hld, prd } = approvedPrd();
+    expect(() => ask(hld)).toThrow(
+      'HLD-0001 cannot be deprecated: only a PRD, an FDD or an ADR can',
+    );
+    const next = p.sibling(prd, 'Later');
+    expect(() => ask(next)).toThrow(`${next} is draft; only a document in force is deprecated`);
+    p.replace(prd);
+    expect(() => ask(prd)).toThrow('PRD-0001 is superseded; only a document in force');
+  });
+
+  it('takes its corrections along, for the same reason', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const c2 = p.correct(c1);
+    expect(ids(reachOf(p.index(), p.get(prd)).takesAlong)).toEqual([c1, c2]);
+    const done = p.deprecate(prd, 'Nobody used it');
+    expect(ids(done.along)).toEqual([c1, c2]);
+    for (const id of [prd, c1, c2]) {
+      expect(fm(id)).toMatchObject({ status: 'deprecated', deprecated_reason: 'Nobody used it' });
+    }
+    expect(fm(c1).amends).toBe(prd);
+    expect(fm(prd).amended_by).toEqual([c1]);
+  });
+
+  it('leaves the document it corrected, which is approved again when none is left', () => {
+    const { prd } = approvedPrd();
+    const approver = fm(prd).approved_at;
+    const c1 = p.correct(prd);
+    const c2 = p.correct(prd);
+    expect(p.deprecate(c1).corrected?.id).toBe(prd);
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [c2] });
+    expect(fm(c1)).not.toHaveProperty('amends');
+    const waiting = p.sibling(prd, 'Waiting');
+    nameCorrection(prd, waiting);
+    p.deprecate(c2);
+    expect(fm(prd)).toMatchObject({
+      status: 'approved',
+      amended_by: [waiting],
+      approved_at: approver,
+    });
+    cancelAmend(p.index(), p.get(prd), p.get(waiting));
+    expect(fm(prd)).not.toHaveProperty('amended_by');
+  });
+
+  it('refuses while something waits to correct or replace it, and keeps the token', () => {
+    const { prd } = approvedPrd();
+    const waiting = p.sibling(prd, 'Waiting');
+    nameCorrection(prd, waiting);
+    expect(() => p.deprecate(prd)).toThrow(/cannot leave force while PRD-0002 waits to correct it/);
+    cancelAmend(p.index(), p.get(prd), p.get(waiting));
+    nameReplacement(prd, waiting);
+    expect(() => p.deprecate(prd)).toThrow(/cannot leave force while PRD-0002 waits to replace it/);
+    expect(hasApproval(p.dir, prd, 'deprecate')).toBe(true);
+    expect(status(prd)).toBe('approved');
+  });
+
+  it('lists what derives from it and is still in force, and changes none of it', () => {
+    const { prd } = approvedPrd();
+    const c1 = p.correct(prd);
+    const child = p.create({ kind: 'prd', type: 'general', name: 'Child', from: [c1] });
+    p.approve(child);
     const fdd = p.create({ kind: 'fdd', type: 'feature', name: 'Flow', from: [prd] });
-    p.approve(fdd);
-    const newFdd = p.deprecate(fdd);
-    expect(p.get(fdd).frontMatter).toMatchObject({ status: 'deprecated', superseded_by: newFdd });
-    expect(p.read(fdd)).toMatch(/related_adrs: \[\]\nsuperseded_by: FDD-0002\n---/);
-    const newPrd = p.deprecate(prd);
-    expect(p.get(prd).frontMatter.superseded_by).toBe(newPrd);
-    expect(p.get(newPrd).frontMatter.superseded_by).toBeNull();
+    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [fdd] });
+    p.approve(adr);
+    expect(ids(p.deprecate(prd).stillInForce)).toEqual([child, adr]);
+    expect([child, adr, fdd].map(status)).toEqual(['approved', 'approved', 'draft']);
   });
 
-  it('withdraws a replacement that is not approved, leaving the old one as it was', () => {
-    const hld = p.approvedHld();
-    const old = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
-    const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
-    p.approve(old);
-    p.approve(adr);
-    const before = p.read(old);
-    const next = p.create({ kind: 'prd', type: 'general', name: 'Opt-in v2', from: [hld] });
-    supersede(p.index(), p.get(old), p.get(next));
-    cancelSupersede(p.index(), p.get(old));
-    expect(p.read(old)).toBe(before);
-    p.approve(next);
-    expect(status(old)).toBe('approved');
-    const nextAdr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue v2', from: [hld] });
-    supersede(p.index(), p.get(adr), p.get(nextAdr));
-    cancelSupersede(p.index(), p.get(adr));
-    expect(p.get(adr).frontMatter.superseded_by).toBeNull();
-    expect(() => cancelSupersede(p.index(), p.get(adr))).toThrow(/no replacement waiting/);
+  it('only records the reason of one already deprecated without any', () => {
+    const { prd } = approvedPrd();
+    const old = p.read(prd).replace('status: approved', 'status: deprecated');
+    p.write(prd, old);
+    expect(() => ask(prd)).toThrow(/needs the human's/);
+    p.deprecate(prd, 'Nobody used it');
+    expect(p.read(prd)).toBe(
+      old.replace('superseded_by:\n', 'superseded_by:\ndeprecated_reason: Nobody used it\n'),
+    );
+  });
+});
+
+describe('a step that changes several documents', () => {
+  /** A rename that fails once it reaches `name`, and every time after when `always`. */
+  const failingAt = (id: string, always = false) => {
+    let failed = false;
+    return (from: string, to: string) => {
+      const hit = to === p.get(id).path;
+      if (hit || (failed && always)) {
+        failed = true;
+        throw new Error('disk full');
+      }
+      renameSync(from, to);
+    };
+  };
+  const files = () => p.index().all.map((a) => p.read(a.id));
+  const leftovers = (id: string) =>
+    readdirSync(dirname(p.get(id).path)).filter((f) => f.endsWith('.tmp'));
+  let prd: string;
+  let c1: string;
+  let next: string;
+  beforeEach(() => {
+    ({ prd } = approvedPrd());
+    c1 = p.correct(prd);
+    next = reviewed(prd, 'Opt-in v2');
+    nameReplacement(prd, next);
+    p.grant(next, 'approve');
   });
 
-  it('takes two different artifacts of one replaceable kind, the new one not deprecated', () => {
-    const hld = p.approvedHld();
+  it('puts everything back when one write fails, keeps the token, and runs again', () => {
+    const before = files();
+    const approve = (rename?: (from: string, to: string) => void) =>
+      setStatus(p.index(), p.get(next), 'approved', { rename });
+    expect(() => approve(failingAt(next))).toThrow(
+      new RegExp(
+        `${next} was not changed: could not write docs/hld/.*${basename(p.get(next).path)} ` +
+          '\\(disk full\\). Every document was left as it was; run this command again.',
+      ),
+    );
+    expect(files()).toEqual(before);
+    expect(leftovers(prd)).toEqual([]);
+    expect(hasApproval(p.dir, next, 'approve')).toBe(true);
+    approve();
+    expect([prd, c1, next].map(status)).toEqual(['superseded', 'superseded', 'approved']);
+  });
+
+  it('names the files it could not put back', () => {
+    expect(() =>
+      setStatus(p.index(), p.get(next), 'approved', { rename: failingAt(next, true) }),
+    ).toThrow(/^could not restore .*prd-0001-.*\.md, .*prd-0002-.*\.md: check them with git diff/);
+  });
+
+  /** Run `step` and stop it, as a crash would, right before it writes the file of `id`. */
+  function crashBefore(id: string, step: (rename: (from: string, to: string) => void) => void) {
+    const written = new Map<string, string>();
+    try {
+      step((from, to) => {
+        if (to === p.get(id).path) {
+          for (const a of p.index().all) written.set(a.id, p.read(a.id));
+        }
+        if (written.size) throw new Error('crash');
+        renameSync(from, to);
+      });
+    } catch {
+      // the files are put back below as the crash left them
+    }
+    for (const [at, text] of written) p.write(at, text);
+  }
+
+  it('is completed by the same command after a crash between two writes', () => {
+    const shown = reachOf(p.index(), p.get(next));
+    for (const id of [prd, next]) {
+      crashBefore(id, (rename) => setStatus(p.index(), p.get(next), 'approved', { rename }));
+      const reach = reachOf(p.index(), p.get(next));
+      expect(ids(reach.replaces)).toEqual(ids(shown.replaces));
+      expect(ids(reach.takesAlong)).toEqual(ids(shown.takesAlong));
+    }
+    expect([prd, c1, next].map(status)).toEqual(['superseded', 'superseded', 'review']);
+    move(next, 'approved');
+    expect(status(next)).toBe('approved');
+    expect(fm(next).supersedes).toEqual([prd, c1]);
+  });
+
+  it('still knows what a replaced correction corrected after a crash', () => {
+    cancelSupersede(p.index(), p.get(prd));
+    nameReplacement(c1, next);
+    for (const id of [prd, next]) {
+      crashBefore(id, (rename) => setStatus(p.index(), p.get(next), 'approved', { rename }));
+      expect(ids(reachOf(p.index(), p.get(next)).corrects)).toEqual([prd]);
+    }
+    move(next, 'approved');
+    expect(fm(prd)).toMatchObject({ status: 'amended', amended_by: [next] });
+    expect(fm(next).amends).toBe(prd);
+  });
+
+  it('completes a deprecation the same way', () => {
+    cancelSupersede(p.index(), p.get(prd));
+    grantApproval(p.dir, prd, 'deprecate', new Date(), 'Dropped');
+    crashBefore(prd, (rename) => deprecate(p.index(), p.get(prd), 'Dropped', { rename }));
+    expect([prd, c1].map(status)).toEqual(['amended', 'deprecated']);
+    expect(ids(reachOf(p.index(), p.get(prd)).takesAlong)).toEqual([c1]);
+    expect(ids(deprecate(p.index(), p.get(prd), 'Dropped').along)).toEqual([c1]);
+    expect(status(prd)).toBe('deprecated');
+  });
+});
+
+describe('documents an earlier kodi wrote', () => {
+  it('keeps working on them, and writes both sides of what it touches', () => {
+    const { prd } = approvedPrd();
+    const second = p.sibling(prd, 'Other');
+    p.approve(second);
+    const next = reviewed(prd, 'Opt-in v2');
+    nameReplacement(prd, next);
+    // The replacement as it was before it recorded what it replaces.
+    p.write(next, p.read(next).replace(/supersedes:\n.*\n/, ''));
+    nameReplacement(second, next);
+    expect(p.get(next).stored.supersedes).toEqual([prd, second]);
+
+    p.write(next, p.read(next).replace(/supersedes:\n.*\n.*\n/, ''));
+    expect(ids(reachOf(p.index(), p.get(next)).replaces)).toEqual([prd, second]);
+    p.human(next, 'approved');
+    expect(p.get(next).stored).toMatchObject({ status: 'approved', supersedes: [prd, second] });
+  });
+
+  it('never turns deprecated into superseded on the way', () => {
+    const { hld, prd } = approvedPrd();
+    p.replace(prd);
+    p.write(prd, p.read(prd).replace('status: superseded', 'status: deprecated'));
     const adr = p.create({ kind: 'adr', type: 'lightweight', name: 'Queue', from: [hld] });
-    const prd = p.create({ kind: 'prd', type: 'general', name: 'Opt-in', from: [hld] });
-    p.approve(adr);
-    p.approve(prd);
-    expect(() => supersede(p.index(), p.get(adr), p.get(adr))).toThrow(/itself/);
-    expect(() => supersede(p.index(), p.get(adr), p.get(prd))).toThrow(
-      /ADR-0001 is replaced by an artifact of its own kind; PRD-0001 is not ADR/,
-    );
-    expect(() => supersede(p.index(), p.get(hld), p.get(hld))).toThrow(
-      /only a PRD, an FDD or an ADR can/,
-    );
-    const draft = p.create({ kind: 'adr', type: 'lightweight', name: 'Draft', from: [hld] });
-    expect(() => supersede(p.index(), p.get(draft), p.get(adr))).toThrow(
-      /ADR-0002 is draft; only an approved artifact is superseded/,
-    );
-    p.deprecate(adr);
-    const other = p.create({ kind: 'adr', type: 'lightweight', name: 'Other', from: [hld] });
-    p.approve(other);
-    expect(() => supersede(p.index(), p.get(other), p.get(adr))).toThrow(
-      /ADR-0001 is deprecated; it cannot replace anything/,
-    );
+    changeLinks(p.index(), p.get(prd), { adrs: [adr] });
+    expect(p.get(prd).stored).toMatchObject({ status: 'deprecated', related_adrs: [adr] });
+    expect(status(prd)).toBe('superseded');
   });
 });
 
@@ -637,12 +1092,55 @@ describe('ready for tickets', () => {
     expect(blocking()[prd]).toMatch(/1 open question; open_questions out of sync/);
   });
 
-  it('fails on a deprecated artifact in the chain', () => {
+  const leftOut = () =>
+    Object.fromEntries(
+      check().artifacts.flatMap((a) => (a.left_out === undefined ? [] : [[a.id, a.left_out]])),
+    );
+
+  it('accepts an amended artifact', () => {
     p.approve(adr);
     p.approve(fdd);
-    p.deprecate(adr);
-    expect(check().ready).toBe(false);
-    expect(blocking()[adr]).toMatch(/deprecated: something went wrong/);
+    p.correct(prd);
+    expect(check().ready).toBe(true);
+    expect(leftOut()).toEqual({});
+  });
+
+  it('leaves out what was deprecated, and what was replaced by something in force', () => {
+    p.approve(adr);
+    p.approve(fdd);
+    const second = p.replace(adr);
+    const third = p.replace(second);
+    expect(check().ready).toBe(true);
+    expect(leftOut()).toEqual({
+      [adr]: `superseded by ${second}, then by ${third}`,
+      [second]: `superseded by ${third}`,
+    });
+    p.deprecate(third, 'No queue is left');
+    expect(check().ready).toBe(true);
+    expect(leftOut()).toEqual({
+      [adr]: `superseded by ${second}, then by ${third}, which is deprecated`,
+      [second]: `superseded by ${third}, which is deprecated`,
+      [third]: 'deprecated: No queue is left',
+    });
+  });
+
+  it('blocks on a superseded artifact whose replacements end in nothing in force', () => {
+    p.approve(adr);
+    p.approve(fdd);
+    const by = p.replace(adr);
+    p.write(by, p.read(by).replace('status: approved', 'status: review'));
+    expect(blocking()[adr]).toBe(`superseded by ${by}, which is review`);
+    p.write(adr, p.read(adr).replace(/superseded_by: .*/, 'superseded_by: ADR-0099'));
+    expect(blocking()[adr]).toBe('superseded by ADR-0099, whose replacements lead nowhere');
+  });
+
+  it('reads a replacement an earlier kodi recorded as deprecated', () => {
+    p.approve(adr);
+    p.approve(fdd);
+    const by = p.replace(adr);
+    p.write(adr, p.read(adr).replace('status: superseded', 'status: deprecated'));
+    expect(check().ready).toBe(true);
+    expect(leftOut()).toEqual({ [adr]: `superseded by ${by}` });
   });
 
   it('fails while the HLD is reopened', () => {

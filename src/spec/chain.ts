@@ -23,10 +23,15 @@ function byKindThenNumber(a: SpecArtifact, b: SpecArtifact): number {
  * artifact: whatever names it in `derived_from`, then whatever names those.
  */
 export function chainOf(index: SpecIndex, hld: SpecArtifact): SpecArtifact[] {
+  return derivedFrom(index, [hld]);
+}
+
+/** The PRDs, FDDs and ADRs that derive from any of `sources`, directly or not; no source is in it. */
+export function derivedFrom(index: SpecIndex, sources: SpecArtifact[]): SpecArtifact[] {
   const documents = index.all.filter((a) => a.kind !== 'ticket' && a.kind !== 'hld');
-  const seen = new Set<string>([hld.id]);
+  const seen = new Set<string>(sources.map((a) => a.id));
   const chain: SpecArtifact[] = [];
-  let frontier = [hld.id];
+  let frontier = [...seen];
   while (frontier.length) {
     const next: string[] = [];
     for (const doc of documents) {
