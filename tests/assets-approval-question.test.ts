@@ -456,8 +456,11 @@ describe('session laws, the README and the changelog', () => {
     expect(law(2)).toContain('Before approving or deprecating a document');
   });
 
-  it('law 3 lets tickets start when everything derived is in force', () => {
-    expect(law(3)).toContain('everything derived from it is in force, `approved` or `amended`');
+  it('law 3 lets tickets start when the HLD is approved and everything derived is in force', () => {
+    expect(law(3)).toContain(
+      'no ticket before the HLD is approved and everything derived from it is in force, ' +
+        '`approved` or `amended`, with no open question',
+    );
   });
 
   it('law 4 follows the ADRs in force with their corrections', () => {

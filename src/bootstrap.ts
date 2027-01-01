@@ -67,11 +67,11 @@ below and the ticket board, so every command can be re-run after /clear.
    document, reopening an HLD or moving a ticket to Done, you ask the approval question
    with AskUserQuestion, in the fixed format of the \`kodi-cli\` skill, and never skip it.
    The human approves by answering it; on their approving answer you run the command
-   yourself. The CLI refuses the step without that answer. This stops a habit of approving your own work, not an agent with a shell set
-   on forging an approval.
+   yourself. The CLI refuses the step without that answer. This stops a habit of approving
+   your own work, not an agent with a shell set on forging an approval.
 3. Everything starts from an HLD, however small the work. No PRD, ADR or FDD before its
-   HLD is approved; no ticket before everything derived from it is in force, \`approved\`
-   or \`amended\`, with no open question.
+   HLD is approved; no ticket before the HLD is approved and everything derived from it is
+   in force, \`approved\` or \`amended\`, with no open question.
 4. ADR is law. Follow the ADRs in force, \`approved\` or \`amended\`, together with their
    corrections. An ADR in force is never edited: a new ADR replaces or corrects it, or it
    is deprecated. You may propose any of the three, for a PRD or an FDD too; only the
