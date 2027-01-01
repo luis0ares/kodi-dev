@@ -128,7 +128,7 @@ Stop here until the HLDs are approved.
 ## 6. Second pass: what derives from them
 
 1. Create each approved PRD, ADR and FDD with `kodi spec new`, in this order: PRDs,
-   then ADRs, then FDDs (an FDD needs its PRD approved; create FDDs after the human
+   then ADRs, then FDDs (an FDD needs its PRD in force; create FDDs after the human
    approves the PRDs they come from).
 2. Spawn `discover-writer` once, `PASS: DERIVED`.
 3. Run `kodi spec lint <ID> --fix` for each artifact.
@@ -148,6 +148,10 @@ Stop here until the HLDs are approved.
      (`kodi spec set-status <ID> draft`), send the change to `discover-writer`, run
      `kodi spec lint <ID> --fix`, move it to `review` again, and ask its question again.
    - **`Not now`** → it stays in `review`.
+
+   When one of them replaces or corrects a document in force, name it first
+   (`kodi spec supersede` or `kodi spec amend`); its question then carries the extra lines
+   of the `kodi-cli` skill, "The approval question".
 
 ### Writer brief
 
@@ -172,8 +176,8 @@ Show the human:
 - what was created, by HLD;
 - on a migration, the table old path → new artifact, and what stayed as history;
 - **the old tickets that were still open**, grouped by the HLD they belong to. They are
-  not recreated here. Once an HLD and everything derived from it is approved, the human
-  runs `/kodi-tasks <HLD-ID>` to create them again in the new template;
+  not recreated here. Once an HLD is approved and everything derived from it is in force,
+  the human runs `/kodi-tasks <HLD-ID>` to create them again in the new template;
 - the open questions that remain.
 
 Then point them at `/kodi-plan <user story>` for the first new feature.

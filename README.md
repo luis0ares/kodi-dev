@@ -90,6 +90,36 @@ document or close a ticket without that answer. This guards against an agent's h
 approving its own work. It does not stop an agent with a shell that sets out to forge an
 approval.
 
+### Changing what you already approved
+
+An approved PRD, ADR or FDD is not rewritten. When a new plan changes one, `/kodi-plan`
+asks what you want to do with it:
+
+| Your choice   | What happens                                             | It becomes   |
+| ------------- | -------------------------------------------------------- | ------------ |
+| **Correct**   | a short new document corrects it, and both stay in force | `amended`    |
+| **Replace**   | a new document takes its place                           | `superseded` |
+| **Deprecate** | it stopped being true, and nothing takes its place       | `deprecated` |
+
+Nothing changes until you answer an approval question, and the question shows everything
+your answer does. Here a new document replaces an old one, and a correction of the old one
+goes with it:
+
+```text
+[kodi-approval] approve ADR-0011
+Title: One queue per service
+Status: review
+Open questions: 0
+Path: docs/hld/0004-queues/adrs/adr-0011-one-queue-per-service.md
+Replaces: ADR-0007
+Corrections taken along: ADR-0008
+```
+
+The old files stay in your repository, with links to what replaced or corrected them, and
+with the reason when you deprecated them. The commands behind this are `kodi spec amend`,
+`kodi spec supersede` and `kodi spec deprecate`. `kodi tickets amend` is something else: it
+edits a ticket.
+
 ### The documents a plan creates
 
 Every plan starts with an **HLD** (high-level design), which says what the work is and
@@ -139,6 +169,10 @@ for a new version and installs it. The new version is used from the next command
 The daily update covers only the CLI. The commands and agents installed in a project
 change when you run `kodi upgrade` there, so run it after a new release. The
 [changelog](CHANGELOG.md) says what changed in each one.
+
+`kodi upgrade` also brings the statuses and links of your PRDs, ADRs and FDDs to the
+current format. It changes only the fields at the top of each file, never the text, and
+lists every file it changed. Review them with `git diff` and commit them.
 
 ## Good to know
 

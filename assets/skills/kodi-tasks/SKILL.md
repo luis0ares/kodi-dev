@@ -2,8 +2,8 @@
 name: kodi-tasks
 description: >-
   Turn one approved planning into work, identified by its HLD ID: it proceeds only when
-  the HLD and every artifact that derives from it (PRDs, ADRs, FDDs) is approved with no
-  open question. The tasks-writer derives as few tickets as the work allows, each split
+  the HLD is approved and every artifact that derives from it (PRDs, ADRs, FDDs) is in
+  force with no open question. The tasks-writer derives as few tickets as the work allows, each split
   into sub tasks, each with acceptance criteria that name the regression tests, linter,
   leak checks and project gates that make a full gate unnecessary; a separate ticket
   exists only when a sub task is not enough. The human approves the table, and the
@@ -25,15 +25,19 @@ No ID, or something that is not an `HLD-NNNN` → stop and show `kodi spec list 
 kodi spec ready <HLD-ID>
 ```
 
-**It must pass.** It fails when the HLD or anything that derives from it, directly or
-through another artifact, is not `approved`, has an open question, or is `deprecated`.
-On a failure, stop and show what it lists, with what settles each:
+**It must pass.** It fails when the HLD is not `approved`, or when anything that derives
+from it, directly or through another artifact, is not in force (`approved` or `amended`)
+or has an open question. On a failure, stop and show what it lists, with what settles
+each:
 
 | It reports | Tell the human |
 |---|---|
 | An artifact in `draft` or `review` | Finish and approve it: `/kodi-plan <HLD-ID>` |
 | `open_questions` above zero | `/kodi-clarify <HLD-ID>` |
-| A `deprecated` artifact | Something went wrong in this planning. No ticket is created until the human decides what replaces it |
+| A `superseded` artifact whose last replacement is not in force | Finish and approve that replacement: `/kodi-plan` with the ID of the replacement's HLD |
+
+**What was replaced or deprecated does not fail the check.** It is listed as left out, with
+the reason, and no ticket implements it or cites it.
 
 Never create tickets over a failed check, and never ask the human to waive it.
 
@@ -49,6 +53,9 @@ HLD: <ID> <path>
 Artifacts: - <ID> <kind> <type> <path>
 Drafts directory: <path>
 ```
+
+List only the artifacts in force, never one the check left out. Below an `amended` one,
+list each document in force in its `amended_by`, as `corrects <ID>`.
 
 The drafts directory is a scratch folder outside the working tree, for example
 `"$(git rev-parse --absolute-git-dir)/kodi-drafts-<HLD-ID>"`. Create it first.
@@ -69,11 +76,12 @@ show the corrected result:
 - a ticket with no sub task;
 - a ticket that could have been a sub task of another: a chain of small tickets, each
   depending on the one before, is the thing to avoid;
-- a ticket with an empty `derived_from`;
+- a ticket with an empty `derived_from`, or one that cites a `superseded` or `deprecated`
+  artifact;
 - anything about a full gate. It is never run, so no ticket asks for it.
 
-**A non-empty "Could not derive" list is not a defect of the writer:** the approved
-artifacts leave something undecided. Stop, show the list, and tell the human the
+**A non-empty "Could not derive" list is not a defect of the writer:** the artifacts
+in force leave something undecided. Stop, show the list, and tell the human the
 artifact has to be completed before tickets exist. Create nothing.
 
 ## 4. Sign-off: the table

@@ -4,7 +4,7 @@ slug: short-kebab-case-name                 # lowercase, hyphen-separated
 name: Human-Readable Name of the Artifact
 artifact: prd                               # hld | prd | fdd | adr | ticket
 type: general                               # feature | module | epic | product | enhancement | integration | general
-status: draft                               # draft | review | approved | deprecated
+status: draft                               # draft | review | approved | amended | superseded | deprecated
 author: John Doe <john.doe@user.com>        # Full Name <email>
 created: 2026-12-27 14:30 (UTC-03:00)       # YYYY-MM-DD HH:MM (UTC±HH:MM), 24-hour clock
 open_questions: 0                           # rows filled in the Open Questions section; kept in sync by the CLI
@@ -14,7 +14,13 @@ derived_from:                               # list of artifact IDs this one orig
 related_adrs:                               # list of ADR IDs that affect this artifact
   - ADR-0000
   - ADR-0001
-superseded_by:                              # PRD-NNNN that replaces this one; written by the CLI, which deprecates this PRD when that one is approved. Empty until a replacement is named
+superseded_by:                              # PRD-NNNN that replaces this one; written by the CLI. This PRD becomes superseded when that one is approved. Empty until a replacement is named
+supersedes:                                 # list of PRD IDs this one replaces. The CLI writes this field and the ones below only when they hold something
+  - PRD-0000
+amended_by:                                 # list of PRD IDs that correct this one, which becomes amended when one of them is approved; read them together with it
+  - PRD-0000
+amends: PRD-0000                            # the one PRD this one corrects
+deprecated_reason: Why it stopped being true # one line; only on a deprecated PRD
 ---
 
 <!--

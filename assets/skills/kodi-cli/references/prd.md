@@ -57,15 +57,19 @@ kodi spec set-status PRD-0003 review
 ```
 
 Approval is the human's, by answering the PRD's approval question, and needs every ADR
-in `related_adrs` to be `approved`.
+in `related_adrs` to be in force.
 
-## Replace it
+## Change one in force
 
-Create the replacement PRD, then name it:
+Create the new PRD, then name what it does to the old one:
 
 ```bash
-kodi spec supersede PRD-0003 --by PRD-0009
+kodi spec supersede PRD-0003 --by PRD-0009   # PRD-0009 replaces it
+kodi spec amend PRD-0003 --by PRD-0009       # or corrects it, and both stay in force
 ```
 
-The old one records `superseded_by: PRD-0009` and stays `approved`; it becomes
-`deprecated` when the human approves PRD-0009.
+PRD-0003 keeps its status until the human approves PRD-0009; then it becomes `superseded` or
+`amended`. One that stopped being true, with nothing in its place, is deprecated. See
+`references/lifecycle.md`, "Change a document in force".
+
+A correction holds only what it corrects: every other section says `N/A` and why.

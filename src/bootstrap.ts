@@ -63,17 +63,19 @@ below and the ticket board, so every command can be re-run after /clear.
    they asked and what the project has, a scope ambiguity, a deviation from a
    criterion, an artifact's type. Autonomy covers mechanical execution only.
 2. Only the human approves: an HLD, a PRD, an FDD, an ADR, a ticket table, a ticket as
-   Done. Before approving a document, reopening an HLD or moving a ticket to Done, you
-   ask the approval question with AskUserQuestion, in the fixed format of the
-   \`kodi-cli\` skill, and never skip it. The human approves by answering it; on their
-   approving answer you run the command yourself. The CLI refuses the step without that
-   answer. This stops a habit of approving your own work, not an agent with a shell set
+   Done. Only the human deprecates a document. Before approving or deprecating a
+   document, reopening an HLD or moving a ticket to Done, you ask the approval question
+   with AskUserQuestion, in the fixed format of the \`kodi-cli\` skill, and never skip it.
+   The human approves by answering it; on their approving answer you run the command
+   yourself. The CLI refuses the step without that answer. This stops a habit of approving your own work, not an agent with a shell set
    on forging an approval.
 3. Everything starts from an HLD, however small the work. No PRD, ADR or FDD before its
-   HLD is approved; no ticket before the HLD and everything derived from it is approved
-   with no open question.
-4. ADR is law. Follow the approved ADRs; a change to one is a new ADR that supersedes
-   it.
+   HLD is approved; no ticket before everything derived from it is in force, \`approved\`
+   or \`amended\`, with no open question.
+4. ADR is law. Follow the ADRs in force, \`approved\` or \`amended\`, together with their
+   corrections. An ADR in force is never edited: a new ADR replaces or corrects it, or it
+   is deprecated. You may propose any of the three, for a PRD or an FDD too; only the
+   human's answer makes it happen.
 5. The owner's words are the anchor: copied verbatim into the HLD, never paraphrased.
 6. The CLI creates every artifact. You fill what it created; you never write an
    artifact file, pick its number or edit its front matter.

@@ -62,8 +62,9 @@ User story (verbatim): <text>
 ```
 
 It returns what the project already has that the story touches: modules, routes,
-tables, contracts, the approved artifacts that bind it, and **Conflicts**: findings
-that contradict what the owner asked. Read it whole.
+tables, contracts, the artifacts in force that bind it, each `amended` one with its
+corrections, and **Conflicts**: findings that contradict what the owner asked. Read it
+whole.
 
 ## 3. Settle every conflict
 
@@ -74,8 +75,26 @@ recommended one first.
 
 Nothing proceeds with a conflict open. Record each ruling verbatim.
 
-**An approved ADR that forbids the story is a conflict of this kind.** Changing the ADR
-is the human's decision.
+**An ADR in force that forbids the story is a conflict of this kind.**
+
+### When the story changes a document in force
+
+What a PRD, FDD or ADR in force says is never rewritten. When the story changes one, or
+the human says one is no longer true, ask what to do with it. Quote the owner's sentence
+and the document's. For each option, say what stays in force and which corrections leave
+with the document (`kodi spec get <ID>` prints them as `takes along`):
+
+| Option | Recommend it when | What follows |
+|---|---|---|
+| **Correct** it | The change is small and the rest still holds | A new document of the same kind corrects it, and both stay in force |
+| **Replace** it | A reader could no longer follow it with a correction beside it | A new document of the same kind takes its place; its corrections leave with it |
+| **Deprecate** it | It is no longer true and nothing takes its place | It leaves force, and its corrections with it; settle the reason now, in one line |
+| **Keep** it | The story can give way | The story gives way; the document does not change |
+
+You recommend; the human chooses. Record the ruling verbatim: it goes to the writer and
+into the HLD's Key Decisions. A correction or a replacement is also a row of its Derived
+Artifacts. Nothing happens to the document yet: that takes the human's answer to an
+approval question, after the HLD is approved (steps 8 and 9).
 
 ## 4. The design artifact, when there is one
 
@@ -124,6 +143,7 @@ User story (verbatim): <text>
 Grilling answers (verbatim): - Q: … → A: …
 Discovery (brownfield): <the investigator's report>
 Disagreements settled: - <finding> vs <owner's request> → <the human's ruling>
+Documents to change: - <ID> → correct | replace | deprecate: <reason>, or none
 HLD: <ID> <path>
 Neighbours (read nothing else): <paths the discovery named>
 Design artifact: <design>/<slug>/ (Approved <date>), or none
@@ -182,12 +202,23 @@ kodi spec new prd --type <type> --name "<name>" --from <HLD-ID>
 kodi spec new adr --type <lightweight|full> --name "<name>" --from <HLD-ID>
 ```
 
+**Name what each new document changes** as soon as it exists, as the HLD's Key Decisions
+say, and always before its approval question:
+
+```bash
+kodi spec supersede <old ID> --by <new ID>      # it replaces the old one
+kodi spec amend <corrected ID> --by <new ID>    # it corrects it
+```
+
+The old document keeps its status until the human approves the new one.
+
 Spawn `plan-writer` again:
 
 ```
 MODE: DERIVE
 HLD: <ID> <path> (approved)
-Artifacts to fill: - <ID> <kind> <type> <path>
+Artifacts to fill: - <ID> <kind> <type> <path>   replaces <ID> <path> | corrects <ID> <path>
+Corrections taken along: - <ID> <path>, or none
 Neighbours (read nothing else): <paths>
 Design artifact: <design>/<slug>/ (Approved <date>), or none
 ```
@@ -196,11 +227,33 @@ Run `kodi spec lint <ID> --fix` on each artifact it filled.
 
 **Artifacts the writer requests:**
 
-- **An FDD** (a PRD topic needs more detail): an FDD needs its PRD `approved`. Note it,
+- **An FDD** (a PRD topic needs more detail): an FDD needs its PRD in force. Note it,
   and create it with `kodi spec new fdd --type … --from <PRD-ID>` once the human
   approves that PRD in step 9; then spawn the writer for it, and bring the FDD to step 9
   in its turn.
 - **An ADR the HLD did not list:** create it and spawn the writer for it.
+
+**Each document the human chose to deprecate** has no new document. Ask its own approval
+question now. First show its name, the reason, and the name of each correction that leaves
+with it:
+
+```
+header:   <ID>
+question: [kodi-approval] deprecate <ID>
+          Title: <name>
+          Status: <approved | amended>
+          Open questions: 0
+          Path: <path from the project root>
+          Reason: <text>
+          Corrections taken along: <IDs, when kodi spec get prints any>
+options:  Approve | Change it | Not now (Recommended)
+```
+
+- **`Approve`** → run `kodi spec deprecate <ID> --reason "<text>"` yourself, with the same
+  text. It lists the documents still in force that derive from it. Show them, and ask the
+  human about each, one by one: keep it, or correct, replace or deprecate it too.
+- **`Change it`** → ask what to change, usually the reason, and ask the question again.
+- **`Not now`** → the document stays in force.
 
 ## 9. Sign-off
 
@@ -211,6 +264,9 @@ Decision; each FDD's Overview and Functional Requirements.
   (`kodi spec set-status <ID> review`).
 - PRDs, ADRs and FDDs can raise open questions of their own. They block approval the
   same way: settle them, or point the human at `/kodi-clarify <HLD-ID>`.
+- **Show what the approval does to other documents.** Run `kodi spec get <ID>`. For each
+  document it replaces, corrects or takes along, show the ID, the name and what happens to
+  it: `superseded`, `amended`, or `superseded` with the document it corrects.
 - **Approval is the human's, artifact by artifact.** Ask one approval question per
   artifact in `review`, never skipped, up to four per `AskUserQuestion` call (more
   artifacts take further calls):
@@ -222,8 +278,15 @@ question: [kodi-approval] approve <ID>
           Status: review
           Open questions: 0
           Path: <path from the project root>
+          Replaces: <IDs, when it replaces any>
+          Corrects: <ID, when it corrects one>
+          Corrections taken along: <IDs, when any leave force>
 options:  Approve | Change it | Not now (Recommended)
 ```
+
+Write the last three lines only when `kodi spec get <ID>` prints `replaces`, `corrects` or
+`takes along`. A question without a line it needs, or with a wrong one, is refused before
+the human sees it: correct it as the refusal says and ask it.
 
 - **`Approve`** → run `kodi spec set-status <ID> approved` yourself for each, in
   dependency order: the ADRs first, then the PRDs, then the FDDs. An FDD waiting on a
@@ -231,11 +294,17 @@ options:  Approve | Change it | Not now (Recommended)
 - **`Change it`** → ask what to change, move it back
   (`kodi spec set-status <ID> draft`), send the change to `plan-writer`, run
   `kodi spec lint <ID> --fix`, move it to `review` again, show it, and ask its question
-  again.
-- **`Not now`** → leave it as it is, in `review`.
-- **The CLI refuses an approval** (no recorded answer, expired, or the file changed
-  since the answer) → ask that artifact's question again. A PRD or FDD whose related ADR
-  is not yet `approved` is refused too: approve the ADR first.
+  again. A correction taken along that still holds is a change like this: the writer brings
+  it into the replacement.
+- **`Not now`** → leave it as it is, in `review`. What it replaces or corrects stays as it
+  was, and stays named.
+- **The CLI refuses an approval** (no recorded answer, expired, or the file or what it
+  replaces, corrects or takes along changed since the answer) → ask that artifact's
+  question again, with what is true now. A PRD or FDD whose related ADR is not yet in
+  force is refused too: approve the ADR first.
+- **The CLI says another document waits on the one that would leave force** → show the
+  human what waits. They approve it first, or you withdraw it with the command the refusal
+  gives.
 
 ## 10. Close
 
@@ -248,7 +317,7 @@ PRD-0004  integration  draft     open questions: 2
 ADR-0007  lightweight  review    open questions: 0
 FDD pending: "Opt-in flow" (feature) from PRD-0003, after its approval
 Next: /kodi-clarify HLD-0001  (open questions)
-      /kodi-tasks HLD-0001    (when everything is approved)
+      /kodi-tasks HLD-0001    (when everything is in force)
 ```
 
 ## Never
@@ -257,7 +326,9 @@ Next: /kodi-clarify HLD-0001  (open questions)
 - Create an artifact file by hand, pick its number, or edit its front matter.
 - Skip the discovery, or proceed with a conflict unsettled.
 - Recommend `/kodi-design`.
-- Skip an approval question, answer it for the human, or run an approval without their
-  `Approve`.
+- Skip an approval question, answer it for the human, or run an approval or a deprecation
+  without their `Approve`.
+- Edit a document in force, or correct, replace or deprecate one without the human's
+  ruling.
 - Approve over an open question.
 - Create tickets. That is `/kodi-tasks`.

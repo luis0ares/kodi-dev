@@ -39,13 +39,13 @@ It lists the HLD and every artifact that derives from it, with `status` and
 
 - **Nothing open and the human names no doubt** → say there is nothing to clarify, show
   what still awaits approval, and stop.
-- **A `deprecated` artifact in the chain** → stop and tell the human: something went
-  wrong in this planning.
-- **The human's doubt is about an `approved` artifact** → do not edit it. An approved
-  ADR is never edited, only replaced: say so and stop. An approved PRD or FDD is
-  replaced the same way. An approved HLD is reopened only by the human: ask its reopen
-  question (below); on `Reopen`, run `kodi spec set-status <HLD-ID> draft` yourself and
-  clarify it as a `draft`; on `Not now`, stop.
+- **An artifact with `left_out`** was replaced or deprecated. Skip it: it is not clarified.
+- **The human's doubt is about a PRD, FDD or ADR in force** (`approved` or `amended`) → do
+  not edit it. Say that `/kodi-plan <story>` corrects it, replaces it or deprecates it, and
+  stop.
+- **The human's doubt is about an approved HLD** → only the human reopens it: ask its
+  reopen question (below); on `Reopen`, run `kodi spec set-status <HLD-ID> draft` yourself
+  and clarify it as a `draft`; on `Not now`, stop.
 
 ```
 header:   <HLD-ID>
@@ -94,7 +94,7 @@ MODE: CLARIFY, answers
 It writes each answer into the section it belongs to, replacing the uncertain text,
 deletes the row from Open Questions, carries the answer to every other artifact in the
 chain it changes, and validates: no duplicate requirement, no answered row left behind,
-no contradiction with an approved ADR. It returns the sections rewritten.
+no contradiction with an ADR in force or its corrections. It returns the sections rewritten.
 
 ## 6. Sync, show and close
 
@@ -123,6 +123,11 @@ question: [kodi-approval] approve <ID>
 options:  Approve | Change it | Not now (Recommended)
 ```
 
+For a PRD, ADR or FDD, run `kodi spec get <ID>` first. What it prints goes below the path,
+one line each, in this order: `Replaces: <IDs>`, `Corrects: <ID>`,
+`Corrections taken along: <IDs>`. Show the human the name of each of those documents and
+what happens to it. A question without a line it needs is refused before it is shown.
+
 - **`Approve`** → run `kodi spec set-status <ID> approved` yourself, in dependency
   order: the HLD first, then the ADRs, the PRDs, the FDDs.
 - **`Change it`** → ask what to change. A PRD, ADR or FDD goes back to `draft`
@@ -130,8 +135,9 @@ options:  Approve | Change it | Not now (Recommended)
   writer by `SendMessage`, run `kodi spec lint <ID> --fix`, move a PRD, ADR or FDD back
   to `review`, show what changed, and ask its question again.
 - **`Not now`** → leave it as it is.
-- **The CLI refuses an approval** (no recorded answer, expired, or the file changed
-  since the answer) → ask that question again.
+- **The CLI refuses an approval** (no recorded answer, expired, or the file or what it
+  replaces, corrects or takes along changed since the answer) → ask that question again,
+  with what is true now.
 
 ```
 HLD-0001  draft    open questions: 0   → ready for approval
@@ -140,7 +146,7 @@ PRD-0004  draft    open questions: 1
 Deferred: <list or none>
 Next: /kodi-clarify HLD-0001 again
       /kodi-plan HLD-0001   (HLD just approved: create what derives from it)
-      /kodi-tasks HLD-0001  (everything approved)
+      /kodi-tasks HLD-0001  (everything in force)
 ```
 
 ## Never
@@ -148,7 +154,8 @@ Next: /kodi-clarify HLD-0001 again
 - Run without an HLD ID, or pick one for the human.
 - Edit an artifact yourself. The writer does, so the change is validated.
 - Edit front matter; `kodi spec lint --fix` and `kodi spec set-status` do.
-- Touch an `approved` artifact, or an approved HLD before the human's `Reopen`.
+- Edit an artifact that is or was in force, or an approved HLD before the human's
+  `Reopen`.
 - Skip an approval question, answer it for the human, or run an approval without their
   `Approve`.
 - Exceed twenty questions in one run.

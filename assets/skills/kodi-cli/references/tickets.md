@@ -8,8 +8,9 @@ The unit of executable work. A ticket carries its own sub tasks.
 kodi spec ready HLD-0001
 ```
 
-It must pass: the HLD and everything derived from it `approved`, zero open questions,
-nothing `deprecated`. Otherwise stop and report what it lists.
+It must pass: the HLD `approved`, everything derived from it in force (`approved` or
+`amended`), zero open questions. What was replaced or deprecated is left out of the check.
+Otherwise stop and report what it lists.
 
 ## Sub tasks before tickets
 
@@ -38,9 +39,13 @@ The draft is JSON in the ticket's shape. The CLI validates it and writes
 | Sub Tasks | `ST-NN`, in execution order, each starting as `todo` |
 | Technical Notes | Files, components, APIs worth knowing before starting |
 | Diagrams | Optional: C4 Level 4 as a `classDiagram`, plus any Mermaid |
-| `derived_from` | At least one PRD or FDD the ticket implements |
-| `related_adrs` | The ADRs that bind it |
+| `derived_from` | At least one PRD or FDD in force that the ticket implements |
+| `related_adrs` | The ADRs in force that bind it |
 | `depends_on` | Tickets that must be `Done` first. Keep it short |
+
+A `superseded` or `deprecated` document is refused in `derived_from` and `related_adrs`:
+cite the one that took its place. `kodi tickets amend` keeps one the ticket already cites,
+with a warning, and refuses to add another.
 
 ### Acceptance criteria replace the full gate
 
@@ -67,7 +72,10 @@ kodi spec context TASK-0012       # the ticket plus only the parts of other arti
 
 Read `kodi spec context` before building. It prints the whole ticket and, from the PRDs,
 FDDs and ADRs it points to, only what it cites: the requirements and sections named
-(`PRD-0003#FR-02`) and each ADR's decision. Never whole documents.
+(`PRD-0003#FR-02`) and each ADR's decision. Never whole documents. For an `amended`
+document it also names each correction and its path: read it too. Where they differ, the
+correction holds.
+
 ## Sub tasks
 
 ```bash
@@ -84,7 +92,7 @@ Sub task statuses: `todo`, `in progress`, `done`, or `promoted to TASK-NNNN`.
 ```bash
 kodi tickets start TASK-0012 --yes             # → In progress, assigns you, cuts slice/<key>
 kodi tickets start TASK-0012 --worktree --yes  # …or an isolated worktree instead
-kodi tickets amend TASK-0012 -f draft.json --yes
+kodi tickets amend TASK-0012 -f draft.json --yes       # edits the ticket; a document is corrected with kodi spec amend
 kodi tickets link-pr TASK-0012 <pr-url-or-id> --yes
 kodi tickets hand-off TASK-0012 --yes          # → To review, without a PR (local board)
 kodi tickets delete TASK-0012 --yes

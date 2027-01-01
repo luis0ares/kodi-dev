@@ -33,7 +33,7 @@ path. The type cannot be changed afterwards.
 | Proposed Solution | The capabilities delivered. No implementation detail |
 | High-Level Architecture | Components (new or existing) and how they interact |
 | External Dependencies and Integrations | Systems, services and teams relied on |
-| Key Decisions | Decisions made or pending; mark the ones that need an ADR |
+| Key Decisions | Decisions made or pending, and each document in force this work corrects, replaces or deprecates, with the reason; mark the ones that need an ADR |
 | Non-Functional Considerations | Performance, security, scalability, availability, compliance |
 | Assumptions and Constraints | Unverified beliefs; fixed limits with their type |
 | Risks | Risk, likelihood, impact, mitigation |

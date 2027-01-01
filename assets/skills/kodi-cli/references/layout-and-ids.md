@@ -39,7 +39,7 @@ write.
   unique within that document only. Cite them as `PRD-0003#FR-02`.
 
 ```bash
-kodi spec get PRD-0003            # path and front matter of one artifact
+kodi spec get PRD-0003            # path and front matter of one artifact, and what its approval changes
 kodi spec get PRD-0003 --json
 kodi spec list                    # every artifact: ID, type, status, open questions, name
 kodi spec list prd --status draft
@@ -57,17 +57,21 @@ Written and maintained by the CLI. Read it; never edit it.
 | `name` | all | Human-readable name |
 | `artifact` | all | `hld`, `prd`, `fdd`, `adr` or `ticket` |
 | `type` | all | The variant; it decides the sections (see each artifact's reference) |
-| `status` | all | Documents: `draft`, `review`, `approved`, `deprecated` (HLD: `draft`, `approved`). Tickets: `Pending`, `In progress`, `To review`, `Done` (absent from the file with Azure DevOps, where Boards holds it) |
+| `status` | all | Documents: `draft`, `review`, `approved`, `amended`, `superseded`, `deprecated` (HLD: `draft`, `approved`). Tickets: `Pending`, `In progress`, `To review`, `Done` (absent from the file with Azure DevOps, where Boards holds it) |
 | `author` | all | `Full Name <email>` |
 | `created` | all | `YYYY-MM-DD HH:MM (UTC±HH:MM)` |
-| `approved_by` | all but Azure DevOps tickets | `Full Name <email>` of the git user who ran the approval after the human's answer; only on an `approved` or `deprecated` document or a `Done` local ticket; removed when an HLD is reopened |
+| `approved_by` | all but Azure DevOps tickets | `Full Name <email>` of the git user who ran the approval after the human's answer; only on an `approved`, `amended`, `superseded` or `deprecated` document or a `Done` local ticket; removed when an HLD is reopened |
 | `approved_at` | all but Azure DevOps tickets | When it was approved, in the format of `created`; written and removed with `approved_by` |
 | `open_questions` | all | Number of filled rows in the Open Questions section |
 | `derived_from` | prd, fdd, adr, ticket | IDs this artifact originates from |
 | `related_adrs` | prd, fdd, ticket | ADRs that bind this artifact |
 | `depends_on` | ticket | Tickets that must be `Done` before this one starts |
 | `azure` | ticket | What only Azure DevOps knows: `work_item` (the issue on Boards; Azure boards only) and `pr` (the pull request, once there is one) |
-| `superseded_by` | prd, fdd, adr | The artifact of the same kind that replaces this one; this one is deprecated when that one is approved. Empty until a replacement is named |
+| `superseded_by` | prd, fdd, adr | The artifact of the same kind that replaces this one; this one becomes `superseded` when that one is approved. Empty until a replacement is named |
+| `supersedes` | prd, fdd, adr | The artifacts this one replaces, with the corrections taken along; absent when there is none |
+| `amended_by` | prd, fdd, adr | The artifacts that correct this one, approved or waiting; absent when there is none |
+| `amends` | prd, fdd, adr | The one artifact this one corrects; absent when it corrects none |
+| `deprecated_reason` | prd, fdd, adr | Why it stopped being true; only on a `deprecated` artifact |
 
 ## Changing links
 
@@ -77,4 +81,8 @@ kodi spec link PRD-0003 --adr ADR-0007         # add to related_adrs
 kodi spec link PRD-0003 --adr ADR-0007 --remove
 ```
 
-Every ID must already exist. A link to an artifact of the wrong kind is refused.
+Every ID must already exist. A link to an artifact of the wrong kind is refused, and so is
+any change to the links of an ADR in force.
+
+`kodi spec supersede` and `kodi spec amend` write the links between a document and the one
+that replaces or corrects it, on both files. See `references/lifecycle.md`.

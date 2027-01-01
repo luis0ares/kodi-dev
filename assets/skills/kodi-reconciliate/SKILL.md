@@ -37,7 +37,7 @@ templates. It writes no new requirement and takes no new decision. A wish belong
 
 **The new artifacts replace the old documents, and leave no trace of them.** The point
 of a reconciliation is that only the new layout remains: once a new artifact is
-approved, the old documents it came from are deprecated and can be deleted. So no new
+approved, the old documents it came from are no longer needed and can be deleted. So no new
 artifact names an old document — no old path, no old document number (`PRD 0003`,
 `old ADR 0007`), no old requirement id (`R-001`, `US1`), no `Migrated from`. A reference
 to something that was migrated becomes the new ID (`PRD-0012`); a reference to
@@ -129,7 +129,7 @@ a later HLD can lean on an earlier one that is already approved.
 | At most three HLDs in a wave | What the human can review in one sitting |
 | The foundation HLD (the product as a whole), when the old documents have a product vision, goes alone in wave 1 | Every other HLD refers to it |
 | An HLD another one depends on goes in an earlier wave | It is approved by the time the other is written |
-| Within a wave: the HLDs first, then their PRDs and ADRs, then the FDDs | A PRD needs its HLD approved; an FDD needs its PRD approved |
+| Within a wave: the HLDs first, then their PRDs and ADRs, then the FDDs | A PRD needs its HLD approved; an FDD needs its PRD in force |
 | Every old document appears exactly once: under one new artifact, or under `left as history` | Nothing is lost and nothing is migrated twice |
 
 ## 5. Show the plan and get it approved
@@ -251,12 +251,16 @@ and carry on with the others.
      question again.
    - **`Not now`** → it stays in `review`.
 
+   When one of them replaces or corrects a document in force, name it first
+   (`kodi spec supersede` or `kodi spec amend`); its question then carries the extra lines
+   of the `kodi-cli` skill, "The approval question".
+
 ### 6.3 The FDDs
 
-Only when the wave has any. An FDD needs its PRD `approved`.
+Only when the wave has any. An FDD needs its PRD in force.
 
 1. Only for a PRD the human approved in 6.2. Confirm with
-   `kodi spec list prd --status approved`.
+   `kodi spec list prd` that it is `approved` or `amended`.
 2. `kodi spec new fdd --type <type> --name "<name>" --from <PRD-ID>`, then
    `discover-writer` again (`PASS: DERIVED`), lint, `review`, show, and ask each FDD's
    approval question the same way.
@@ -323,7 +327,7 @@ Investigator map: <pasted>
 Artifacts to fill: - <ID> <kind> <type> <path> ← <old paths it migrates>
 Old to new: <the whole map so far, every wave: old path and old number → new ID, or history>
 Left as history: - <old path>: <reason>
-Existing docs to respect: <paths of artifacts already approved in earlier waves>
+Existing docs to respect: <paths of artifacts in force, with their corrections>
 Rule: no new artifact names an old document, its path, its number or its old ids
 ```
 
@@ -354,9 +358,9 @@ old tickets stay where they are, and new work is planned with `/kodi-plan`.
 2. Run **the trace check** over every artifact the plan lists with an ID. Artifacts
    written before this rule may still name old documents: build **Old to new** from the
    plan if it lacks one, and scrub them with `discover-writer` (`PASS: SCRUB`) before
-   anything else. A scrub rewrites references only, so an `approved` artifact keeps its
-   status; an approved ADR is the exception, since it cannot be edited — list it for the
-   human, who replaces it or accepts the reference.
+   anything else. A scrub rewrites references only, so an artifact in force keeps its
+   status; an ADR in force is the exception, since it cannot be edited — list it for the
+   human, who corrects it, replaces it or accepts the reference.
 3. Tell the human where it stopped: the waves done, the wave in progress and the step
    it is at, the approvals it is waiting for.
 4. Ask one question: continue from there, or discard the plan and start over. Starting

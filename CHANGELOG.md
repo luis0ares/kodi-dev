@@ -3,6 +3,75 @@
 Versions before 2.0.0 are described by their commits (`git log`, one `X.Y.Z: …` commit
 per release).
 
+## Unreleased
+
+Run `kodi upgrade` in every project. It installs the skills that match this version and
+updates your documents (see [Upgrading from 2.1](#upgrading-from-21)).
+
+### What changed
+
+- **An approved document that changes says how.** PRDs, FDDs and ADRs have two new
+  statuses. A document that another one corrects becomes `amended`, and both stay in force.
+  A document that another one replaces becomes `superseded`; before, it became
+  `deprecated`. Now `deprecated` means that it stopped being true and nothing took its
+  place, and it keeps the reason.
+- **You decide each one by answering the approval question.** When a story changes a
+  document in force, `/kodi-plan` asks whether to correct, replace, deprecate or keep it.
+- **The approval question shows what your answer does to other documents**, in the lines
+  `Replaces`, `Corrects`, `Reason` and `Corrections taken along`. **A question that needs
+  one of these lines and does not have it, or has it wrong, is refused before you see it.**
+  When any of this changes after your answer, the command is refused and the session asks
+  again. An answer given before the update does not count: answer again.
+- **Corrections go with the document they correct.** When it is replaced or deprecated,
+  they leave force with it.
+- **Both documents carry the link:** `superseded_by` and `supersedes`, `amended_by` and
+  `amends`. They are written together or not at all, and `kodi spec lint` reports two sides
+  that do not match.
+- **`amended` counts as approved** wherever a PRD, FDD or ADR has to be approved. An
+  amended ADR is protected from edits like an approved one.
+- **Replaced and deprecated documents no longer block tickets.** `kodi spec ready` leaves
+  them out and says why. A `superseded` document still blocks while its last replacement is
+  not in force.
+- **A new ticket cannot cite a replaced or deprecated document.** A ticket that already
+  cites one keeps it, with a warning.
+- **The board shows the new statuses**, the links between documents and the reason of a
+  deprecation.
+
+### New commands
+
+| Command                                 | What it does                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `kodi spec amend <ID> --by <ID>`        | names the document that corrects another; `--cancel` withdraws it                             |
+| `kodi spec deprecate <ID> --reason "…"` | deprecates a document after your answer, and lists what is still in force and derives from it |
+
+`kodi spec amend` is not `kodi tickets amend`, which edits a ticket.
+
+### Changed commands
+
+| Command                              | What it does now                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `kodi spec supersede <ID> --by <ID>` | refuses a replacement that is already approved: name it before its approval                     |
+| `kodi spec set-status <ID> approved` | its `--json` output lists what changed in `superseded` and `amended`, no longer in `deprecated` |
+| `kodi spec get <ID>`                 | also prints what the document replaces, corrects and takes along                                |
+| `kodi spec context <ticket>`         | also names the corrections of each amended document the ticket cites                            |
+| `kodi upgrade`                       | also updates the statuses and links of your documents, as its last step                         |
+
+### Upgrading from 2.1
+
+```bash
+kodi upgrade
+```
+
+- It installs the skills that write the new lines of the approval question. Until then, a
+  question that needs one is refused.
+- A `deprecated` document that names its replacement becomes `superseded`, and every
+  replacement lists what it replaces. Only the fields at the top of each file change, never
+  the text. Review the files it lists with `git diff` and commit them.
+- It names each document it could not read, and each `deprecated` one that has no reason.
+- It exits 1 when it could not write a file. Run it again.
+
+Documents that are not updated yet keep working, and `kodi spec lint` warns about them.
+
 ## 2.1.0
 
 **Breaking in a minor release:** `--human` and `KODI_HUMAN=1` are gone, with no escape
