@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 export const PROVIDERS = ['local', 'azure'] as const;
@@ -138,6 +138,15 @@ export interface BoardConfig {
    * exists (re-running `start` just reuses it).
    */
   sourceBranch?: string;
+  /** How many engineers build at once ({@link DEFAULT_ENGINEERS} when unset). */
+  engineers?: number;
+  /**
+   * Files or folders of the main checkout linked into a new worktree, relative to the
+   * project root. Unset links {@link DEFAULT_WORKTREE_LINKS}; an empty list links nothing.
+   */
+  worktreeLinks?: string[];
+  /** Commands the shell runs, in order, at the project root of a new worktree. */
+  worktreeCommands?: string[];
 }
 
 const DEFAULTS: BoardConfig = { provider: 'local' };
@@ -146,6 +155,59 @@ const DEFAULTS: BoardConfig = { provider: 'local' };
  * root — alongside `.claude/kodi-dev.yaml`. Overridable via `worktreesDir` in
  * `kodi-dev.yaml`. */
 export const DEFAULT_WORKTREES_DIR = '.claude/worktrees';
+
+export const DEFAULT_ENGINEERS = 3;
+export const DEFAULT_WORKTREE_LINKS = ['.env'];
+
+/** What a new worktree is prepared with. */
+export interface WorktreeSettings {
+  links: string[];
+  /** The project named the links itself, so each one must exist. */
+  linksListed: boolean;
+  commands: string[];
+}
+
+function invalid(problem: string): Error {
+  return new Error(`${STATE_FILE}: ${problem}`);
+}
+
+const isFilled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** How many engineers build at once; throws when the configured number is not valid. */
+export function engineersOf(cfg: Pick<BoardConfig, 'engineers'>): number {
+  const n: unknown = cfg.engineers;
+  if (n === undefined) return DEFAULT_ENGINEERS;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) {
+    throw invalid('engineers must be a whole number, 1 or more');
+  }
+  return n;
+}
+
+/** The links and commands of a new worktree; throws when one is not valid. */
+export function worktreeSettings(
+  cfg: Pick<BoardConfig, 'worktreeLinks' | 'worktreeCommands'>,
+): WorktreeSettings {
+  const links: unknown = cfg.worktreeLinks;
+  const commands: unknown = cfg.worktreeCommands;
+  if (links !== undefined && !(Array.isArray(links) && links.every(isFilled))) {
+    throw invalid('worktreeLinks must be a list of paths');
+  }
+  if (commands !== undefined && !(Array.isArray(commands) && commands.every(isFilled))) {
+    throw invalid('worktreeCommands must be a list of commands, none empty');
+  }
+  const clean = ((links as string[] | undefined) ?? DEFAULT_WORKTREE_LINKS).map((link) => {
+    const path = normalize(link).replace(/[\\/]+$/, '');
+    if (isAbsolute(path) || path === '.' || /^\.\.($|[\\/])/.test(path)) {
+      throw invalid(`worktreeLinks: ${link} is outside the project`);
+    }
+    return path;
+  });
+  return {
+    links: clean,
+    linksListed: links !== undefined,
+    commands: (commands as string[] | undefined) ?? [],
+  };
+}
 
 /** The kodi state file name (per-project, non-secret). */
 export const STATE_FILE = 'kodi-dev.yaml';

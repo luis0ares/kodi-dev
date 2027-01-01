@@ -129,15 +129,23 @@ describe('init', () => {
     expect(existsSync(join(dir, 'docs', 'prd'))).toBe(false);
   });
 
-  it('keeps what it does not ask about: worktreesDir, sourceBranch', async () => {
+  it('keeps what it does not ask about, even a value that is not valid', async () => {
     mkdirSync(join(dir, '.claude'));
     writeFileSync(
       join(dir, '.claude', 'kodi-dev.yaml'),
-      'provider: local\nworktreesDir: wt\nsourceBranch: develop\npaths:\n  hld: h\n',
+      'provider: local\nworktreesDir: wt\nsourceBranch: develop\nengineers: 0\n' +
+        'worktreeLinks: [.env, cfg]\nworktreeCommands: [npm ci]\npaths:\n  hld: h\n',
     );
     const { prompter, asked } = scripted();
     await runInit(dir, prompter, { provider: 'local', assetsDir: ASSETS });
-    expect(config()).toMatchObject({ worktreesDir: 'wt', sourceBranch: 'develop' });
+    expect(config()).toMatchObject({
+      worktreesDir: 'wt',
+      sourceBranch: 'develop',
+      engineers: 0,
+      worktreeLinks: ['.env', 'cfg'],
+      worktreeCommands: ['npm ci'],
+    });
+    expect(asked.filter(([m]) => /engineer|worktree/i.test(m))).toEqual([]);
     expect(asked.find(([m]) => m.includes('one folder per HLD'))?.[1]).toBe('h');
   });
 
@@ -194,6 +202,20 @@ describe('upgrade', () => {
     expect(on('PreToolUse')).toEqual(['kodi hook guard-approval']);
     expect(on('PostToolUse')).toEqual(['kodi hook approval']);
   });
+
+  it.each(['kodiVersion: 2.0.0\n', ''])(
+    'keeps the engineers and the worktree keys, and never asks them (%j)',
+    async (recorded) => {
+      const keys = { engineers: 2, worktreeLinks: [], worktreeCommands: ['npm ci'] };
+      seed(
+        `provider: local\n${recorded}engineers: 2\nworktreeLinks: []\nworktreeCommands: [npm ci]\n`,
+      );
+      const { prompter, asked } = scripted();
+      await upgradeProject(dir, '9.9.9', prompter, { assetsDir: ASSETS });
+      expect(config()).toMatchObject(keys);
+      expect(asked.filter(([m]) => /engineer|worktree/i.test(m))).toEqual([]);
+    },
+  );
 
   it('runs init again when the project records no version', async () => {
     seed('provider: local\nworktreesDir: wt\n');

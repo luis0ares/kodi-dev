@@ -3,6 +3,8 @@ import {
   assertGitRepo,
   branchExists,
   gitArgs,
+  pieceBranchName,
+  pieceOfWorkNamed,
   remoteBranchExists,
   sliceBranchName,
   startSliceGit,
@@ -94,6 +96,23 @@ describe('remoteBranchExists', () => {
         throw new Error('could not read from remote repository');
       }),
     ).toBeUndefined();
+  });
+});
+
+describe('the names of a piece of work', () => {
+  it('names the temporary branch in lower case, never under slice/', () => {
+    expect(pieceBranchName({ key: 'TASK-0012', ref: 'ST-02' })).toBe('subtask/task-0012-st-02');
+    expect(pieceBranchName({ key: 'TASK-0012', ref: 'FIX-01' })).toBe('subtask/task-0012-fix-01');
+    expect(pieceBranchName({ key: 'TASK-0012', ref: 'WHOLE' })).toBe('subtask/task-0012-whole');
+  });
+
+  it('reads the piece of work back from the branch or the folder, and from nothing else', () => {
+    const work = { key: 'TASK-0012', ref: 'ST-02' };
+    expect(pieceOfWorkNamed('subtask/task-0012-st-02')).toEqual(work);
+    expect(pieceOfWorkNamed('subtask-task-0012-st-02')).toEqual(work);
+    for (const name of ['slice/task-0012', 'subtask/task-0012-x', 'x/subtask/task-0012-st-02']) {
+      expect(pieceOfWorkNamed(name)).toBeUndefined();
+    }
   });
 });
 
@@ -357,6 +376,31 @@ describe('startSliceGit', () => {
       worktreePath: '/repo/.claude/worktrees/slice-task-0003',
       pushed: false,
     });
+  });
+
+  it('prepares the worktree, new or reused, before it pushes', () => {
+    for (const there of [true, false]) {
+      const order: string[] = [];
+      const mutate = vi.fn((args: string[]) => void order.push(args[3]));
+      const opts = {
+        ...{ worktree: true, worktreesDir: 'wt', root: '/repo', dryRun: false, push: true },
+        prepare: (path: string) => void order.push(`prepare ${path}`),
+      };
+      const d = deps({ exists: () => false, mutate: mutate as never, pathExists: () => there });
+      startSliceGit('TASK-0003', opts, d);
+      expect(order).toEqual([
+        ...(there ? [] : ['worktree']),
+        'prepare /repo/wt/slice-task-0003',
+        'push',
+      ]);
+
+      order.length = 0;
+      const prepare = () => {
+        throw new Error('cannot prepare');
+      };
+      expect(() => startSliceGit('TASK-0003', { ...opts, prepare }, d)).toThrow('cannot prepare');
+      expect(order).not.toContain('push');
+    }
   });
 
   it('respects a custom worktreesDir', () => {

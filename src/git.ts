@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { execMutate, execRead } from './exec.js';
 
 /** The remote every slice branch is pushed to / looked up on. */
@@ -12,6 +12,25 @@ export const DEFAULT_REMOTE = 'origin';
  */
 export function sliceBranchName(key: string): string {
   return `slice/${key.toLowerCase()}`;
+}
+
+/** One piece of a ticket's work: a sub task, a fix of its final review, or the whole. */
+export interface PieceOfWork {
+  /** The ticket, as `TASK-0012`. */
+  key: string;
+  /** `ST-NN`, `FIX-NN` or `WHOLE`. */
+  ref: string;
+}
+
+/** The temporary branch a piece of work is built on. */
+export function pieceBranchName({ key, ref }: PieceOfWork): string {
+  return `subtask/${key}-${ref}`.toLowerCase();
+}
+
+/** The piece of work a temporary branch, or the folder of its worktree, is named after. */
+export function pieceOfWorkNamed(name: string): PieceOfWork | undefined {
+  const m = /^subtask[/-](task-\d{4})-(st-\d{2,}|fix-\d{2,}|whole)$/.exec(name);
+  return m ? { key: m[1].toUpperCase(), ref: m[2].toUpperCase() } : undefined;
 }
 
 /**
@@ -97,8 +116,127 @@ export function pushSliceBranch(
   mutate(gitArgs(opts.root, ['push', '-u', opts.remote ?? DEFAULT_REMOTE, branch]), opts.dryRun);
 }
 
+/** Where a directory sits in its repository. */
+export interface CheckoutLayout {
+  /** The top level of this checkout. */
+  top: string;
+  /** The directory itself, relative to `top`, with a trailing slash; empty at the top. */
+  prefix: string;
+  /** The git directory of this checkout alone. */
+  gitDir: string;
+  /** The git directory every worktree shares. */
+  commonDir: string;
+}
+
+export function checkoutLayout(dir: string, read = execRead): CheckoutLayout {
+  const [top, prefix, gitDir, commonDir] = read(
+    gitArgs(dir, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--show-toplevel',
+      '--show-prefix',
+      '--git-dir',
+      '--git-common-dir',
+    ]),
+  ).split(/\r?\n/);
+  return { top, prefix, gitDir, commonDir };
+}
+
+export interface WorktreeEntry {
+  path: string;
+  /** The branch checked out there; absent on a detached HEAD. */
+  branch?: string;
+  bare: boolean;
+  locked: boolean;
+}
+
+/** Every worktree git knows of, the main checkout first. */
+export function listWorktrees(dir: string, read = execRead): WorktreeEntry[] {
+  return read(gitArgs(dir, ['worktree', 'list', '--porcelain', '-z']))
+    .split('\0\0')
+    .filter(Boolean)
+    .map((record) => {
+      const lines = record.split('\0');
+      const value = (name: string) =>
+        lines.find((l) => l === name || l.startsWith(`${name} `))?.slice(name.length + 1);
+      return {
+        path: value('worktree') ?? '',
+        branch: value('branch')?.replace(/^refs\/heads\//, ''),
+        bare: value('bare') !== undefined,
+        locked: value('locked') !== undefined,
+      };
+    });
+}
+
+/** The top level of the main checkout; undefined when the repository has none. */
+export function mainCheckout(layout: CheckoutLayout, read = execRead): string | undefined {
+  if (layout.gitDir === layout.commonDir) return layout.top;
+  const main = listWorktrees(layout.top, read)[0];
+  return main && !main.bare && existsSync(join(main.path, '.git')) ? main.path : undefined;
+}
+
+/** Whether two paths are the same place, symlinks followed where they can be. */
+export function samePath(a: string, b: string): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  return real(a) === real(b);
+}
+
+/**
+ * The git directory of the linked worktree at `path`, found from git's own records, so a
+ * folder that lost its `.git` file is never taken for part of the checkout around it.
+ */
+export function worktreeGitDir(commonDir: string, path: string): string | undefined {
+  const records = join(commonDir, 'worktrees');
+  if (!existsSync(records)) return undefined;
+  return readdirSync(records)
+    .map((name) => join(records, name))
+    .find((dir) => {
+      try {
+        const link = readFileSync(join(dir, 'gitdir'), 'utf-8').trim();
+        return samePath(dirname(resolve(dir, link)), path);
+      } catch {
+        return false;
+      }
+    });
+}
+
+/**
+ * The piece of work whose worktree `dir` is in, from its branch or, while HEAD is off it,
+ * from its folder. Undefined in every other checkout.
+ */
+export function pieceWorktreeAt(dir: string, read = execRead): PieceOfWork | undefined {
+  try {
+    const { top, gitDir, commonDir } = checkoutLayout(dir, read);
+    if (!top || !gitDir || !commonDir || gitDir === commonDir) return undefined;
+    return (
+      pieceOfWorkNamed(currentBranch(dir, read) ?? '') ??
+      pieceOfWorkNamed(top.split(/[\\/]/).pop() ?? '')
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** The branch checked out at `dir`; undefined on a detached HEAD. */
+export function currentBranch(dir: string, read = execRead): string | undefined {
+  try {
+    return read(gitArgs(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Where a branch's worktree lives; `/` is flattened so worktrees never nest. */
-function worktreePathFor(branch: string, opts: { root: string; worktreesDir: string }): string {
+export function worktreePathFor(
+  branch: string,
+  opts: { root: string; worktreesDir: string },
+): string {
   return join(opts.root, opts.worktreesDir, branch.replace(/\//g, '-'));
 }
 
@@ -125,6 +263,11 @@ export interface StartGitOptions {
    * usable as a PR head right away (`kodi pr create --source`).
    */
   push?: boolean;
+  /**
+   * Called with the worktree once it is there, before any push, to make it ready for
+   * work. What it throws stops the start there.
+   */
+  prepare?: (worktreePath: string) => void;
   /** Remote a `push` targets (default {@link DEFAULT_REMOTE}). */
   remote?: string;
 }
@@ -188,7 +331,10 @@ export function startSliceGit(
   // the branch would nest one worktree per ticket under a shared `slice/`
   // folder, which is not what a flat --worktree layout wants.
   const worktreePath = worktreePathFor(branch, opts);
-  if (pathExists(worktreePath)) return { branch, worktreePath, pushed: push() };
+  if (pathExists(worktreePath)) {
+    opts.prepare?.(worktreePath);
+    return { branch, worktreePath, pushed: push() };
+  }
   const already = exists(branch, read, opts.root);
   mutate(
     gitArgs(
@@ -199,5 +345,6 @@ export function startSliceGit(
     ),
     opts.dryRun,
   );
+  opts.prepare?.(worktreePath);
   return { branch, worktreePath, pushed: push() };
 }

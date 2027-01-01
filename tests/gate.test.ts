@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { registerGateCommand } from '../src/commands/gate.js';
 import {
   changedFiles,
   commandSegments,
+  diffBase,
   globToRegExp,
   loadGateConfig,
   planChecks,
@@ -57,6 +58,69 @@ describe('kodi-gate block', () => {
 
   it('is empty when nothing changed', () => {
     expect(changedFiles(dir, 'main')).toEqual([]);
+  });
+});
+
+describe('what a sub task worktree is measured against', () => {
+  let dir: string;
+  let at: string;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-C', cwd, ...args], { stdio: 'pipe' });
+  const commit = (cwd: string, name: string) => {
+    writeFileSync(join(cwd, name), `${name}\n`);
+    git(cwd, 'add', name);
+    git(cwd, 'commit', '-q', '-m', name);
+  };
+  beforeEach(() => {
+    dir = gitRepo();
+    at = join(dir, 'wt', 'subtask-task-0001-st-02');
+    git(dir, 'switch', '-q', '-c', 'slice/task-0001');
+    commit(dir, 'merged-before.txt');
+    git(dir, 'worktree', 'add', '-q', '-b', 'subtask/task-0001-st-02', at);
+    commit(at, 'mine.txt');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('is the ticket branch, so what was merged is not checked again', () => {
+    expect(diffBase(at)).toBe('slice/task-0001');
+    expect(changedFiles(at, diffBase(at))).toEqual(['mine.txt']);
+    commit(dir, 'merged-later.txt');
+    git(at, 'merge', '-q', '--no-edit', 'slice/task-0001');
+    expect(changedFiles(at, diffBase(at))).toEqual(['mine.txt']);
+    git(at, 'switch', '-q', '--detach');
+    expect(diffBase(at)).toBe('slice/task-0001');
+  });
+
+  it('leaves out what is linked into the worktree', () => {
+    symlinkSync(join(dir, 'CLAUDE.md'), join(at, 'linked.md'));
+    symlinkSync('mine.txt', join(at, 'own-link.txt'));
+    expect(changedFiles(at, diffBase(at))).toEqual(['mine.txt', 'own-link.txt']);
+  });
+
+  it('is as before everywhere else', () => {
+    expect(diffBase(dir)).toBe('main');
+    git(dir, 'worktree', 'add', '-q', '-b', 'slice/task-0002', join(dir, 'wt', 'other'));
+    expect(diffBase(join(dir, 'wt', 'other'))).toBe('main');
+    // The temporary branch in the main checkout is not a sub task worktree.
+    git(dir, 'worktree', 'remove', at);
+    git(dir, 'switch', '-q', 'subtask/task-0001-st-02');
+    expect(diffBase(dir)).toBe('main');
+  });
+
+  it('refuses when the ticket branch is gone', async () => {
+    git(dir, 'switch', '-q', 'main');
+    git(dir, 'branch', '-q', '-D', 'slice/task-0001');
+    const cwd = process.cwd();
+    process.chdir(at);
+    try {
+      const program = new Command().exitOverride();
+      registerGateCommand(program);
+      await expect(program.parseAsync(['node', 'kodi', 'gate', '--scoped'])).rejects.toThrow(
+        'slice/task-0001 does not exist: nothing to measure subtask/task-0001-st-02 against',
+      );
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });
 

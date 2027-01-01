@@ -37,7 +37,11 @@ function discard(tmp: string): void {
  * target, which is then renamed over it. With `create`, an existing target is an
  * error and is left untouched.
  */
-export function writeFileAtomic(path: string, content: string, opts: { create?: boolean } = {}) {
+export function writeFileAtomic(
+  path: string,
+  content: string | Buffer,
+  opts: { create?: boolean } = {},
+) {
   if (opts.create && existsSync(path)) throw new Error(`${path} already exists`);
   replaceFile(path, content, renameSync);
 }

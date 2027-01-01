@@ -53,6 +53,29 @@ export function execRead(args: string[]): string {
   return r.stdout ?? '';
 }
 
+export interface TriedCommand {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Run a command whose exit code is part of its answer. Throws only when it could not be
+ * started or did not end by itself.
+ */
+export function execTry(args: string[], input?: string): TriedCommand {
+  const [cmd, ...rest] = args;
+  const r = spawn.sync(cmd, rest, {
+    encoding: 'utf-8',
+    input: input ?? '',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (r.error || r.status === null) {
+    throw new Error(`\`${quote(args)}\` failed (${exitReason(r)}): ${r.error?.message ?? ''}`);
+  }
+  return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
 /**
  * Run a mutating command, gated by dry-run. When `dryRun`, the command is NOT
  * executed — it is returned as a preview so the caller can show it. With

@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { Command } from 'commander';
 import {
   approverFields,
@@ -7,19 +7,43 @@ import {
   consumeApproval,
   type ApproverFields,
 } from '../approval.js';
-import { DEFAULT_WORKTREES_DIR, findProjectRoot, loadBoardConfig } from '../config.js';
-import { DEFAULT_REMOTE, startSliceGit } from '../git.js';
+import {
+  DEFAULT_WORKTREES_DIR,
+  findProjectRoot,
+  loadBoardConfig,
+  worktreeSettings,
+} from '../config.js';
+import {
+  checkoutLayout,
+  DEFAULT_REMOTE,
+  mainCheckout,
+  pieceWorktreeAt,
+  samePath,
+  sliceBranchName,
+  startSliceGit,
+  worktreeGitDir,
+} from '../git.js';
 import { SubTasksNotLinked } from '../providers/base.js';
 import { resolveProvider } from '../providers/index.js';
 import { subTaskReadiness, type SubTaskReadiness } from '../providers/sub-tasks.js';
 import type { SubTaskState, TicketProvider, TicketRef, TicketView } from '../providers/types.js';
 import { Refused } from '../spec/lifecycle.js';
+import { parseId } from '../spec/store.js';
+import {
+  addPiece,
+  listPieces,
+  mergePiece,
+  openRepo,
+  removeWork,
+  type PieceListing,
+} from '../sub-task-worktrees.js';
 import {
   SUB_TASK_STATUSES,
   TICKET_STATUSES,
   type SubTaskStatus,
   type TicketStatus,
 } from '../templates/ticket.js';
+import { prepareWorktree } from '../worktree-preparation.js';
 import { gitAuthor } from './spec.js';
 
 function out(data: unknown, json: boolean, human: () => string) {
@@ -116,10 +140,79 @@ function renderTicket(t: TicketView, projectRoot: string): string {
   ].join('\n');
 }
 
+/** Every command that can write takes `--yes`; `deps` only reads without `--add`. */
+function writesTicket(command: Command): boolean {
+  if (!command.options.some((o) => o.long === '--yes')) return false;
+  return command.name() !== 'deps' || command.opts().add.length > 0;
+}
+
+/** Refuse a write from the worktree of a sub task, whose ticket file is only a copy. */
+function assertNotInPieceWorktree(): void {
+  const piece = pieceWorktreeAt(process.cwd());
+  if (!piece) return;
+  throw new Refused(
+    'this is a sub task worktree: only the session writes the ticket, ' +
+      `in the checkout of ${sliceBranchName(piece.key)}`,
+  );
+}
+
+/** Prepare the worktree of the ticket itself, by the rules of a sub task's. */
+function prepareTicketWorktree(
+  key: string,
+  root: string,
+  worktreePath: string,
+  settings: ReturnType<typeof worktreeSettings>,
+  dryRun: boolean,
+): void {
+  const layout = checkoutLayout(root);
+  const gitDir = worktreeGitDir(layout.commonDir, worktreePath);
+  if (!gitDir && existsSync(worktreePath)) {
+    throw new Refused(`${worktreePath} exists and is not the worktree of ${key}: move it away`);
+  }
+  prepareWorktree({
+    label: key,
+    root: join(worktreePath, layout.prefix),
+    mainRoot: join(mainCheckout(layout) ?? layout.top, layout.prefix),
+    gitDir,
+    settings,
+    dryRun,
+  });
+}
+
+/**
+ * Move the copy of a local ticket that its new worktree holds: the build reads and writes
+ * the status there from now on. A copy that cannot move is named, and stops nothing.
+ */
+async function startCopy(root: string, worktreePath: string, key: string): Promise<void> {
+  const at = join(worktreePath, checkoutLayout(root).prefix);
+  if (samePath(at, root)) return;
+  try {
+    await resolveProvider(at, { yes: true }).start(key);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    process.stderr.write(`warning: ${key} was not moved in ${at}: ${reason}\n`);
+  }
+}
+
+/** One line per piece of work: reference, state, branch, path. */
+function renderPieces(key: string, pieces: PieceListing[]): string {
+  if (!pieces.length) return `${key} has no sub task worktree.`;
+  return pieces
+    .map((p) =>
+      [p.ref.padEnd(6), p.state.padEnd(10), p.branch ?? '-', p.path ?? '-']
+        .concat(p.uncommitted ? ['(uncommitted changes)'] : [])
+        .join('  '),
+    )
+    .join('\n');
+}
+
 export function registerTicketsCommand(program: Command) {
   const tickets = program
     .command('tickets')
-    .description('Manage tickets and their sub tasks across the active provider (local / azure)');
+    .description('Manage tickets and their sub tasks across the active provider (local / azure)')
+    .hook('preAction', (_, command) => {
+      if (writesTicket(command)) assertNotInPieceWorktree();
+    });
 
   tickets
     .command('create')
@@ -316,16 +409,24 @@ export function registerTicketsCommand(program: Command) {
           );
         }
         const cfg = loadBoardConfig(process.cwd());
+        const root = findProjectRoot(process.cwd());
+        const settings = o.worktree ? worktreeSettings(cfg) : undefined;
         const git = startSliceGit(before.key, {
           worktreesDir: cfg.worktreesDir ?? DEFAULT_WORKTREES_DIR,
-          root: findProjectRoot(process.cwd()),
+          root,
           dryRun: !o.yes,
           sourceBranch: o.base ?? cfg.sourceBranch,
           push: o.push,
           remote: o.remote,
           worktree: o.worktree,
+          ...(settings
+            ? { prepare: (path) => prepareTicketWorktree(before.key, root, path, settings, !o.yes) }
+            : {}),
         });
         const t = await provider.start(before.key);
+        if (o.yes && git.worktreePath && provider.name === 'local') {
+          await startCopy(root, git.worktreePath, before.key);
+        }
         out(
           { ...t, branch: git.branch, worktreePath: git.worktreePath, pushed: git.pushed },
           o.json,
@@ -509,7 +610,111 @@ export function registerTicketsCommand(program: Command) {
       }),
     );
 
+  registerWorktreeCommands(tickets);
+
   return tickets;
+}
+
+/** The ticket and the repository a worktree command works on. */
+async function worktreeContext(key: string) {
+  const cwd = process.cwd();
+  const t = await resolveProvider(cwd).get(key);
+  if (!t) throw new Refused(`ticket ${key} not found`);
+  const cfg = loadBoardConfig(cwd);
+  return { t, cfg, repo: openRepo(findProjectRoot(cwd), cfg) };
+}
+
+function registerWorktreeCommands(tickets: Command): void {
+  const worktree = tickets
+    .command('worktree')
+    .description(
+      'The worktree each sub task is built in: ST-NN, FIX-NN for a fix of the final review, ' +
+        'or WHOLE for a ticket with no sub task',
+    );
+
+  worktree
+    .command('add <key> <ref>')
+    .description(
+      "Cut, or reuse, a sub task's temporary branch and worktree from slice/<key>, and prepare it",
+    )
+    .option('--yes', 'execute the git steps and the preparation (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, ref, o) =>
+      guarded(async () => {
+        const { t, cfg, repo } = await worktreeContext(key);
+        const p = addPiece(repo, cfg, t, ref, { dryRun: !o.yes });
+        out(
+          { ...p, ...(o.yes ? {} : { dryRun: true }) },
+          o.json,
+          () =>
+            `${o.yes ? '' : '(dry-run) '}${t.key} ${p.ref}\n` +
+            `worktree: ${p.path}\nbranch: ${p.branch}`,
+        );
+      }),
+    );
+
+  worktree
+    .command('merge <key> <ref>')
+    .description(
+      'Put approved work on slice/<key> as one squash commit, then remove its worktree and branch',
+    )
+    .requiredOption('--commit <sha>', 'the approved commit: the tip of the temporary branch')
+    .option('--yes', 'execute the git steps (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, ref, o) =>
+      guarded(async () => {
+        const { t, repo } = await worktreeContext(key);
+        const { warning, ...m } = mergePiece(repo, t, ref, String(o.commit), { dryRun: !o.yes });
+        if (warning) process.stderr.write(`${warning}\n`);
+        const slice = sliceBranchName(t.key);
+        const gone = m.removed.join(', ') || '(nothing)';
+        out(
+          { ...m, ...(warning ? { warning } : {}), ...(o.yes ? {} : { dryRun: true }) },
+          o.json,
+          () => {
+            const on = `${slice}${m.commit ? ` (${m.commit.slice(0, 7)})` : ''}`;
+            if (!o.yes) {
+              return (
+                `(dry-run) would ${m.already ? 'find' : 'merge'} ${m.ref} ` +
+                `${m.already ? 'on' : 'into'} ${on}\nand remove: ${gone}`
+              );
+            }
+            return `${m.ref} ${m.already ? 'was already on' : '→'} ${on}\nremoved: ${gone}`;
+          },
+        );
+      }),
+    );
+
+  worktree
+    .command('remove <key> <ref>')
+    .description('Remove a worktree and its temporary branch, unless they hold unmerged work')
+    .option('--discard', 'lose the work that is not on slice/<key>, for good', false)
+    .option('--yes', 'execute the git steps (default: dry-run)', false)
+    .option('--json', 'machine-readable output', false)
+    .action((key, ref, o) =>
+      guarded(async () => {
+        const { t, repo } = await worktreeContext(key);
+        const r = removeWork(repo, t, ref, { dryRun: !o.yes, discard: o.discard });
+        out({ ...r, ...(o.yes ? {} : { dryRun: true }) }, o.json, () => {
+          if (!r.removed.length) return `${r.ref} has no worktree and no temporary branch`;
+          return `${o.yes ? 'removed' : '(dry-run) would remove'}: ${r.removed.join(', ')}`;
+        });
+      }),
+    );
+
+  worktree
+    .command('list <key>')
+    .description("List a ticket's worktrees, temporary branches and merged work, with their state")
+    .option('--json', 'machine-readable output', false)
+    .action((key, o) =>
+      guarded(async () => {
+        const id = parseId(key);
+        if (id?.kind !== 'ticket') throw new Refused(`${key} is not a ticket key`);
+        const cwd = process.cwd();
+        const pieces = listPieces(openRepo(findProjectRoot(cwd), loadBoardConfig(cwd)), id.id);
+        out(pieces, o.json, () => renderPieces(id.id, pieces));
+      }),
+    );
 }
 
 /**

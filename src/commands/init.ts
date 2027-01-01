@@ -722,11 +722,26 @@ export function readExistingConfig(root: string): BoardConfig | undefined {
   }
 }
 
+/** The settings a human sets by hand in the config file, which init never asks about. */
+const KEPT_SETTINGS = [
+  'worktreesDir',
+  'sourceBranch',
+  'engineers',
+  'worktreeLinks',
+  'worktreeCommands',
+] as const;
+
+function keptSettings(existing: BoardConfig | undefined): Partial<BoardConfig> {
+  return Object.fromEntries(
+    KEPT_SETTINGS.filter((k) => existing?.[k] !== undefined).map((k) => [k, existing![k]]),
+  );
+}
+
 /**
  * The whole of `kodi init` after its flags are read: configure the board, ask the
  * folders, install the harness, write the config with the version that installed it.
- * Settings init does not ask about (`worktreesDir`, `sourceBranch`) are carried over
- * from the existing config. Returns the report lines.
+ * Settings init does not ask about ({@link KEPT_SETTINGS}) are carried over from the
+ * existing config as they are. Returns the report lines.
  */
 export async function runInit(
   root: string,
@@ -748,8 +763,7 @@ export async function runInit(
     ...board,
     kodiVersion: opts.kodiVersion ?? KODI_VERSION,
     paths,
-    ...(existing?.worktreesDir ? { worktreesDir: existing.worktreesDir } : {}),
-    ...(existing?.sourceBranch ? { sourceBranch: existing.sourceBranch } : {}),
+    ...keptSettings(existing),
   };
   const changed = installHarness(root, {
     paths,

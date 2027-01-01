@@ -1,10 +1,26 @@
-import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import spawn from 'cross-spawn';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { loadBoardConfig } from './config.js';
 import { execRead } from './exec.js';
+import {
+  branchExists,
+  currentBranch,
+  pieceBranchName,
+  pieceWorktreeAt,
+  sliceBranchName,
+} from './git.js';
 
 /**
  * The project's gate, read from a fenced ```kodi-gate block in `CLAUDE.md`. Prose
@@ -141,10 +157,20 @@ export function planChecks(checks: GateCheck[], paths: string[], root: string): 
 }
 
 /**
- * The branch a slice is measured against: `sourceBranch`, else `prTarget`, else the
- * remote's default branch. Whichever resolves first as a ref wins.
+ * The branch a checkout is measured against. The worktree of a sub task is measured
+ * against its ticket's branch. A slice is measured against `sourceBranch`, else
+ * `prTarget`, else the remote's default branch. Whichever resolves first as a ref wins.
  */
 export function diffBase(root: string, read = execRead): string | undefined {
+  const piece = pieceWorktreeAt(root, read);
+  if (piece) {
+    const slice = sliceBranchName(piece.key);
+    if (!branchExists(slice, read, root)) {
+      const branch = currentBranch(root, read) ?? pieceBranchName(piece);
+      throw new Error(`${slice} does not exist: nothing to measure ${branch} against`);
+    }
+    return slice;
+  }
   let cfg: { sourceBranch?: string; prTarget?: string } = {};
   try {
     cfg = loadBoardConfig(root);
@@ -175,7 +201,8 @@ export function diffBase(root: string, read = execRead): string | undefined {
 
 /**
  * Every path this slice changed: committed since the merge-base with `base`, plus
- * uncommitted and untracked work. Deleted paths are dropped — there is nothing to check.
+ * uncommitted and untracked work. Deleted paths are dropped — there is nothing to check —
+ * and so are the paths linked into a worktree from the main checkout.
  */
 export function changedFiles(root: string, base: string | undefined, read = execRead): string[] {
   const lines = (args: string[]) => {
@@ -191,9 +218,21 @@ export function changedFiles(root: string, base: string | undefined, read = exec
   const all = new Set<string>([
     ...(base ? lines(['diff', '--name-only', `${base}...HEAD`]) : []),
     ...lines(['diff', '--name-only', 'HEAD']),
-    ...lines(['ls-files', '--others', '--exclude-standard']),
+    ...lines(['ls-files', '--others', '--exclude-standard']).filter((p) => !isLinkedIn(root, p)),
   ]);
   return [...all].filter((p) => existsSync(join(root, p))).sort();
+}
+
+/** Whether an untracked path of a linked worktree is a link out of it. */
+function isLinkedIn(root: string, path: string): boolean {
+  try {
+    const at = join(root, path);
+    if (!lstatSync(at).isSymbolicLink() || !lstatSync(join(root, '.git')).isFile()) return false;
+    const to = readlinkSync(at);
+    return isAbsolute(to) && relative(root, to).startsWith('..');
+  } catch {
+    return false;
+  }
 }
 
 /** Keep the tail: the failing assertion is at the end, and output is context someone pays for. */
@@ -226,7 +265,8 @@ export const runShell: ShellRunner = (command, cwd, env) => {
 
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
-function pidAlive(pid: number): boolean {
+/** Whether a process runs, whoever owns it. */
+export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

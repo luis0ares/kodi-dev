@@ -306,6 +306,7 @@ describe('kodi tickets, from the command line', () => {
     const all = [
       ...group.commands,
       ...group.commands.find((c) => c.name() === 'subtask')!.commands,
+      ...group.commands.find((c) => c.name() === 'worktree')!.commands,
     ];
     const reads = all.filter((c) => !c.options.some((o) => o.long === '--yes'));
     expect(reads.map((c) => c.name())).toEqual([
@@ -316,7 +317,9 @@ describe('kodi tickets, from the command line', () => {
       'get',
       'next-id',
       'subtask',
+      'worktree',
       'list-ready',
+      'list',
     ]);
   });
 
