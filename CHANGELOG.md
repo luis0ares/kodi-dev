@@ -8,8 +8,31 @@ per release).
 Run `kodi upgrade` in every project. It installs the skills that match this version and
 updates your documents (see [Upgrading from 2.1](#upgrading-from-21)).
 
+**Breaking, about sub tasks:**
+
+| What stops working                                                                           | What to do instead                                                                                    |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `kodi tickets subtask promote` is removed                                                    | Decide what is a ticket of its own in `/kodi-tasks`                                                   |
+| A new or edited ticket with no sub task is refused, and so is a sub task with no `dependsOn` | Give the draft at least one sub task, each with `dependsOn`: the IDs it depends on, or `[]`           |
+| `parallel:` in the notes of a sub task has no effect                                         | Say what each sub task depends on: the ones that do not depend on each other can run at the same time |
+
+Existing tickets keep working as they are: with no sub task, with the old table, or with a
+sub task promoted before, which counts as done.
+
 ### What changed
 
+- **Sub tasks say what they depend on.** The table of a ticket has a **Depends on** column,
+  and kodi refuses an unknown sub task or a cycle. A sub task cannot go `in progress` while
+  one it depends on is not `done`.
+- **An old table is read as a sequence:** each sub task depends on the one in the row
+  before. The next `kodi tickets amend -f` or `kodi tickets subtask add` writes the column.
+- **`/kodi-tasks` plans the dependencies.** When sub tasks share contracts or common files,
+  the first one lays them for the others. You see what each sub task depends on before you
+  approve the table.
+- **On Azure DevOps, each dependency is a Predecessor link** between the two child Tasks.
+  kodi keeps those links equal to the table and leaves your other links alone.
+- **The board draws each sub task after the ones it depends on**, names them, and marks as
+  parallel the ones that can run at the same time.
 - **An approved document that changes says how.** PRDs, FDDs and ADRs have two new
   statuses. A document that another one corrects becomes `amended`, and both stay in force.
   A document that another one replaces becomes `superseded`; before, it became
@@ -43,6 +66,7 @@ updates your documents (see [Upgrading from 2.1](#upgrading-from-21)).
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `kodi spec amend <ID> --by <ID>`        | names the document that corrects another; `--cancel` withdraws it                             |
 | `kodi spec deprecate <ID> --reason "…"` | deprecates a document after your answer, and lists what is still in force and derives from it |
+| `kodi tickets subtask list-ready <key>` | lists the sub tasks that can start, then what each of the others waits on                     |
 
 `kodi spec amend` is not `kodi tickets amend`, which edits a ticket.
 
@@ -54,6 +78,8 @@ updates your documents (see [Upgrading from 2.1](#upgrading-from-21)).
 | `kodi spec set-status <ID> approved` | its `--json` output lists what changed in `superseded` and `amended`, no longer in `deprecated` |
 | `kodi spec get <ID>`                 | also prints what the document replaces, corrects and takes along                                |
 | `kodi spec context <ticket>`         | also names the corrections of each amended document the ticket cites                            |
+| `kodi tickets subtask add <key> "…"` | takes `--depends-on <ST-NN>`, repeatable                                                        |
+| `kodi tickets subtask set`           | refuses `in progress` while a sub task it depends on is not done                                |
 | `kodi upgrade`                       | also updates the statuses and links of your documents, as its last step                         |
 
 ### Upgrading from 2.1

@@ -98,8 +98,8 @@ You do not auto-advance; the human runs each one.
   HLD; after its approval, the PRDs, ADRs and FDDs that derive from it.
 - \`/kodi-clarify <HLD-ID>\` — close the open questions of one HLD and what derives
   from it.
-- \`/kodi-tasks <HLD-ID>\` — tickets with sub tasks, approved as a table, then created
-  on the board.
+- \`/kodi-tasks <HLD-ID>\` — tickets, each with at least one sub task and what each sub
+  task depends on, approved as a table, then created on the board.
 - \`/kodi-build <ticket>\` — you orchestrate: an engineer builds the ticket, a reviewer
   always checks it.
 - Optional, only when the human asks: \`/kodi-design <user story>\` — a visual

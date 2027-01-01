@@ -240,6 +240,72 @@ describe('kodi tickets, from the command line', () => {
     });
   });
 
+  it('list leaves Done out and says so, and list-ready names what blocks each ticket', async () => {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    const second = (over: Record<string, unknown>) =>
+      writeFileSync(draft, JSON.stringify(ticketDraft(over)));
+    second({ name: 'Second', depends_on: ['TASK-0001'] });
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    second({ name: 'Third' });
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    expect((await tickets('list-ready')).stdout).toBe(
+      'Ready:\n  TASK-0001  Channel opt-in\n  TASK-0003  Third\n\n' +
+        'Blocked:\n  TASK-0002  Second  ← TASK-0001\n',
+    );
+    grantApproval(dir, 'TASK-0001', 'done');
+    await tickets('set-status', 'TASK-0001', 'Done');
+    const open = (await tickets('list')).stdout;
+    expect(open).not.toContain('TASK-0001');
+    expect(open).toContain('(Done tickets not fetched — pass --all)');
+    const all = (await tickets('list', '--all')).stdout;
+    expect(all).toMatch(/TASK-0001 {2}Done/);
+    expect(all).not.toContain('not fetched');
+    expect((await tickets('list-ready')).stdout).toContain('Blocked:\n  (none)');
+    expect((await tickets('show', 'TASK-0001')).stdout).toContain('TASK-0001  (Done)');
+  });
+
+  it('deps prints and adds dependencies, and link-pr records the pull request', async () => {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    expect((await tickets('deps', 'TASK-0002')).stdout).toBe('TASK-0002 deps: (none)\n');
+    expect((await tickets('deps', 'TASK-0002', '--add', 'TASK-0001')).stdout).toBe(
+      'TASK-0002 deps: TASK-0001\n',
+    );
+    expect((await tickets('link-pr', 'TASK-0002', '42')).stdout).toBe('TASK-0002 ↔ 42\n');
+    expect((await tickets('get', 'TASK-0002')).stdout).toContain('pr: 42');
+  });
+
+  it('start says the branch is local only, and cuts none without --yes', async () => {
+    await tickets('create', '-f', draft, '--hld', 'HLD-0001');
+    await tickets('start', 'TASK-0001');
+    expect(git('branch', '--list', 'slice/*')).toBe('');
+    expect((await tickets('start', 'TASK-0001', '--yes')).stdout).toContain(
+      '(local only — push it before `kodi pr create`, or re-run with --push)',
+    );
+    expect(git('branch', '--list', 'slice/*')).toContain('slice/task-0001');
+  });
+
+  it('every command that changes a ticket takes --yes', () => {
+    const program = new Command();
+    registerTicketsCommand(program);
+    const group = program.commands.find((c) => c.name() === 'tickets')!;
+    const all = [
+      ...group.commands,
+      ...group.commands.find((c) => c.name() === 'subtask')!.commands,
+    ];
+    const reads = all.filter((c) => !c.options.some((o) => o.long === '--yes'));
+    expect(reads.map((c) => c.name())).toEqual([
+      'list',
+      'iterations',
+      'list-ready',
+      'tree',
+      'get',
+      'next-id',
+      'subtask',
+      'list-ready',
+    ]);
+  });
+
   it('create refuses a draft with no sub task', async () => {
     writeFileSync(draft, JSON.stringify(draftWithSubTasks([])));
     expect(await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes')).toEqual({

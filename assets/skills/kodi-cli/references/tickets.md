@@ -16,11 +16,14 @@ Otherwise stop and report what it lists.
 
 - **Split work into sub tasks inside one ticket.** Do not create a chain of small tickets
   that depend on each other.
-- **Promote a sub task to a ticket only when it is too big to be a sub task:** it needs
-  its own acceptance criteria and its own sub tasks.
-- **Promotion direction:** when a sub task of ticket A is promoted to ticket B, A depends
-  on B. A cannot start until B is `Done`.
-- With Azure DevOps, sub tasks are the child work items of the issue on Boards.
+- **Every ticket has at least one sub task.** `create` and `amend -f` refuse a draft with
+  none.
+- **Each sub task says what it depends on:** the sub tasks of the same ticket that must be
+  done first. Two that do not depend on each other can run at the same time.
+- **What is a ticket of its own is decided in `/kodi-tasks`**, never during the build.
+- With Azure DevOps, sub tasks are the child work items of the issue on Boards, and
+  each dependency is a Predecessor link between two of them. kodi keeps those links equal
+  to the table on `create`, `amend -f` and `subtask add`.
 
 ## Create
 
@@ -36,7 +39,7 @@ The draft is JSON in the ticket's shape. The CLI validates it and writes
 | Description | What and why, one line each |
 | Scope | In scope (at least one bullet); out of scope |
 | Acceptance Criteria | At least one. Verifiable. They replace the full gate (below) |
-| Sub Tasks | `ST-NN`, in execution order, each starting as `todo` |
+| Sub Tasks | At least one, `ST-NN`, each starting as `todo`. `dependsOn` is required in each: IDs of this ticket, `[]` for none, no cycle |
 | Technical Notes | Files, components, APIs worth knowing before starting |
 | Diagrams | Optional: C4 Level 4 as a `classDiagram`, plus any Mermaid |
 | `derived_from` | At least one PRD or FDD in force that the ticket implements |
@@ -79,13 +82,25 @@ correction holds.
 ## Sub tasks
 
 ```bash
-kodi tickets subtask add TASK-0012 "Validate the phone number" --yes
+kodi tickets subtask list-ready TASK-0012    # the ones that can start, then what each other waits on
+kodi tickets subtask add TASK-0012 "Validate the phone number" --depends-on ST-02 --yes
 kodi tickets subtask set TASK-0012 ST-02 "in progress" --yes
 kodi tickets subtask set TASK-0012 ST-02 done --yes
-kodi tickets subtask promote TASK-0012 ST-03 --yes   # new ticket; TASK-0012 now depends on it
 ```
 
-Sub task statuses: `todo`, `in progress`, `done`, or `promoted to TASK-NNNN`.
+- Statuses: `todo`, `in progress`, `done`. `in progress` is refused while a sub task it
+  depends on is not `done`.
+- `--depends-on` is repeatable. Without it, the new sub task depends on nothing.
+- To change what an existing sub task depends on, edit the ticket with
+  `kodi tickets amend -f`. Each sub task that keeps its ID keeps its status.
+- A `parallel:` prefix in the notes is plain text and has no effect.
+
+**Old tickets stay readable:**
+
+- A table with no Depends on column is read as a sequence: each sub task depends on the one
+  in the row before. `amend -f` and `subtask add` write it with the column.
+- A ticket with no sub task can still be started, handed off and closed.
+- A sub task `promoted to TASK-NNNN` counts as done; its status is that ticket's.
 
 ## Transition
 
@@ -101,7 +116,7 @@ kodi tickets delete TASK-0012 --yes
 | From | To | Needs |
 |---|---|---|
 | `Pending` | `In progress` | Every ticket in `depends_on` is `Done` |
-| `In progress` | `To review` | Every sub task `done` or promoted, and every acceptance criterion met |
+| `In progress` | `To review` | Every sub task `done`, and every acceptance criterion met |
 | `To review` | `Done` | **Human only**: the human's `Approve` on the ticket's Done question; then you run `kodi tickets set-status <key> Done --yes` |
 
 - **Done is asked, never assumed.** Ask the ticket's approval question (action `done`,
@@ -142,3 +157,6 @@ The local provider has no iterations; these flags error clearly.
 
 `--track`, `--touch`, `--security`, `kodi guard`, `kodi tickets waves`, and
 `tickets start --autopilot` / `--wave` no longer exist.
+
+`kodi tickets subtask promote` no longer exists. Work that needs a ticket of its own is
+planned with `/kodi-tasks`.

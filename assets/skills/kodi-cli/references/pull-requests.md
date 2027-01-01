@@ -43,8 +43,8 @@ kodi pr create \
   `--ticket <key>` (repeatable). `--link <key>` records the PR on a ticket without
   moving it. `--without-ticket` is the explicit way to open a PR that hands off none;
   otherwise a PR that names no ticket is refused.
-- A ticket moves to To review only when every sub task is `done` or promoted and every
-  acceptance criterion is met. See `references/tickets.md`.
+- A ticket moves to To review only when every sub task is `done` and every acceptance
+  criterion is met. See `references/tickets.md`.
 
 ## Edit / list / abandon
 

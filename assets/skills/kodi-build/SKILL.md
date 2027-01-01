@@ -53,8 +53,10 @@ kodi spec context <key>      # the ticket plus what its derived_from and related
 **The go-ahead** is the last question, options `Start` and `Change it`, with this
 summary in the `preview` of `Start`:
 
-- the ticket: key, name, status, its acceptance criteria and its sub tasks in order;
-- which sub tasks you plan to run in parallel, if any, and why they are independent;
+- the ticket: key, name, status, its acceptance criteria and its sub tasks, each with
+  what it depends on;
+- which sub tasks you plan to run in parallel, if any: none depends on another, and they
+  touch different files;
 - the complement verbatim, and where it differs from the ticket;
 - the branch or worktree, with its name, path and base;
 - the close: the PR and its target on Azure, the hand-off on the local board;
@@ -70,7 +72,8 @@ kodi tickets start <key> --yes                 # cuts slice/<key>; or --worktree
 
 ## 2. Build: spawn `engineer`
 
-One `engineer` develops the ticket, sub task by sub task, in order. Brief:
+One `engineer` develops the ticket, sub task by sub task, each after the ones it
+depends on. Brief:
 
 ```
 Ticket: <key>
@@ -81,14 +84,19 @@ Working directory: <checkout or worktree path>
 Commit: yes | no (the orchestrator commits)
 ```
 
-**Parallel sub tasks.** When a sub task does not depend on another and touches different
-files, spawn a second `engineer` for it, in the same message as the first, each with
-its own `Sub tasks to build`. Then:
+**Parallel sub tasks.** They come from the dependencies:
+
+```bash
+kodi tickets subtask list-ready <key>          # the ones that can start, then what the others wait on
+```
+
+When it prints two or more that touch different files, spawn a second `engineer`, in the
+same message as the first, each with its own `Sub tasks to build`. Then:
 
 - name in each brief the files that engineer owns; two engineers never edit the same
   file;
 - set `Commit: no` for all of them, and commit yourself when they return;
-- when in doubt whether two sub tasks are independent, run them in sequence.
+- when in doubt whether two sub tasks touch the same files, run them in sequence.
 
 **Keep the board true.** You are the only one that writes sub task status:
 
@@ -97,13 +105,13 @@ kodi tickets subtask set <key> ST-02 "in progress" --yes
 kodi tickets subtask set <key> ST-02 done --yes
 ```
 
-A sub task that turns out too big to be one is promoted, with the human's yes:
-`kodi tickets subtask promote <key> <ST-id> --yes`. The ticket then depends on the new
-one and stops until it is `Done`.
+`in progress` is refused while a sub task it depends on is not `done`. Nothing is split or
+turned into a ticket during the build: a sub task that turns out bigger than planned is
+still built here, and you tell the human.
 
 ## 3. Review: always
 
-When every sub task is `done` or promoted, spawn `reviewer`. Always, for every ticket.
+When every sub task is `done`, spawn `reviewer`. Always, for every ticket.
 
 1. Write the diff where no diff sees it:
 
@@ -140,8 +148,8 @@ accepted one goes into the PR's Notes. A rejected one is built as worded.
 
 ## 6. Close
 
-The ticket moves to `To review` only when **every sub task is `done` or promoted and
-every acceptance criterion is MET**.
+The ticket moves to `To review` only when **every sub task is `done` and every
+acceptance criterion is MET**.
 
 - **Azure.** Push the branch, then open the PR. It hands the ticket off itself.
 
