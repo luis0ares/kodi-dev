@@ -66,9 +66,29 @@ project up. Open the project in Claude Code and run your first command:
    opens a pull request.
 6. **Done.** You look at the result and approve the ticket, or say what to change.
 
-To approve, you answer a question in the session: _Approve_, _Change it_ or _Not now_. To
-follow the work in your browser, run `kodi server`: it shows the tickets and documents of
-every kodi project on your machine.
+To follow the work in your browser, run `kodi server`: it shows the tickets and documents
+of every kodi project on your machine.
+
+### Approving
+
+When something needs your approval, the session asks you a question like this one:
+
+```text
+[kodi-approval] approve HLD-0002
+Title: Rate-limit the public API
+Status: draft
+Open questions: 0
+Path: docs/hld/0002-rate-limit-the-public-api/hld-0002-rate-limit-the-public-api.md
+
+  1. Approve
+  2. Change it
+  3. Not now (Recommended)
+```
+
+You only pick an answer, and the session does the rest. The CLI refuses to approve a
+document or close a ticket without that answer. This guards against an agent's habit of
+approving its own work. It does not stop an agent with a shell that sets out to forge an
+approval.
 
 ### The documents a plan creates
 
