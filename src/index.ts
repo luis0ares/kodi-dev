@@ -6,6 +6,7 @@ import { registerInitCommand } from './commands/init.js';
 import { registerPrCommand } from './commands/pr.js';
 import { registerServerCommand } from './commands/server.js';
 import { registerSpecCommand } from './commands/spec.js';
+import { registerTaskMemoryCommand } from './commands/task-memory.js';
 import { registerTicketsCommand } from './commands/tickets.js';
 import { registerUpdateCommand } from './commands/update.js';
 import { registerUpgradeCommand } from './commands/upgrade.js';
@@ -22,6 +23,7 @@ program
 
 registerSpecCommand(program);
 registerTicketsCommand(program);
+registerTaskMemoryCommand(program);
 registerPrCommand(program);
 registerArtifactsCommand(program, version);
 registerServerCommand(program, version);
