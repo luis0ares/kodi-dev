@@ -1,6 +1,6 @@
 // Card — the ticket scan unit. The card face is a single click target that shows the
 // ticket's identity (key + name), its HLD, how far its sub tasks are (one segment per
-// sub task, coloured as its timeline marker), and a badge for the tickets it waits
+// sub task, in the order and colours of its timeline), and a badge for the tickets it waits
 // for: red "Blocked by" while one on the board is not Done, a neutral "after"
 // otherwise. Everything heavier is read in the Board-level ticket sheet opened by
 // `onOpen`. The trigger is a native <button> (button semantics, keyboard-operable),
@@ -16,6 +16,7 @@ import {
   STATUS_ARRIVE,
   dependencyBadge,
   isSettledSubTask,
+  orderSubTasks,
   subTaskTone,
   type DependencyBadge,
 } from './ui';
@@ -84,7 +85,7 @@ export function Card({ ticket, findTicket, arriving, onOpen }: CardProps) {
             title={`${settled} of ${subTasks} sub tasks settled`}
           >
             <span data-segments="" aria-hidden="true" className="flex flex-1 gap-0.5">
-              {ticket.subTasks.map((sub, i) => {
+              {orderSubTasks(ticket.subTasks).map((sub, i) => {
                 const tone = subTaskTone(sub.status);
                 return (
                   <span

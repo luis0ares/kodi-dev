@@ -34,10 +34,10 @@ const RICH = makeTicket({
   outOfScope: ['Quiet hours'],
   acceptanceCriteria: ['Criterion A', 'Criterion B'],
   subTasks: [
-    { id: 'ST-01', subTask: 'Add the table', status: 'done', notes: 'backend/migrations/' },
-    { id: 'ST-02', subTask: 'Build the screen', status: 'in progress' },
-    { id: 'ST-03', subTask: 'Write the tests', status: 'promoted to TASK-0051' },
-    { id: 'ST-04', subTask: 'Wire the route', status: 'todo' },
+    { id: 'ST-01', subTask: 'Add the table', dependsOn: [], status: 'done', notes: 'backend/migrations/' },
+    { id: 'ST-02', subTask: 'Build the screen', dependsOn: ['ST-01'], status: 'in progress' },
+    { id: 'ST-03', subTask: 'Write the tests', dependsOn: ['ST-02'], status: 'promoted to TASK-0051' },
+    { id: 'ST-04', subTask: 'Wire the route', dependsOn: ['ST-03'], status: 'todo' },
   ],
   technicalNotes: ['Pattern: preferences module'],
   pr: 'https://example.com/pr/9',
@@ -68,7 +68,7 @@ describe('Card face — identity and tags only', () => {
     expect(face.querySelector('progress')).toBeNull();
     const segments = face.querySelector('[data-segments]') as HTMLElement;
     expect(segments).toHaveAttribute('aria-hidden', 'true');
-    // Coloured as the timeline's markers, in table order.
+    // Coloured as the timeline's markers, in the order of its rows.
     expect(Array.from(segments.children).map((s) => s.getAttribute('data-tone'))).toEqual([
       'done',
       'progress',
@@ -92,8 +92,8 @@ describe('Card face — identity and tags only', () => {
   it('counts a bare "promoted to" as settled, as the sheet does', () => {
     const ticket = makeTicket({
       subTasks: [
-        { id: 'ST-01', subTask: 'Moved', status: 'promoted to' },
-        { id: 'ST-02', subTask: 'Odd word', status: 'blocked' },
+        { id: 'ST-01', subTask: 'Moved', dependsOn: [], status: 'promoted to' },
+        { id: 'ST-02', subTask: 'Odd word', dependsOn: [], status: 'blocked' },
       ],
     });
     expect(settledSubTasks(ticket)).toBe(1);
@@ -104,6 +104,28 @@ describe('Card face — identity and tags only', () => {
       s.getAttribute('data-tone'),
     );
     expect(tones).toEqual(['promoted', 'todo']);
+  });
+
+  it('draws the segments in the order of the timeline rows, not of the table', async () => {
+    const ticket = makeTicket({
+      subTasks: [
+        { id: 'ST-01', subTask: 'Last', dependsOn: ['ST-03'], status: 'todo' },
+        { id: 'ST-02', subTask: 'First', dependsOn: [], status: 'done' },
+        { id: 'ST-03', subTask: 'Middle', dependsOn: ['ST-02'], status: 'in progress' },
+      ],
+    });
+    const tonesIn = (el: HTMLElement) =>
+      Array.from(el.querySelector('[data-segments]')!.children).map((s) =>
+        s.getAttribute('data-tone'),
+      );
+    renderCard(ticket);
+    expect(tonesIn(screen.getByRole('button'))).toEqual(['done', 'progress', 'todo']);
+    expect(screen.getByText('1/3')).toBeInTheDocument();
+    cleanup();
+
+    const dialog = await openModal(ticket);
+    expect(tonesIn(dialog)).toEqual(['done', 'progress', 'todo']);
+    expect(within(dialog).getByText('1 of 3 settled')).toBeInTheDocument();
   });
 
   it('keeps every heavy field OFF the card face', () => {
@@ -407,7 +429,7 @@ describe('strings are text, never markup', () => {
       makeTicket({
         name: hostile,
         acceptanceCriteria: [hostile],
-        subTasks: [{ id: 'ST-01', subTask: hostile, status: hostile }],
+        subTasks: [{ id: 'ST-01', subTask: hostile, dependsOn: [], status: hostile }],
       }),
     );
     expect(dialog.querySelector('img')).toBeNull();

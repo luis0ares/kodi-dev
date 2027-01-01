@@ -29,7 +29,10 @@ const TICKET = {
   inScope: ['Opt-in'],
   outOfScope: ['Quiet hours'],
   acceptanceCriteria: ['A user opts in'],
-  subTasks: [{ id: 'ST-01', subTask: 'Add the table', status: 'done', notes: 'migrations/' }],
+  subTasks: [
+    { id: 'ST-01', subTask: 'Add the table', dependsOn: [], status: 'done', notes: 'migrations/' },
+    { id: 'ST-02', subTask: 'Seed the table', dependsOn: ['ST-01'], status: 'todo' },
+  ],
   technicalNotes: ['Pattern: preferences'],
   pr: '42',
   workItem: 1196,
@@ -110,6 +113,27 @@ describe('toBoardModel', () => {
       ],
     }).columns[0].tickets;
     expect(ticket).toMatchObject({ key: 'TASK-0001', name: 'TASK-0001', dependsOn: ['TASK-0002'] });
+  });
+
+  it("keeps each sub task's dependencies in order, dropping malformed ones", () => {
+    const [ticket] = toBoardModel({
+      columns: [
+        {
+          status: 'Pending',
+          tickets: [
+            {
+              ...TICKET,
+              subTasks: [
+                { id: 'ST-03', dependsOn: ['ST-02', 7, null, '', ' ', { id: 'x' }, 'ST-01'] },
+                { id: 'ST-04', dependsOn: 'ST-01' },
+                { id: 'ST-05' },
+              ],
+            },
+          ],
+        },
+      ],
+    }).columns[0].tickets;
+    expect(ticket.subTasks.map((s) => s.dependsOn)).toEqual([['ST-02', 'ST-01'], [], []]);
   });
 
   it('keeps the approver and date only when they are text', () => {

@@ -1,9 +1,11 @@
 'use client';
 
 // SubTaskTimeline — a ticket's sub tasks as a vertical timeline: one rail, one marker
-// per sub task in table order, the rail green below what is settled, and a header bar
-// with one segment per sub task and "N of M settled". A row with notes is a native
-// button that opens the whole note in place; a row without notes is not a control.
+// per sub task, each after the ones it waits for, the rail green below what is settled,
+// and a header bar with one segment per sub task and "N of M settled". A row names the
+// sub tasks it waits for, and is tagged parallel when it can be built beside another.
+// A row with notes is a native button that opens the whole note in place; a row
+// without notes is not a control.
 // A promoted sub task shows its target as a ticket chip when the target is on the
 // board, plain text otherwise.
 //
@@ -17,19 +19,12 @@ import { ArrowIcon, CheckIcon } from './icons';
 import {
   SEGMENT_CLASS,
   isSettledSubTask,
+  orderSubTasks,
+  parallelSubTasks,
   promotedTarget,
   subTaskTone,
   type SubTaskTone,
 } from './ui';
-
-const PARALLEL = /^parallel:\s*/;
-
-/** A note split into its parallel tag and the text shown; whitespace only is no note. */
-export function readNote(notes: string | undefined): { parallel: boolean; text: string } {
-  const trimmed = (notes ?? '').trim();
-  const parallel = PARALLEL.test(trimmed);
-  return { parallel, text: parallel ? trimmed.replace(PARALLEL, '').trim() : trimmed };
-}
 
 /** The note on one line, with its bold markers and backticks removed. */
 export function notePreview(text: string): string {
@@ -68,16 +63,18 @@ function Marker({ tone, status }: { tone: SubTaskTone; status: string }) {
           <ArrowIcon size={10} />
         </span>
       );
-    default:
+    default: {
+      const word = status.trim();
       return (
         <span
           role="img"
-          aria-label="todo"
-          title={status.trim() || undefined}
+          aria-label={word === '' || word === 'todo' ? 'todo' : `todo (${word})`}
+          title={word || undefined}
           data-tone={tone}
           className={`${base} border-2 border-base-content/35`}
         />
       );
+    }
   }
 }
 
@@ -127,7 +124,9 @@ export function SubTaskTimeline({
 
   if (subTasks.length === 0) return null;
 
-  const tones = subTasks.map((s) => subTaskTone(s.status));
+  const ordered = orderSubTasks(subTasks);
+  const parallel = parallelSubTasks(subTasks);
+  const tones = ordered.map((s) => subTaskTone(s.status));
   const settled = subTasks.filter((s) => isSettledSubTask(s.status)).length;
 
   return (
@@ -147,12 +146,13 @@ export function SubTaskTimeline({
       </div>
 
       <ol className="m-0 flex list-none flex-col p-0">
-        {subTasks.map((sub, i) => {
+        {ordered.map((sub, i) => {
           const tone = tones[i];
-          const last = i === subTasks.length - 1;
+          const last = i === ordered.length - 1;
           const isSettled = isSettledSubTask(sub.status);
-          const note = readNote(sub.notes);
-          const hasNote = note.text !== '';
+          const note = (sub.notes ?? '').trim();
+          const after = [...new Set(sub.dependsOn)];
+          const hasNote = note !== '';
           const open = hasNote && isOpen(sub.id);
           const target = promotedTarget(sub.status);
           const targetTicket = target ? resolveTicket(target) : undefined;
@@ -160,10 +160,17 @@ export function SubTaskTimeline({
           const face = (
             <>
               <span className="flex-none font-mono text-xs opacity-60">{sub.id}</span>
-              <span className={`min-w-0 flex-1 font-medium break-words ${isSettled ? 'opacity-60' : ''}`}>
-                {sub.subTask}
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                <span className={`min-w-0 flex-auto font-medium break-words ${isSettled ? 'opacity-60' : ''}`}>
+                  {sub.subTask}
+                </span>
+                {after.length > 0 ? (
+                  <span data-after="" className="min-w-0 text-[11.5px] break-words opacity-60">
+                    after <span className="font-mono">{after.join(', ')}</span>
+                  </span>
+                ) : null}
               </span>
-              {note.parallel ? (
+              {parallel.has(sub) ? (
                 <span className="flex-none rounded-full border border-dashed border-base-content/35 px-[7px] py-px text-[11px] font-medium opacity-70">
                   parallel
                 </span>
@@ -221,7 +228,7 @@ export function SubTaskTimeline({
 
                 {hasNote && !open ? (
                   <div data-preview="" className="truncate py-0 pr-2 pl-11 text-[12.5px] opacity-60">
-                    {notePreview(note.text)}
+                    {notePreview(note)}
                   </div>
                 ) : null}
                 {open ? (
@@ -229,7 +236,7 @@ export function SubTaskTimeline({
                     data-note=""
                     className="mt-1 mb-0.5 ml-11 rounded-lg bg-base-content/5 px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-line"
                   >
-                    {renderNote(note.text)}
+                    {renderNote(note)}
                   </div>
                 ) : null}
               </div>

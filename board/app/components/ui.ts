@@ -1,7 +1,7 @@
 // Shared presentational helpers for the board UI: the color of each status and a few
 // render rules. No data access, no mutation — pure mapping and validation.
 
-import type { BoardTicket, TicketStatus } from '@/lib/tickets/types';
+import type { BoardTicket, SubTask, TicketStatus } from '@/lib/tickets/types';
 
 // A status's color is the shell's colored dot (`kd-status`, /__kodi/shell.css). The
 // arrival tint below stays a daisyUI semantic color: full class literals so Tailwind's
@@ -43,6 +43,48 @@ export function isSettledSubTask(status: string): boolean {
 /** The ticket key a promoted status names, or '' when it names none. */
 export function promotedTarget(status: string): string {
   return subTaskTone(status) === 'promoted' ? status.slice(PROMOTED.length).trim() : '';
+}
+
+/** The rows each sub task waits for; an ID the ticket does not have is left out. */
+function dependencyRows(subTasks: SubTask[]): Map<SubTask, SubTask[]> {
+  return new Map(
+    subTasks.map((sub) => [sub, subTasks.filter((other) => sub.dependsOn.includes(other.id))]),
+  );
+}
+
+/**
+ * The sub tasks in the order they are drawn: next is always the first one, in table
+ * order, whose dependencies are all drawn. Those in a cycle, and what waits for them,
+ * come last in table order.
+ */
+export function orderSubTasks(subTasks: SubTask[]): SubTask[] {
+  const rows = dependencyRows(subTasks);
+  const drawn = new Set<SubTask>();
+  const isReady = (sub: SubTask) =>
+    !drawn.has(sub) && (rows.get(sub) ?? []).every((dep) => drawn.has(dep));
+  for (let next = subTasks.find(isReady); next; next = subTasks.find(isReady)) drawn.add(next);
+  return [...drawn, ...subTasks.filter((sub) => !drawn.has(sub))];
+}
+
+/**
+ * The sub tasks that can be built at the same time as another one of the ticket: some
+ * other sub task neither waits for it nor is waited for by it, directly or through others.
+ */
+export function parallelSubTasks(subTasks: SubTask[]): Set<SubTask> {
+  const rows = dependencyRows(subTasks);
+  const upstream = new Map(
+    subTasks.map((sub) => {
+      const found = new Set(rows.get(sub));
+      // A set visits what is added to it while it is walked, each row once.
+      for (const dep of found) for (const next of rows.get(dep) ?? []) found.add(next);
+      return [sub, found];
+    }),
+  );
+  return new Set(
+    subTasks.filter((a) =>
+      subTasks.some((b) => b !== a && !upstream.get(a)?.has(b) && !upstream.get(b)?.has(a)),
+    ),
+  );
 }
 
 /** Background class of a progress segment, coloured as its sub task's marker. */

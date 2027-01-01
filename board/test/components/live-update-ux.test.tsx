@@ -207,12 +207,12 @@ describe('live update — the dependency badge and segments follow the board', (
       name: 'Waits',
       status: 'Pending',
       dependsOn: ['KODI-001'],
-      subTasks: [{ id: 'ST-01', subTask: 'One', status: 'todo' }],
+      subTasks: [{ id: 'ST-01', subTask: 'One', dependsOn: [], status: 'todo' }],
     });
     getBoardMock.mockResolvedValue(
       boardWith(
         { ...dep, status: 'Done' },
-        { ...waiter, subTasks: [{ id: 'ST-01', subTask: 'One', status: 'done' }] },
+        { ...waiter, subTasks: [{ id: 'ST-01', subTask: 'One', dependsOn: [], status: 'done' }] },
       ),
     );
 

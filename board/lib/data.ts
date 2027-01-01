@@ -49,6 +49,7 @@ function toSubTask(raw: unknown): SubTask {
   return {
     id: text(r.id),
     subTask: text(r.subTask),
+    dependsOn: texts(r.dependsOn).filter((id) => id.trim() !== ''),
     status: text(r.status),
     ...(notes ? { notes } : {}),
   };

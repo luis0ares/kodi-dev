@@ -14,6 +14,8 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export interface SubTask {
   id: string;
   subTask: string;
+  /** The IDs of the sub tasks of the same ticket it waits for; empty when it waits for none. */
+  dependsOn: string[];
   status: string;
   notes?: string;
 }

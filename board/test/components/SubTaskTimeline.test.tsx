@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 // Sub task timeline: markers and their labels, the rail, the header bar and settled
-// count, the parallel tag, promoted targets on and off the board, the note preview and
-// expansion by click or Enter, rows without notes, the empty list and hostile text.
+// count, the order of the rows, the dependencies they name and the parallel tag, promoted
+// targets on and off the board, the note preview and expansion by click or Enter, rows
+// without notes, the empty list and hostile text.
 
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
@@ -10,8 +11,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { settledSubTasks } from '@/app/components/Card';
-import { SubTaskTimeline, notePreview, readNote } from '@/app/components/SubTaskTimeline';
-import { isSettledSubTask, promotedTarget, subTaskTone } from '@/app/components/ui';
+import { SubTaskTimeline, notePreview } from '@/app/components/SubTaskTimeline';
+import {
+  isSettledSubTask,
+  orderSubTasks,
+  parallelSubTasks,
+  promotedTarget,
+  subTaskTone,
+} from '@/app/components/ui';
 import type { BoardTicket, SubTask } from '@/lib/tickets/types';
 import { makeTicket } from './fixtures';
 
@@ -19,24 +26,41 @@ afterEach(cleanup);
 
 const ON_BOARD = makeTicket({ key: 'TASK-0051', name: 'Write the tests', status: 'In progress' });
 
+// Each one waits for the row before it, as an old table reads.
 const SUBS: SubTask[] = [
   {
     id: 'ST-01',
     subTask: 'Write the CHANGELOG entry',
+    dependsOn: [],
     status: 'done',
     notes: 'parallel:   CHANGELOG.md, above the last `## 2.0.0` entry',
   },
   {
     id: 'ST-02',
     subTask: 'Build the screen',
+    dependsOn: ['ST-01'],
     status: 'in progress',
     notes: 'Runs **pnpm build** then `kodi upgrade`',
   },
-  { id: 'ST-03', subTask: 'Write the tests', status: 'promoted to TASK-0051' },
-  { id: 'ST-04', subTask: 'Search the repository', status: 'todo', notes: 'line one\nline two' },
-  { id: 'ST-05', subTask: 'Walk it by hand', status: 'blocked' },
-  { id: 'ST-06', subTask: 'Move the old copy', status: 'promoted to TASK-0099' },
+  { id: 'ST-03', subTask: 'Write the tests', dependsOn: ['ST-02'], status: 'promoted to TASK-0051' },
+  {
+    id: 'ST-04',
+    subTask: 'Search the repository',
+    dependsOn: ['ST-03'],
+    status: 'todo',
+    notes: 'line one\nline two',
+  },
+  { id: 'ST-05', subTask: 'Walk it by hand', dependsOn: ['ST-04'], status: 'blocked' },
+  { id: 'ST-06', subTask: 'Move the old copy', dependsOn: ['ST-05'], status: 'promoted to TASK-0099' },
 ];
+
+/** A todo sub task with no note, waiting for the given ones. */
+const sub = (id: string, ...dependsOn: string[]): SubTask => ({
+  id,
+  subTask: `Build ${id}`,
+  dependsOn,
+  status: 'todo',
+});
 
 /** The timeline with its open rows held in state, as the board holds them. */
 function Timeline({
@@ -109,19 +133,56 @@ describe('status rules', () => {
     expect(promotedTarget('done')).toBe('');
   });
 
-  it('strips the parallel prefix and its spaces, and treats whitespace as no note', () => {
-    expect(readNote('parallel:   a file')).toEqual({ parallel: true, text: 'a file' });
-    expect(readNote('a file, parallel: no')).toEqual({
-      parallel: false,
-      text: 'a file, parallel: no',
-    });
-    expect(readNote('   \n ')).toEqual({ parallel: false, text: '' });
-    expect(readNote(undefined)).toEqual({ parallel: false, text: '' });
-  });
-
   it('previews the note on one line without backticks', () => {
     expect(notePreview('run `pnpm build`\n  then\tgo')).toBe('run pnpm build then go');
     expect(notePreview('**Careful** run X')).toBe('Careful run X');
+  });
+});
+
+describe('order and parallel rules', () => {
+  const order = (subs: SubTask[]) => orderSubTasks(subs).map((s) => s.id);
+  const parallel = (subs: SubTask[]) => [...parallelSubTasks(subs)].map((s) => s.id);
+
+  it('takes the first row in table order whose dependencies are all drawn', () => {
+    expect(order([sub('A'), sub('B'), sub('C')])).toEqual(['A', 'B', 'C']);
+    expect(order([sub('A', 'D'), sub('B'), sub('C', 'B'), sub('D')])).toEqual(['B', 'C', 'D', 'A']);
+    // B is free as soon as C is drawn, so it comes before D.
+    expect(order([sub('A'), sub('B', 'C'), sub('C'), sub('D')])).toEqual(['A', 'C', 'B', 'D']);
+    expect(order([])).toEqual([]);
+  });
+
+  it('leaves the given list as it was', () => {
+    const subs = [sub('A', 'B'), sub('B')];
+    orderSubTasks(subs);
+    expect(subs.map((s) => s.id)).toEqual(['A', 'B']);
+  });
+
+  it('puts a cycle and what waits for it last, in table order', () => {
+    const subs = [sub('A', 'B'), sub('B', 'C'), sub('C', 'B'), sub('D'), sub('E', 'D')];
+    expect(order(subs)).toEqual(['D', 'E', 'A', 'B', 'C']);
+    expect(order([sub('A', 'A'), sub('B')])).toEqual(['B', 'A']);
+    expect(parallel(subs)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(parallel([sub('A', 'B'), sub('B', 'A')])).toEqual([]);
+  });
+
+  it('marks the rows with no path to or from another one, directly or through others', () => {
+    // A → B → D and A → C → D: only B and C can be built side by side.
+    const diamond = [sub('A'), sub('B', 'A'), sub('C', 'A'), sub('D', 'B', 'C')];
+    expect(parallel(diamond)).toEqual(['B', 'C']);
+    expect(parallel([sub('A'), sub('B', 'A'), sub('C', 'B')])).toEqual([]);
+    expect(parallel([sub('A'), sub('B')])).toEqual(['A', 'B']);
+    expect(parallel([sub('A')])).toEqual([]);
+  });
+
+  it('ignores the status when it marks a row', () => {
+    const subs = [{ ...sub('A'), status: 'done' }, { ...sub('B'), status: 'in progress' }];
+    expect(parallel(subs)).toEqual(['A', 'B']);
+  });
+
+  it('ignores an ID the table does not have', () => {
+    expect(order([sub('A', 'Z'), sub('B', 'A')])).toEqual(['A', 'B']);
+    expect(parallel([sub('A', 'Z'), sub('B', 'A')])).toEqual([]);
+    expect(parallel([sub('A', 'Z'), sub('B', 'Z')])).toEqual(['A', 'B']);
   });
 });
 
@@ -132,11 +193,70 @@ describe('SubTaskTimeline', () => {
     expect(screen.queryByRole('heading', { name: 'Sub tasks' })).toBeNull();
   });
 
-  it('draws one row per sub task, in table order, under a Sub tasks heading', () => {
+  it('draws one row per sub task under a Sub tasks heading, an old table in its order', () => {
     renderTimeline();
     const section = screen.getByRole('region', { name: 'Sub tasks' });
     const items = within(section).getAllByRole('listitem');
     expect(items.map((li) => li.getAttribute('data-sub-task'))).toEqual(SUBS.map((s) => s.id));
+    expect(within(section).queryByText('parallel')).toBeNull();
+    expect(row('ST-04').querySelector('[data-after]')).toHaveTextContent(/^after ST-03$/);
+  });
+
+  it('draws each row after the ones it waits for, with rail and segments in that order', () => {
+    const { container } = renderTimeline([
+      sub('ST-01', 'ST-03'),
+      { ...sub('ST-02'), status: 'done' },
+      { ...sub('ST-03', 'ST-02'), status: 'in progress' },
+    ]);
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((li) => li.getAttribute('data-sub-task'))).toEqual([
+      'ST-02',
+      'ST-03',
+      'ST-01',
+    ]);
+    const tones = Array.from(container.querySelector('[data-segments]')!.children).map((s) =>
+      s.getAttribute('data-tone'),
+    );
+    expect(tones).toEqual(['done', 'progress', 'todo']);
+    expect(row('ST-02').querySelector('[data-rail]')).toHaveAttribute('data-rail', 'settled');
+    expect(row('ST-03').querySelector('[data-rail]')).toHaveAttribute('data-rail', 'open');
+    expect(row('ST-01').querySelector('[data-rail]')).toBeNull();
+  });
+
+  it('names the direct dependencies in the order of the table cell, as plain text', () => {
+    renderTimeline([
+      sub('ST-01'),
+      sub('ST-02', 'ST-01'),
+      sub('ST-03', 'ST-02', 'ST-01', 'ST-02'),
+      sub('ST-04', 'ST-03', 'ST-99'),
+    ]);
+    const after = (id: string) => row(id).querySelector('[data-after]');
+    expect(after('ST-01')).toBeNull();
+    expect(after('ST-03')).toHaveTextContent(/^after ST-02, ST-01$/);
+    // An ID the table does not have is named all the same.
+    expect(after('ST-04')).toHaveTextContent(/^after ST-03, ST-99$/);
+    expect(after('ST-04')?.querySelector('.font-mono')).toHaveTextContent('ST-03, ST-99');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('tags only the rows that can be built beside another one', () => {
+    renderTimeline([
+      sub('ST-01'),
+      sub('ST-02', 'ST-01'),
+      sub('ST-03', 'ST-01'),
+      sub('ST-04', 'ST-02', 'ST-03'),
+    ]);
+    const tagged = screen.getAllByRole('listitem').filter((li) => within(li).queryByText('parallel'));
+    expect(tagged.map((li) => li.getAttribute('data-sub-task'))).toEqual(['ST-02', 'ST-03']);
+    expect(within(tagged[0]).getByText('parallel')).toHaveClass('border-dashed');
+  });
+
+  it('draws a cycle last, in table order, without failing', () => {
+    renderTimeline([sub('ST-01', 'ST-02'), sub('ST-02', 'ST-01'), sub('ST-03')]);
+    expect(
+      screen.getAllByRole('listitem').map((li) => li.getAttribute('data-sub-task')),
+    ).toEqual(['ST-03', 'ST-01', 'ST-02']);
   });
 
   it('labels each marker with its state, keeping an unknown word', () => {
@@ -157,10 +277,15 @@ describe('SubTaskTimeline', () => {
       'data-tone',
       'todo',
     );
-    // Any other word is labelled as the state it is drawn as; the word stays in the tooltip.
-    const odd = within(row('ST-05')).getByRole('img', { name: 'todo' });
+    // Any other word is labelled with the state it is drawn as and the word itself.
+    const odd = within(row('ST-05')).getByRole('img', { name: 'todo (blocked)' });
     expect(odd).toHaveAttribute('data-tone', 'todo');
     expect(odd).toHaveAttribute('title', 'blocked');
+  });
+
+  it('labels a marker with an empty status as todo', () => {
+    renderTimeline([{ ...sub('ST-01'), status: '' }, { ...sub('ST-02'), status: '  ' }]);
+    expect(screen.getAllByRole('img', { name: 'todo' })).toHaveLength(2);
   });
 
   it('greens the rail below settled rows, and draws none below the last', () => {
@@ -196,24 +321,25 @@ describe('SubTaskTimeline', () => {
   });
 
   it('counts a bare "promoted to" as settled with a promoted marker and no target', () => {
-    renderTimeline([{ id: 'ST-01', subTask: 'Moved', status: 'promoted to' }]);
+    renderTimeline([{ id: 'ST-01', subTask: 'Moved', dependsOn: [], status: 'promoted to' }]);
     expect(screen.getByText('1 of 1 settled')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'promoted' })).toBeInTheDocument();
     expect(screen.queryByText(/promoted to/)).toBeNull();
   });
 
-  it('tags a parallel note and removes the prefix from preview and full note', async () => {
+  it('shows a parallel prefix as it is written, in preview and full note, and tags nothing', async () => {
     const user = userEvent.setup();
     renderTimeline();
     const r = row('ST-01');
-    expect(within(r).getByText('parallel')).toBeInTheDocument();
-    expect(within(row('ST-02')).queryByText('parallel')).toBeNull();
-    const preview = r.querySelector('[data-preview]');
-    expect(preview).toHaveTextContent(/^CHANGELOG\.md, above the last ## 2\.0\.0 entry$/);
+    expect(within(r).queryByText('parallel')).toBeNull();
+    expect(r.querySelector('[data-preview]')).toHaveTextContent(
+      /^parallel: CHANGELOG\.md, above the last ## 2\.0\.0 entry$/,
+    );
     await user.click(within(r).getByRole('button'));
-    const note = r.querySelector('[data-note]');
-    expect(note?.textContent).toBe('CHANGELOG.md, above the last ## 2.0.0 entry');
-    expect(note?.textContent).not.toMatch(/parallel/);
+    expect(r.querySelector('[data-note]')?.textContent).toBe(
+      'parallel:   CHANGELOG.md, above the last ## 2.0.0 entry',
+    );
+    expect(within(r).queryByText('parallel')).toBeNull();
   });
 
   it('tints the in progress row and says so in words', () => {
@@ -291,8 +417,8 @@ describe('SubTaskTimeline', () => {
 
   it('leaves a row without notes, or with whitespace only, out of the controls', () => {
     renderTimeline([
-      { id: 'ST-01', subTask: 'No note', status: 'todo' },
-      { id: 'ST-02', subTask: 'Blank note', status: 'todo', notes: '  \n ' },
+      { id: 'ST-01', subTask: 'No note', dependsOn: [], status: 'todo' },
+      { id: 'ST-02', subTask: 'Blank note', dependsOn: [], status: 'todo', notes: '  \n ' },
     ]);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(document.querySelector('[data-chevron]')).toBeNull();
@@ -314,10 +440,10 @@ describe('SubTaskTimeline', () => {
   it('draws hostile titles and notes as literal text', async () => {
     const user = userEvent.setup();
     const hostile = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
-    renderTimeline([{ id: 'ST-01', subTask: hostile, status: hostile, notes: hostile }]);
+    renderTimeline([{ id: 'ST-01', subTask: hostile, dependsOn: [], status: hostile, notes: hostile }]);
     expect(within(screen.getByRole('button')).getByText(hostile)).toBeInTheDocument();
     expect(document.querySelector('[data-preview]')?.textContent).toBe(hostile);
-    expect(screen.getByRole('img', { name: 'todo' })).toHaveAttribute('title', hostile);
+    expect(screen.getByRole('img', { name: `todo (${hostile})` })).toHaveAttribute('title', hostile);
     await user.click(screen.getByRole('button'));
     expect(document.querySelector('[data-note]')?.textContent).toBe(hostile);
     expect(document.querySelector('script')).toBeNull();

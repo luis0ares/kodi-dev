@@ -41,7 +41,7 @@ const RICH = makeTicket({
   inScope: ['Opt-in per channel'],
   outOfScope: ['Quiet hours'],
   acceptanceCriteria: ['PRD-0001#FR-01: The opt-in is saved.', 'Criterion B'],
-  subTasks: [{ id: 'ST-01', subTask: 'Add the table', status: 'done', notes: 'see ADR-0001' }],
+  subTasks: [{ id: 'ST-01', subTask: 'Add the table', dependsOn: [], status: 'done', notes: 'see ADR-0001' }],
   technicalNotes: ['Pattern: preferences module'],
   pr: 'https://example.com/pr/9',
   workItem: 1196,
@@ -199,13 +199,31 @@ describe('TicketSheet — layout and order', () => {
     expect(within(dialog).queryByRole('note')).toBeNull();
   });
 
+  it('orders the sub tasks by what they wait for, names it and marks the parallel ones', () => {
+    const { dialog } = renderSheet(
+      makeTicket({
+        ...RICH,
+        subTasks: [
+          { id: 'ST-01', subTask: 'Ship it', dependsOn: ['ST-02', 'ST-03'], status: 'todo' },
+          { id: 'ST-02', subTask: 'Add the table', dependsOn: [], status: 'done' },
+          { id: 'ST-03', subTask: 'Draw the screen', dependsOn: [], status: 'in progress' },
+        ],
+      }),
+    );
+    const section = within(dialog).getByRole('region', { name: 'Sub tasks' });
+    const rows = within(section).getAllByRole('listitem');
+    expect(rows.map((r) => r.getAttribute('data-sub-task'))).toEqual(['ST-02', 'ST-03', 'ST-01']);
+    expect(rows.map((r) => within(r).queryByText('parallel') !== null)).toEqual([true, true, false]);
+    expect(rows[2]).toHaveTextContent('after ST-02, ST-03');
+  });
+
   it('draws the sub tasks as a timeline whose notes and promoted targets link', async () => {
     const user = userEvent.setup();
     const ticket = makeTicket({
       ...RICH,
       subTasks: [
-        { id: 'ST-01', subTask: 'Add the table', status: 'done', notes: 'see ADR-0001 and TASK-0002' },
-        { id: 'ST-02', subTask: 'Write the tests', status: 'promoted to TASK-0002' },
+        { id: 'ST-01', subTask: 'Add the table', dependsOn: [], status: 'done', notes: 'see ADR-0001 and TASK-0002' },
+        { id: 'ST-02', subTask: 'Write the tests', dependsOn: [], status: 'promoted to TASK-0002' },
       ],
     });
     const { dialog, nav, onOpenDocument, onToggleRow } = renderSheet(ticket, {
@@ -451,7 +469,7 @@ describe('TicketSheet — tickets', () => {
         what: `**${hostile}** and \`${hostile}\` [link](javascript:alert(1)) # heading`,
         acceptanceCriteria: [hostile],
         technicalNotes: [hostile],
-        subTasks: [{ id: 'ST-01', subTask: hostile, status: hostile, notes: hostile }],
+        subTasks: [{ id: 'ST-01', subTask: hostile, dependsOn: [], status: hostile, notes: hostile }],
         slug: hostile,
       }),
     );
