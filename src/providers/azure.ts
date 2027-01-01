@@ -508,7 +508,7 @@ export class AzureTicketProvider extends FileTicketProvider {
 
   /**
    * Make the Predecessor links between the child Tasks of a ticket say what its table
-   * says: missing ones are added, and the others between those Tasks removed. Any other
+   * says: the others between those Tasks are removed, then the missing ones added. Any other
    * link is left alone, and so is a promoted sub task, which has no child Task. A Task
    * that was not there `before` has no links to read.
    */
@@ -534,6 +534,9 @@ export class AzureTicketProvider extends FileTicketProvider {
         );
       }
     };
+    // Boards refuses a circular link, so a reversed one is removed before the new one is added.
+    const stale: Array<() => void> = [];
+    const missing: Array<() => void> = [];
     for (const row of rows) {
       const self = targetOf(row);
       if (!self) continue;
@@ -551,9 +554,12 @@ export class AzureTicketProvider extends FileTicketProvider {
         if (!target) continue;
         const wanted = row.dependsOn?.includes(other.id) ?? false;
         if (wanted === current.includes(target)) continue;
-        change(wanted ? 'add' : 'remove', self, target, `${row.id} → ${other.id}`);
+        const pair = `${row.id} → ${other.id}`;
+        if (wanted) missing.push(() => change('add', self, target, pair));
+        else stale.push(() => change('remove', self, target, pair));
       }
     }
+    for (const apply of [...stale, ...missing]) apply();
     return problems;
   }
 

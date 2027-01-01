@@ -65,21 +65,36 @@ function renderReadiness({ ready, waiting }: SubTaskReadiness): string {
 
 /**
  * Write a ticket, then schedule it when an iteration is given. A ticket whose sub tasks
- * could not all be linked was written all the same, so it is scheduled before refusing.
+ * could not all be linked was written all the same, so it is scheduled before refusing. A
+ * refusal after the write always says that the ticket was written; a preview never does.
  */
-export async function writeAndSchedule<T extends TicketView>(
+export async function writeAndSchedule(
   provider: TicketProvider,
-  write: () => Promise<T>,
+  write: () => Promise<TicketView>,
   iteration?: string,
 ): Promise<TicketView> {
-  let written: T;
-  try {
-    written = await write();
-  } catch (e) {
-    if (e instanceof SubTasksNotLinked && iteration) await provider.setIteration(e.key, iteration);
+  const result = await write().catch((e: unknown) => {
+    if (e instanceof SubTasksNotLinked) return e;
     throw e;
+  });
+  const unlinked = result instanceof SubTasksNotLinked ? result : undefined;
+  let scheduled: TicketView | undefined;
+  if (iteration) {
+    try {
+      scheduled = await provider.setIteration(result.key, iteration);
+    } catch (e) {
+      throw new Refused(
+        [
+          ...(unlinked ? [unlinked.message] : []),
+          (provider.dryRun ? `(dry-run) ${result.key}` : `${result.key} was written, but it`) +
+            ` could not be scheduled in "${iteration}": ` +
+            (e instanceof Error ? e.message : String(e)),
+        ].join('\n'),
+      );
+    }
   }
-  return iteration ? provider.setIteration(written.key, iteration) : written;
+  if (result instanceof SubTasksNotLinked) throw result;
+  return scheduled ?? result;
 }
 
 /** One ticket for a human: where it is, where it stands, and its sub tasks. */
@@ -363,9 +378,17 @@ export function registerTicketsCommand(program: Command) {
         if (!o.file && !o.iteration) throw new Refused('amend needs -f <draft> or --iteration');
         const provider = resolveProvider(process.cwd(), { yes: o.yes });
         const amend = async (): Promise<TicketView> => {
-          const { warnings, ...amended } = await provider.amend(key, readDraft(String(o.file)));
-          for (const w of warnings) process.stderr.write(`warning: ${w}\n`);
-          return amended;
+          const warn = (warnings: string[]) => {
+            for (const w of warnings) process.stderr.write(`warning: ${w}\n`);
+          };
+          try {
+            const { warnings, ...amended } = await provider.amend(key, readDraft(String(o.file)));
+            warn(warnings);
+            return amended;
+          } catch (e) {
+            if (e instanceof SubTasksNotLinked) warn(e.warnings);
+            throw e;
+          }
         };
         const t = o.file
           ? await writeAndSchedule(provider, amend, o.iteration)

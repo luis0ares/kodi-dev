@@ -124,13 +124,20 @@ export function subTaskRows(doc: ArtifactDocument): SubTaskRow[] {
   return Array.isArray(rows) ? (rows as SubTaskRow[]) : [];
 }
 
-/** A ticket that was written while a link of its sub tasks on the remote board was not. */
+/**
+ * The links of a ticket's sub tasks on the remote board could not all be made. The ticket
+ * itself was written, except in a preview.
+ */
 export class SubTasksNotLinked extends Refused {
   constructor(
     readonly key: string,
     problems: string[],
+    /** What the human should know about what the edit kept. */
+    readonly warnings: string[] = [],
+    preview = false,
   ) {
-    super(problems.map((problem) => `${key} was written, but ${problem}`).join('\n'));
+    const opening = preview ? `(dry-run) ${key}:` : `${key} was written, but`;
+    super(problems.map((problem) => `${opening} ${problem}`).join('\n'));
   }
 }
 
@@ -547,9 +554,9 @@ export abstract class FileTicketProvider implements TicketProvider {
   }
 
   /** Bring the links of the sub tasks in line with a ticket already written. */
-  private async link(file: TicketFile, before?: TicketFile): Promise<void> {
+  private async link(file: TicketFile, before?: TicketFile, warnings?: string[]): Promise<void> {
     const problems = await this.linkSubTasks(file, before);
-    if (problems.length) throw new SubTasksNotLinked(file.key, problems);
+    if (problems.length) throw new SubTasksNotLinked(file.key, problems, warnings, this.dryRun);
   }
 
   async create(input: unknown, opts: CreateOptions): Promise<TicketView> {
@@ -629,7 +636,7 @@ export abstract class FileTicketProvider implements TicketProvider {
     this.validate(file, true);
     await this.publish(file, before);
     this.save(file);
-    await this.link(file, before);
+    await this.link(file, before, warnings);
     return { ...(await this.view(file)), warnings };
   }
 

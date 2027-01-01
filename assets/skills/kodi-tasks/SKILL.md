@@ -140,8 +140,10 @@ each dependency between two of them a Predecessor link.
 **The CLI refuses a draft** (no sub task, a missing `dependsOn`, a cycle, a document no
 longer in force) → no ticket was created from it. Send the refusal to the writer, show the
 corrected table for approval again, and go on from that draft. Never create again the ones
-already on the board. The one exception: `<key> was written, but … could not be linked`
-means the ticket exists; tell the human, and the next `kodi tickets amend -f` links it.
+already on the board. The one exception: a message that opens with
+`<key> was written, but` means the ticket exists. Tell the human and do not create it
+again: the next `kodi tickets amend -f` adds a missing link, and
+`kodi tickets amend <key> --iteration` schedules it.
 
 Finish:
 

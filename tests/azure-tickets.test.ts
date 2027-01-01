@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerTicketsCommand } from '../src/commands/tickets.js';
 import {
   AzureTicketProvider,
   columnForStatus,
@@ -96,7 +98,17 @@ vi.mock('../src/exec.js', async (importOriginal) => {
           boards.relations = boards.relations.filter(
             (r) => !(r.id === link.id && r.type === link.type && r.target === link.target),
           );
-        } else boards.relations.push(link);
+        } else {
+          const reaches = (from: number): boolean =>
+            from === link.id ||
+            boards.relations.some(
+              (r) => r.type === 'predecessor' && r.id === from && reaches(r.target),
+            );
+          if (link.type === 'predecessor' && reaches(link.target)) {
+            throw new Error('the link is circular');
+          }
+          boards.relations.push(link);
+        }
       } else if (args.includes('create')) {
         const id = boards.next++;
         boards.items.set(id, {
@@ -146,6 +158,30 @@ const azure = (dryRun = false) =>
   });
 const create = (over: Record<string, unknown> = {}, provider = azure()) =>
   provider.create(ticketDraft(over), { hld, author: AUTHOR });
+/** Run `kodi tickets` in the project: what it says on stderr, and its exit code. */
+async function cli(...args: string[]) {
+  let stderr = '';
+  const cwd = process.cwd();
+  const spies = [
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true),
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      stderr += String(chunk);
+      return true;
+    }),
+  ];
+  process.chdir(p.dir);
+  process.exitCode = 0;
+  try {
+    const program = new Command().exitOverride();
+    registerTicketsCommand(program);
+    await program.parseAsync(['node', 'kodi', 'tickets', ...args]);
+    return { stderr, code: process.exitCode };
+  } finally {
+    process.exitCode = 0;
+    process.chdir(cwd);
+    for (const spy of spies) spy.mockRestore();
+  }
+}
 const ran = () => boards.mutations.filter((m) => m.ran).map((m) => m.args);
 const kindOf = (args: string[]) =>
   args.includes('relation')
@@ -466,6 +502,54 @@ describe('dependencies between sub tasks on Boards', () => {
     await azure().amend('TASK-0001', three([], ['ST-02', 'ST-01']));
     expect(links()).toEqual(['1199 → 1198', '1199 → 1197']);
     expect(ran().filter((a) => a.includes('predecessor'))).toHaveLength(2);
+  });
+
+  it('reverses a dependency, or a whole chain, in one edit', async () => {
+    await createThree(['ST-01'], ['ST-02']);
+    const chain = (...dependsOn: string[][]) =>
+      draftWithSubTasks(
+        dependsOn.map((deps, i) => ({ id: `ST-0${i + 1}`, subTask: `Step ${i}`, dependsOn: deps })),
+      );
+    await azure().amend('TASK-0001', chain(['ST-02'], [], ['ST-02']));
+    expect(links().sort()).toEqual(['1197 → 1198', '1199 → 1198']);
+    await azure().amend('TASK-0001', chain([], ['ST-01'], ['ST-02']));
+    await azure().amend('TASK-0001', chain(['ST-02'], ['ST-03'], []));
+    expect(links().sort()).toEqual(['1197 → 1198', '1198 → 1199']);
+  });
+
+  it('names a sub task whose links cannot be read, and still changes the others', async () => {
+    await createThree(['ST-01'], []);
+    boards.refuses = (args) => args.includes('--expand') && args.includes('1199');
+    const reversed = draftWithSubTasks([
+      { id: 'ST-01', subTask: 'One', dependsOn: ['ST-02'] },
+      { id: 'ST-02', subTask: 'Two', dependsOn: [] },
+      { id: 'ST-03', subTask: 'Three', dependsOn: [] },
+    ]);
+    await expect(azure().amend('TASK-0001', reversed)).rejects.toThrow(
+      /^TASK-0001 was written, but the links of ST-03 could not be read: Boards said no$/,
+    );
+    expect(links()).toEqual(['1197 → 1198']);
+  });
+
+  it('claims nothing was written in a preview that cannot read the links', async () => {
+    await createThree(['ST-01'], []);
+    const draft = join(p.dir, 'draft.json');
+    writeFileSync(draft, JSON.stringify(three(['ST-01'], [])));
+    const text = p.read('TASK-0001');
+    boards.mutations.length = 0;
+    boards.refuses = (args) => args.includes('--expand') && args.includes('1198');
+    const unread = '(dry-run) TASK-0001: the links of ST-02 could not be read: Boards said no\n';
+    expect(await cli('amend', 'TASK-0001', '-f', draft)).toEqual({ stderr: unread, code: 1 });
+    expect(await cli('subtask', 'add', 'TASK-0001', 'Four')).toEqual({ stderr: unread, code: 1 });
+    // A new ticket has no link to read, so its preview stands.
+    expect(await cli('create', '-f', draft, '--hld', hld)).toEqual({ stderr: '', code: 0 });
+    expect(boards.mutations.some((m) => m.ran)).toBe(false);
+    expect(p.read('TASK-0001')).toBe(text);
+
+    expect(await cli('amend', 'TASK-0001', '-f', draft, '--yes')).toEqual({
+      stderr: 'TASK-0001 was written, but the links of ST-02 could not be read: Boards said no\n',
+      code: 1,
+    });
   });
 
   it('puts right a link changed by hand, and leaves every other link alone', async () => {

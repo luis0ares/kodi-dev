@@ -5,8 +5,9 @@ import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerTicketsCommand, writeAndSchedule } from '../src/commands/tickets.js';
 import { SubTasksNotLinked } from '../src/providers/base.js';
+import { LocalTicketProvider } from '../src/providers/local.js';
 import { loadIndex, mustGet } from '../src/spec/artifacts.js';
-import { createDocument, deprecate, setStatus } from '../src/spec/lifecycle.js';
+import { createDocument, deprecate, Refused, setStatus } from '../src/spec/lifecycle.js';
 import { fixArtifact } from '../src/spec/lint.js';
 import { defOf } from '../src/spec/artifacts.js';
 import { hldRoot } from '../src/spec/store.js';
@@ -115,6 +116,19 @@ describe('kodi tickets, from the command line', () => {
     });
     const json = await tickets('amend', 'TASK-0001', '-f', draft, '--yes', '--json');
     expect(JSON.parse(json.stdout)).not.toHaveProperty('warnings');
+
+    // A board that cannot link the sub tasks hides no warning.
+    const board = LocalTicketProvider.prototype as unknown as {
+      linkSubTasks: () => Promise<string[]>;
+    };
+    vi.spyOn(board, 'linkSubTasks').mockResolvedValue(['ST-02 → ST-01 could not be linked: no']);
+    expect(await tickets('amend', 'TASK-0001', '-f', draft, '--yes')).toEqual({
+      stdout: '',
+      stderr:
+        'warning: TASK-0001 cites PRD-0001, which is deprecated\n' +
+        'TASK-0001 was written, but ST-02 → ST-01 could not be linked: no\n',
+      code: 1,
+    });
   });
 
   it('start cuts slice/<key> in lower case, and no branch for a ticket that cannot start', async () => {
@@ -424,7 +438,10 @@ describe('kodi tickets, from the command line', () => {
 describe('writing a ticket into an iteration', () => {
   const setIteration = vi.fn(async (key: string, iteration: string) => ({ key, iteration }));
   const provider = { setIteration } as never;
-  beforeEach(() => setIteration.mockClear());
+  beforeEach(() => {
+    setIteration.mockReset();
+    setIteration.mockImplementation(async (key, iteration) => ({ key, iteration }));
+  });
 
   it('schedules the ticket once written, and only when an iteration is given', async () => {
     const written = { key: 'TASK-0001' } as never;
@@ -447,5 +464,28 @@ describe('writing a ticket into an iteration', () => {
     };
     await expect(writeAndSchedule(provider, refused, 'Sprint 3')).rejects.toThrow('no such draft');
     expect(setIteration).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the ticket was written when it could not be scheduled, linked or not', async () => {
+    setIteration.mockRejectedValue(new Error('az: token expired'));
+    const notScheduled =
+      'TASK-0001 was written, but it could not be scheduled in "Sprint 3": az: token expired';
+    const written = async () => ({ key: 'TASK-0001' }) as never;
+    await expect(writeAndSchedule(provider, written, 'Sprint 3')).rejects.toThrow(
+      new Refused(notScheduled),
+    );
+    await expect(
+      writeAndSchedule({ setIteration, dryRun: true } as never, written, 'Sprint 3'),
+    ).rejects.toThrow(
+      new Refused('(dry-run) TASK-0001 could not be scheduled in "Sprint 3": az: token expired'),
+    );
+    const unlinked = async () => {
+      throw new SubTasksNotLinked('TASK-0001', ['ST-02 → ST-01 could not be linked: no']);
+    };
+    await expect(writeAndSchedule(provider, unlinked, 'Sprint 3')).rejects.toThrow(
+      new Refused(
+        `TASK-0001 was written, but ST-02 → ST-01 could not be linked: no\n${notScheduled}`,
+      ),
+    );
   });
 });
