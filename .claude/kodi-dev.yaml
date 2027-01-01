@@ -1,5 +1,5 @@
 provider: local
-kodiVersion: 2.0.0
+kodiVersion: 2.1.2
 paths:
   design: docs/artifacts
   hld: docs/hld
