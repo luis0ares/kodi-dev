@@ -1,7 +1,7 @@
 {
   "name": "kodi-dev",
   "version": "2.1.1",
-  "description": "kodi.dev — Claude Code-native agent orchestrator CLI",
+  "description": "kodi turns a Claude Code session into a small, disciplined software team: it plans the work with you, writes the plan down, then has agents build and review it.",
   "license": "MIT",
   "author": "Luis Soares",
   "repository": {

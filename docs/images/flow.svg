@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 528" width="1000" height="528" role="img" aria-label="The kodi flow: discover, plan, clarify, tasks, build, done">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker></defs>
+<rect width="1000" height="528" rx="14" fill="#f4f6f9"/>
+<g fill="none" stroke="#5b6475" stroke-width="2.5" marker-end="url(#a)">
+<path d="M317 130H351"/>
+<path d="M649 130H683"/>
+<path d="M317 398H351"/>
+<path d="M649 398H683"/>
+<path d="M832 241V254q0 10 -10 10H178q-10 0 -10 10V287"/>
+</g>
+<g transform="translate(24 24)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#cbd2dc" stroke-width="2"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Discover</text>
+<text x="20" y="80" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="17" fill="#3540a5">/kodi-discover</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Learns what the project is</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">and writes its foundations.</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Once per project.</text>
+<rect x="20" y="170" width="123" height="28" rx="14" fill="#dcf5e7"/><text x="81.5" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#11623a" text-anchor="middle">You approve</text>
+</g>
+<g transform="translate(356 24)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#cbd2dc" stroke-width="2"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Plan</text>
+<text x="20" y="80" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="17" fill="#3540a5">/kodi-plan</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Studies your code, asks you</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">questions and writes the</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">plan documents.</text>
+<rect x="20" y="170" width="123" height="28" rx="14" fill="#dcf5e7"/><text x="81.5" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#11623a" text-anchor="middle">You approve</text>
+</g>
+<g transform="translate(688 24)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#b98a35" stroke-width="2" stroke-dasharray="7 5"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Clarify</text>
+<text x="20" y="80" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="17" fill="#3540a5">/kodi-clarify</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Asks you about anything</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">still open in the plan.</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Skip it if nothing is.</text>
+<rect x="20" y="170" width="150" height="28" rx="14" fill="#fdf0d5"/><text x="95" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#7d4e00" text-anchor="middle">Only if needed</text>
+</g>
+<g transform="translate(24 292)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#cbd2dc" stroke-width="2"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Tasks</text>
+<text x="20" y="80" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="17" fill="#3540a5">/kodi-tasks</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">Splits the approved plan</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">into tickets, shown to you</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">as a table first.</text>
+<rect x="20" y="170" width="123" height="28" rx="14" fill="#dcf5e7"/><text x="81.5" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#11623a" text-anchor="middle">You approve</text>
+</g>
+<g transform="translate(356 292)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#cbd2dc" stroke-width="2"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Build</text>
+<text x="20" y="80" font-family="'JetBrains Mono', Menlo, Consolas, monospace" font-size="17" fill="#3540a5">/kodi-build</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">One agent writes the code</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">and tests, another reviews</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">them. Once per ticket.</text>
+<rect x="20" y="170" width="123" height="28" rx="14" fill="#e6e9fd"/><text x="81.5" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#3540a5" text-anchor="middle">Agents work</text>
+</g>
+<g transform="translate(688 292)">
+<rect width="288" height="212" rx="12" fill="#fff" stroke="#cbd2dc" stroke-width="2"/>
+<circle cx="35" cy="36" r="16" fill="#1f2937"/><text x="35" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<text x="62" y="44" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937">Done</text>
+<text x="20" y="80" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#5b6475">Your decision</text>
+<text x="20" y="108" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">You look at the result and</text>
+<text x="20" y="131" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">close the ticket, or say</text>
+<text x="20" y="154" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17.5" fill="#374151">what to change.</text>
+<rect x="20" y="170" width="123" height="28" rx="14" fill="#dcf5e7"/><text x="81.5" y="189.500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#11623a" text-anchor="middle">You approve</text>
+</g>
+</svg>

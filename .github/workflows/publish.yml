@@ -34,6 +34,12 @@ jobs:
           # bundle survives `npm publish` (which drops symlinks) — see build:board.
           pnpm -C board install --frozen-lockfile --node-linker=hoisted
 
+      # npm shows two texts: the page body, which `npm publish` takes from README.md, and
+      # the one-line description, which comes from package.json. This sets the second from
+      # the README's first paragraph. Before the build, because `kodi --help` bundles it.
+      - name: Sync the package description from the README
+        run: node scripts/sync-description.mjs
+
       # Build FIRST: board-dist/ is a gitignored artifact that the CLI serve tests
       # resolve on disk (package-relative), so it must exist before `pnpm test`.
       - name: Build board + CLI (bundles the board into board-dist/)

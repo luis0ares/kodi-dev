@@ -1,240 +1,132 @@
 # kodi
 
-kodi turns a Claude Code session into a small, disciplined software team.
+kodi turns a Claude Code session into a small, disciplined software team: it plans the work with you, writes the plan down, then has agents build and review it.
 
-You describe what you want. kodi asks you the questions that matter, writes the plan
-down, splits it into tickets, and has agents build and review each one, while you stay
-the one who decides and approves. Everything it produces is a plain file in your
-repository, so the work can be read, reviewed and picked up again at any time.
+## What is kodi?
 
----
+kodi is a command-line tool that adds a way of working to
+[Claude Code](https://claude.com/claude-code). You describe what you want in your own
+words. kodi looks at what your project already has, asks you the questions that matter,
+writes a plan, splits it into tickets, and has one agent build each ticket and another
+one review it.
 
-## The idea in four sentences
+Coding agents are fast, but left alone they guess what you meant, forget what was decided
+last week, and call their own work finished. kodi fixes that by putting the thinking
+before the code and writing it down. Plans, decisions and tickets are plain Markdown
+files in your repository, so you can close a session, come back days later and carry on
+where you stopped, and anyone on the team can read why something was built the way it was.
 
-1. **You decide, the agents work.** Agents ask, propose, write and build. Only you
-   approve a plan or close a ticket.
-2. **Nothing gets built without a written plan.** Every change, however small, starts
-   as a short high-level document. Everything else follows from it.
-3. **Every step leaves a file behind.** Plans, decisions and tickets live in your repo,
-   so a session can stop, be cleared, and carry on exactly where it was.
-4. **One tool touches the outside world.** The `kodi` CLI is the only thing that changes
-   your ticket board or opens a pull request, and it does nothing remote until you
-   confirm.
+You stay in charge throughout. Agents ask, propose, write and build. You approve every
+plan, and you decide when a ticket is done. kodi works on a new project or on one that
+already has years of code, and it keeps tickets in your repository or on Azure DevOps
+Boards.
 
----
+## Install and use
 
-## Getting started
-
-kodi needs [Claude Code](https://claude.com/claude-code) and Node.js.
+You need Claude Code and Node.js 24 or newer.
 
 ```bash
-npm install -g kodi-dev     # or run any command through npx kodi-dev …
+npm install -g kodi-dev
 cd your-project
 kodi init
 ```
 
-`kodi init` asks a few questions (where your board is, where the documents go) and
-installs what kodi needs into the project: its commands, its agents, its hooks and a
-config file at `.claude/kodi-dev.yaml`. You can run it again at any time. That's also
-how you change your answers or pick up the agents of a newer kodi. Anything of your own
-in `.claude/` is left alone.
-
-Then open the project in Claude Code and start with:
+`kodi init` asks where your ticket board is and where documents should go, then sets the
+project up. Open the project in Claude Code and run your first command:
 
 ```text
 /kodi-discover
 ```
 
-It learns what the project is, or what you want it to be, and writes down the
-foundations every later plan builds on.
+### How the pieces fit together
 
----
+- **The `/kodi-…` commands** are what you type in Claude Code. Each one runs one step of
+  the work and then stops, so nothing moves on without you.
+- **The agents** do the work inside a step: one investigates the code, one writes the
+  documents, one builds, one reviews.
+- **The `kodi` CLI** does the bookkeeping. It creates and checks the documents, updates
+  the ticket board and opens pull requests. The agents call it for you.
+- **Your repository** holds the results: the plans, the decisions and the tickets.
 
-## How a piece of work goes
+### From discovery to build
 
-A feature goes through the same few steps every time. Each step is a command you run
-yourself. Nothing moves on by itself.
+![The kodi flow in six steps. 1, Discover: learn the project, once; you approve. 2, Plan: write the plan documents; you approve. 3, Clarify: settle open questions, only if needed. 4, Tasks: split the plan into tickets; you approve. 5, Build: agents write and review the code. 6, Done: you close the ticket.](https://raw.githubusercontent.com/luis0ares/kodi-dev/master/docs/images/flow.png)
 
-```text
- idea ──▶ plan ──▶ details ──▶ tickets ──▶ build & review ──▶ pull request
-          (HLD)   (PRD, FDD,                (engineer +
-                     ADR)                     reviewer)
-            ▲         ▲            ▲                                ▲
-        you approve  you approve  you approve                  you mark it done
-```
+1. **Discover**, once per project. `/kodi-discover` learns what the project is, or what
+   you want it to be, and writes down its foundations.
+2. **Plan.** `/kodi-plan I want to rate-limit the public API` studies your code, asks you
+   questions and writes a high-level plan with an ID, such as `HLD-0002`. Once you approve
+   it, `/kodi-plan HLD-0002` writes the detailed documents, which you approve too.
+3. **Clarify**, when something is still open. `/kodi-clarify HLD-0002` asks you what is
+   missing. A document with open questions can't be approved.
+4. **Tasks.** `/kodi-tasks HLD-0002` turns the approved plan into tickets. You see them in
+   a table before any is created.
+5. **Build.** `/kodi-build TASK-0001` has an engineer agent write the code and its tests,
+   then a reviewer agent check the result against the ticket. On Azure DevOps it also
+   opens a pull request.
+6. **Done.** You look at the result and approve the ticket, or say what to change.
 
-In a session it looks like this:
+To approve, you answer a question in the session: _Approve_, _Change it_ or _Not now_. To
+follow the work in your browser, run `kodi server`: it shows the tickets and documents of
+every kodi project on your machine.
 
-```text
-/kodi-plan I want to rate-limit the public API   # questions, then a high-level plan
-/kodi-clarify HLD-0002                            # settle anything still open
-   you answer Approve to the plan's approval question
-/kodi-plan HLD-0002                               # the detailed documents
-   you answer Approve to each one's question
-/kodi-tasks HLD-0002                              # tickets, shown to you as a table first
-/kodi-build TASK-0001                             # built, reviewed, opened as a PR
-   you review the PR and answer Approve to the ticket's Done question
-```
+### The documents a plan creates
 
-Type `/kodi-` in Claude Code to see every command kodi installed, each with a one-line
-description.
+Every plan starts with an **HLD** (high-level design), which says what the work is and
+lists the documents it needs. After you approve it, those are created from it: **PRDs**
+say what gets built and why, **ADRs** record technical decisions, and **FDDs** describe
+exact behavior where a PRD needs more detail. The CLI creates each file from a template
+with its own number, an agent fills it in from your words, your answers and what it found
+in the code, and you approve it. The **tickets** come last, from the approved documents.
 
-### The documents
+### Where the documents live
 
-| Document   | Answers                                                      |
-| ---------- | ------------------------------------------------------------ |
-| **HLD**    | What is this, at a high level, and what will follow from it? |
-| **PRD**    | What gets built, for whom, and why?                          |
-| **FDD**    | How exactly does it behave?                                  |
-| **ADR**    | Why was this technical decision made?                        |
-| **Ticket** | What's the smallest piece of work that can be checked?       |
-
-Each document has a type that decides which sections it holds. The CLI creates every
-document with the right number and skeleton, and the agents fill it in. An unanswered
-question stays visible as an open question, and a document with open questions can't
-be approved.
-
-### Approving
-
-Approval is deliberately something only a person does. When a document is ready to
-approve, an approved plan needs reopening, or a ticket is ready to be marked done, the
-session asks you an approval question. It is never skipped, and it always looks the
-same: the ID, title, status, open questions and file path of what you're approving.
-
-```text
-[kodi-approval] approve HLD-0002
-Title: Rate-limit the public API
-Status: draft
-Open questions: 0
-Path: docs/hld/0002-rate-limit-the-public-api/hld-0002-rate-limit-the-public-api.md
-
-  1. Approve
-  2. Change it
-  3. Not now (Recommended)
-```
-
-- **Approve** (or **Reopen**, when reopening a plan): the session runs the command
-  itself. You type nothing.
-- **Change it**: the session asks what to change, has it revised, and asks again. On a
-  ticket, your note becomes a new sub task and the build picks it up.
-- **Not now**: nothing changes.
-
-Several documents are asked together, up to four at a time, and approved in order:
-decisions (ADRs) first, then PRDs, then FDDs. A hook records your answer, and the CLI
-refuses to approve, reopen or close anything without it. Your answer is good for one
-use, for ten minutes, and only for the content you saw: if the file changes, you're
-asked again. Who approved a document or a local ticket, and when, is written into it
-from your git `user.name` and `user.email` (set them first; `/kodi-plan` checks) and
-shown on the board.
-
-What this protects against, stated plainly: an agent's habit of approving its own work.
-It does not stop an agent with a shell that sets out to forge an approval. After
-upgrading, run `kodi upgrade` in each project so its hooks are in place; until then
-every approval is refused.
-
----
-
-## Where things live
-
-Everything for one plan sits in one folder:
+Each plan has one folder, with everything that came from it inside:
 
 ```text
 docs/hld/
-└── 0001-rate-limiter/
-    ├── hld-0001-rate-limiter.md
+└── 0002-rate-limit-the-public-api/
+    ├── hld-0002-rate-limit-the-public-api.md
     ├── prds/
     ├── fdds/
     ├── adrs/
     └── tickets/
 ```
 
-Design mock-ups made with `/kodi-design` go in a separate design folder. Both locations
-are chosen at `kodi init` and kept in `.claude/kodi-dev.yaml`.
+You choose the folders during `kodi init`. To change them later, run `kodi init` again or
+edit `.claude/kodi-dev.yaml`:
 
-### Your ticket board
-
-Tickets are always files in the plan's folder. What changes is where their status
-lives:
-
-- **local**: in the file itself. No external service, and everything is versioned
-  with your code.
-- **Azure DevOps**: on your Boards, where each ticket gets a matching work item. kodi
-  uses your existing `az login` and never stores credentials.
-
-### Seeing the work
-
-```bash
-kodi server
+```yaml
+paths:
+  hld: docs/hld # plans and everything that comes from them
+  design: docs/artifacts # mock-ups from the optional /kodi-design command
 ```
 
-This opens a read-only page for every kodi project on your machine: the tickets by
-status, the documents of each plan as a tree, and the design gallery. It updates as the
-work moves.
-
----
-
-## Checks
-
-kodi never runs your whole test suite as part of the flow, because it can take far too
-long. Instead, each ticket names the specific checks that prove it works, and those run
-only against what changed. You tell kodi which checks exist in a `kodi-gate` block in
-your project's `CLAUDE.md` (`/kodi-discover` writes one for you):
-
-````markdown
-```kodi-gate
-full: make ci
-scoped:
-  - name: backend
-    paths: ['backend/**/*.py']
-    cwd: backend
-    run: uv run ruff check {files} && uv run pytest -q {tests}
-format:
-  - paths: ['backend/**/*.py']
-    cwd: backend
-    run: uv run ruff format {files}
-```
-````
-
-`kodi gate` runs the scoped checks for your changes. `kodi gate --full` is there for you
-to run by hand.
-
----
+Changing a folder doesn't move the documents you already have, so move those yourself.
 
 ## Keeping kodi up to date
 
-kodi checks for a new version about once a day and updates itself. Set
-`KODI_NO_AUTO_UPDATE=1` to turn that off.
+The CLI keeps itself current. Once a day, when you run any `kodi` command, it checks npm
+for a new version and installs it. The new version is used from the next command on.
 
-To bring a project's agents and commands up to the version you have installed, run:
+| To do this                                    | Use                              |
+| --------------------------------------------- | -------------------------------- |
+| Update the CLI now                            | `kodi update`                    |
+| Update the CLI and this project's kodi files  | `kodi upgrade`                   |
+| Turn the daily update off                     | set `KODI_NO_AUTO_UPDATE=1`      |
+| Update by hand, if the automatic update can't | `npm install -g kodi-dev@latest` |
 
-```bash
-kodi upgrade
-```
+The daily update covers only the CLI. The commands and agents installed in a project
+change when you run `kodi upgrade` there, so run it after a new release. The
+[changelog](CHANGELOG.md) says what changed in each one.
 
-What changed in each release, and how to move from an older layout, is in
-[CHANGELOG.md](CHANGELOG.md).
+## Good to know
 
----
-
-## The CLI
-
-The commands you'll use most are covered above. The CLI documents itself, and its help
-always matches the version you have installed:
-
-```bash
-kodi --help
-kodi <command> --help        # e.g. kodi tickets --help
-```
-
-Anything that would change your board or a pull request only shows what it would do,
-until you add `--yes`.
-
----
-
-## Building from source
-
-```bash
-make install     # build and install the kodi binary from this clone
-```
-
-See the `Makefile` for the other targets.
+- **Help:** `kodi --help` and `kodi <command> --help` always match your installed version.
+- **Remote changes:** a CLI command that would change your board or a pull request only
+  shows what it would do, until `--yes` is added.
+- **Checks:** each ticket names the checks that prove it works, and `kodi gate` runs the
+  ones that match the files you changed. They are defined in a `kodi-gate` block in your
+  project's `CLAUDE.md`, which `/kodi-discover` writes for you.
+- **Azure DevOps:** kodi uses your existing `az login` and never stores credentials.
+- **Building from source:** clone the repository and run `make install`.
