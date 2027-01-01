@@ -302,11 +302,40 @@ export async function loadDocuments(project: string): Promise<DocumentsModel> {
   }
 }
 
+/**
+ * Adds to each correction of a document its own status, which tells a correction in
+ * force from one waiting for approval. One that cannot be read carries none.
+ */
+async function withCorrectionStatuses(
+  project: string,
+  artifact: ArtifactView,
+): Promise<ArtifactView> {
+  const frontMatter = await Promise.all(
+    artifact.frontMatter.map(async (line) => {
+      if (line.key !== 'amended_by') return line;
+      const values = await Promise.all(
+        line.values.map(async (value) => {
+          if (!value.id) return value;
+          try {
+            const status = toArtifactView(await ask(project, `documents/${value.id}`))?.status;
+            return status ? { ...value, status } : value;
+          } catch {
+            return value;
+          }
+        }),
+      );
+      return { ...line, values };
+    }),
+  );
+  return { ...artifact, frontMatter };
+}
+
 export async function loadArtifact(project: string, id: string): Promise<ArtifactResult> {
   if (!ID_RE.test(id)) return { error: `"${id}" is not a document ID` };
   try {
     const artifact = toArtifactView(await ask(project, `documents/${id}`));
-    return artifact ? { artifact } : { error: `${id} could not be read` };
+    if (!artifact) return { error: `${id} could not be read` };
+    return { artifact: await withCorrectionStatuses(project, artifact) };
   } catch (e) {
     return { error: reason(e) };
   }

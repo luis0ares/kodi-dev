@@ -297,6 +297,32 @@ describe('TicketSheet — documents', () => {
     expect(onOpenDocument).toHaveBeenCalledWith('PRD-0001');
   });
 
+  it('shows only the status of an amended, superseded or deprecated document', () => {
+    const { dialog } = renderSheet({
+      ...RICH,
+      hld: 'HLD-0001',
+      derivedFrom: ['PRD-0001', 'PRD-0002'],
+      relatedAdrs: ['ADR-0001'],
+      cited: [
+        CITED[0],
+        { id: 'PRD-0001', name: 'The product', status: 'amended' },
+        { id: 'PRD-0002', name: 'The old product', status: 'superseded' },
+        { id: 'ADR-0001', name: 'The decision', status: 'deprecated' },
+      ],
+    });
+    const statusOf = (label: string, id: RegExp) =>
+      within(group(label)).getByRole('button', { name: id }).querySelector('.kd-status');
+    for (const [label, id, status] of [
+      ['Derived from', /PRD-0001/, 'amended'],
+      ['Derived from', /PRD-0002/, 'superseded'],
+      ['Related ADRs', /ADR-0001/, 'deprecated'],
+    ] as const) {
+      expect(statusOf(label, id)).toHaveAttribute('data-status', status);
+      expect(statusOf(label, id)).toHaveTextContent(status);
+    }
+    expect(within(dialog).queryByText(/Corrected by|Replaced by|No longer true/)).toBeNull();
+  });
+
   it('draws a document the ticket does not cite as plain text, never a control', () => {
     renderSheet();
     const derived = group('Derived from');
@@ -669,6 +695,44 @@ describe('Board — the ticket sheet in the URL', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lists the corrections of an amended document opened from the ticket, each a link', async () => {
+    getArtifactMock.mockImplementation(async (_p, id) => ({
+      artifact: {
+        ...docView(id, 'Text.'),
+        ...(id === 'PRD-0001'
+          ? {
+              status: 'amended',
+              frontMatter: [
+                {
+                  key: 'amended_by',
+                  values: [
+                    { text: 'PRD-0002', id: 'PRD-0002', status: 'approved' },
+                    { text: 'PRD-0003', id: 'PRD-0003', status: 'approved' },
+                  ],
+                },
+              ],
+            }
+          : {}),
+      },
+    }));
+    const user = userEvent.setup();
+    render(<Board model={board()} project="shop" />);
+    await user.click(screen.getByRole('button', { name: /^TASK-0010/ }));
+    await user.click(within(group('Derived from')).getByRole('button', { name: /PRD-0001/ }));
+    const docSheet = screen.getAllByRole('dialog')[1];
+    const note = await within(docSheet).findByRole('note');
+    expect(note).toHaveTextContent('Corrected by');
+    expect(
+      within(note)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['PRD-0002', 'PRD-0003']);
+    await user.click(within(note).getByRole('button', { name: 'PRD-0003' }));
+    expect(await screen.findByRole('heading', { name: 'Name of PRD-0003' })).toBeVisible();
+    expect(param('ticket')).toBe('TASK-0010');
+    expect(param('doc')).toBe('PRD-0003');
   });
 
   it('returns from the document to the ticket as it was', async () => {

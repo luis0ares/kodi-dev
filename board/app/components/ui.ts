@@ -133,6 +133,11 @@ export function dependencyBadge(
   return { kind: keys.every((key) => find(key)) ? 'cleared' : 'off-board', keys };
 }
 
+/** A PRD, FDD or ADR in force: approved, with or without corrections. */
+export function isInForce(status: string): boolean {
+  return status === 'approved' || status === 'amended';
+}
+
 /** A requirement reference that leads a line, as `PRD-0001#FR-01: the rest`. */
 export interface RequirementLead {
   doc: string;

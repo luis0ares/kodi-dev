@@ -113,6 +113,22 @@ describe('the board of a project', () => {
     for (const c of ticket.cited) expect(Object.keys(c).sort()).toEqual(['id', 'name', 'status']);
   });
 
+  it.each(['amended', 'superseded', 'deprecated'])(
+    'gives a cited document that is %s its ID, name and status only',
+    async (status) => {
+      await new LocalTicketProvider(p.dir).create(ticketDraft(), { hld, author: AUTHOR });
+      p.write(
+        prd,
+        p
+          .read(prd)
+          .replace(/^status: .*$/m, `status: ${status}`)
+          .replace(/^superseded_by:.*$/m, 'superseded_by: PRD-0002\namended_by:\n  - PRD-0003'),
+      );
+      const [ticket] = (await boardModel(p.dir)).columns[0].tickets;
+      expect(ticket.cited).toContainEqual({ id: prd, name: 'Opt-in', status });
+    },
+  );
+
   it('leaves out a document ID the project does not hold', async () => {
     const tickets = new LocalTicketProvider(p.dir);
     await tickets.create(ticketDraft(), { hld, author: AUTHOR });
@@ -332,6 +348,14 @@ describe('the documents of a project', () => {
     });
   });
 
+  it.each(['amended', 'superseded', 'deprecated'])(
+    'keeps a document that is %s in the tree, with its status',
+    (status) => {
+      p.write(prd, p.read(prd).replace(/^status: .*$/m, `status: ${status}`));
+      expect(documentsModel(p.dir).hlds[0].children).toMatchObject([{ id: prd, status }]);
+    },
+  );
+
   it('counts the tickets of each planning and the open questions of each document', async () => {
     await new LocalTicketProvider(p.dir).create(ticketDraft(), { hld, author: AUTHOR });
     const draft = p.create({ kind: 'prd', type: 'general', name: 'Later', from: [hld] });
@@ -355,6 +379,43 @@ describe('one document whole', () => {
     expect(line('superseded_by')).toEqual([]);
     expect(line('status')).toEqual([{ text: 'approved' }]);
     expect(view.known.sort()).toEqual([adr, hld, prd].sort());
+  });
+
+  it('hands over the links and the reason of a document, each ID it holds marked', () => {
+    const create = (name: string) => p.create({ kind: 'prd', type: 'feature', name, from: [hld] });
+    const first = create('First');
+    const second = create('Second');
+    p.write(
+      prd,
+      p
+        .read(prd)
+        .replace(/^status: .*$/m, 'status: amended')
+        .replace(
+          /^superseded_by:.*$/m,
+          [
+            `superseded_by: ${first}`,
+            `supersedes:\n  - ${first}\n  - PRD-0099`,
+            `amended_by:\n  - ${first}\n  - ${second}`,
+            `amends: ${second}`,
+            'deprecated_reason: The channel was closed',
+          ].join('\n'),
+        ),
+    );
+    const view = artifactModel(p.dir, prd)!;
+    expect(view.status).toBe('amended');
+    expect(view.frontMatter.slice(-5)).toEqual([
+      { key: 'superseded_by', values: [{ text: first, id: first }] },
+      { key: 'supersedes', values: [{ text: first, id: first }, { text: 'PRD-0099' }] },
+      {
+        key: 'amended_by',
+        values: [
+          { text: first, id: first },
+          { text: second, id: second },
+        ],
+      },
+      { key: 'amends', values: [{ text: second, id: second }] },
+      { key: 'deprecated_reason', values: [{ text: 'The channel was closed' }] },
+    ]);
   });
 
   it('cuts the body into its sections, the title left out', () => {

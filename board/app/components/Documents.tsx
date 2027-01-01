@@ -9,11 +9,14 @@
 // All strings render as text nodes; nothing here builds markup or styles from data.
 
 import { useState } from 'react';
-import type { DocumentNode, DocumentsModel, Planning } from '@/lib/tickets/types';
+import {
+  DOCUMENT_STATUSES,
+  type DocumentNode,
+  type DocumentsModel,
+  type Planning,
+} from '@/lib/tickets/types';
 
 type Open = (id: string) => void;
-
-const STATUSES = ['draft', 'review', 'approved', 'deprecated'];
 
 /** A status as a colored dot, its name read out and shown on hover. */
 export function StatusDot({ status }: { status: string }) {
@@ -134,7 +137,7 @@ export function Documents({ model, onOpen }: { model: DocumentsModel; onOpen: Op
         </span>
         <span className="flex-1" />
         <span className="flex flex-wrap gap-3" aria-hidden="true">
-          {STATUSES.map((s) => (
+          {DOCUMENT_STATUSES.map((s) => (
             <span key={s} className="kd-status" data-status={s}>
               {s}
             </span>

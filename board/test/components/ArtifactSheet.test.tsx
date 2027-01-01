@@ -242,6 +242,143 @@ describe('ArtifactSheet', () => {
     expect(title()).toBe('Name of PRD-0002');
   });
 
+  /** Opens `PRD-0001` with this status and these front matter lines. */
+  async function openWith(status: string, lines: ArtifactView['frontMatter']) {
+    getArtifactMock.mockImplementation(async (_p, id) => ({
+      artifact:
+        id === 'PRD-0001'
+          ? doc(id, {
+              status,
+              frontMatter: [{ key: 'id', values: [{ text: id }] }, ...lines],
+              known: [...KNOWN, 'PRD-0003'],
+            })
+          : doc(id),
+    }));
+    render(<Harness first="PRD-0001" />);
+    await act(async () => {
+      screen.getByText('open-from-page').click();
+    });
+    return screen.getByRole('dialog');
+  }
+  const link = (id: string, status?: string) => ({ text: id, id, ...(status ? { status } : {}) });
+  const notices = () => screen.queryAllByRole('note').map((n) => n.textContent);
+
+  it.each(['draft', 'review', 'approved', 'amended', 'superseded', 'deprecated'])(
+    'writes the status %s beside the title, on its dot',
+    async (status) => {
+      const sheet = await openWith(status, []);
+      expect(within(sheet).getByText(status)).toHaveAttribute('data-status', status);
+    },
+  );
+
+  it('draws every link of the front matter as a link, and the reason as text', async () => {
+    const sheet = await openWith('approved', [
+      { key: 'superseded_by', values: [] },
+      { key: 'supersedes', values: [link('PRD-0002'), link('PRD-0003')] },
+      { key: 'amended_by', values: [link('PRD-0003', 'draft')] },
+      { key: 'amends', values: [link('PRD-0002')] },
+      { key: 'deprecated_reason', values: [{ text: 'The channel was closed' }] },
+    ]);
+    const fm = within(sheet).getByRole('region', { name: 'Front matter' });
+    const value = (key: string) => within(fm).getByText(key).nextElementSibling as HTMLElement;
+    const ids = (key: string) =>
+      within(value(key))
+        .queryAllByRole('button')
+        .map((b) => b.textContent);
+    expect(value('superseded_by')).toHaveTextContent('—');
+    expect(ids('supersedes')).toEqual(['PRD-0002', 'PRD-0003']);
+    expect(ids('amended_by')).toEqual(['PRD-0003']);
+    expect(ids('amends')).toEqual(['PRD-0002']);
+    expect(value('deprecated_reason')).toHaveTextContent('The channel was closed');
+    await act(async () => {
+      within(value('supersedes')).getByRole('button', { name: 'PRD-0002' }).click();
+    });
+    expect(title()).toBe('Name of PRD-0002');
+  });
+
+  it('says what replaced a superseded document, with a link that opens it', async () => {
+    await openWith('superseded', [
+      { key: 'superseded_by', values: [link('PRD-0002')] },
+      { key: 'amended_by', values: [link('PRD-0003', 'superseded')] },
+    ]);
+    expect(notices()).toEqual(['Replaced byPRD-0002']);
+    const note = screen.getByRole('note');
+    expect(note).toHaveClass('alert-error');
+    await act(async () => {
+      within(note).getByRole('button', { name: 'PRD-0002' }).click();
+    });
+    expect(title()).toBe('Name of PRD-0002');
+  });
+
+  it.each(['approved', 'amended'])(
+    'says an %s document will be replaced once its replacement is approved',
+    async (status) => {
+      await openWith(status, [{ key: 'superseded_by', values: [link('PRD-0002')] }]);
+      expect(notices()).toEqual(['Will be replaced, once it is approved, byPRD-0002']);
+      expect(screen.getByRole('note')).toHaveClass('alert-warning');
+    },
+  );
+
+  it('names each correction of an amended document, those in force apart from those waiting', async () => {
+    await openWith('amended', [
+      {
+        key: 'amended_by',
+        values: [link('PRD-0002', 'approved'), link('ADR-0001', 'amended'), link('PRD-0003', 'review')],
+      },
+    ]);
+    expect(notices()).toEqual([
+      'Corrected byPRD-0002ADR-0001',
+      'Will be corrected, once it is approved, byPRD-0003',
+    ]);
+    await act(async () => {
+      within(screen.getAllByRole('note')[0]).getByRole('button', { name: 'PRD-0002' }).click();
+    });
+    expect(title()).toBe('Name of PRD-0002');
+  });
+
+  it('says an approved document with only a waiting correction will be corrected', async () => {
+    await openWith('approved', [{ key: 'amended_by', values: [link('PRD-0003', 'draft')] }]);
+    expect(notices()).toEqual(['Will be corrected, once it is approved, byPRD-0003']);
+  });
+
+  it('follows the status of the document when the one of its correction is not known', async () => {
+    await openWith('amended', [{ key: 'amended_by', values: [link('PRD-0003')] }]);
+    expect(notices()).toEqual(['Corrected byPRD-0003']);
+    cleanup();
+    await openWith('approved', [{ key: 'amended_by', values: [link('PRD-0003')] }]);
+    expect(notices()).toEqual(['Will be corrected, once it is approved, byPRD-0003']);
+  });
+
+  it('says what a correction corrects, and links back to it', async () => {
+    await openWith('approved', [{ key: 'amends', values: [link('PRD-0002')] }]);
+    expect(notices()).toEqual(['CorrectsPRD-0002']);
+    await act(async () => {
+      within(screen.getByRole('note')).getByRole('button', { name: 'PRD-0002' }).click();
+    });
+    expect(title()).toBe('Name of PRD-0002');
+  });
+
+  it('says a deprecated document is no longer true, and why, an ID in the reason a link', async () => {
+    await openWith('deprecated', [
+      { key: 'superseded_by', values: [] },
+      { key: 'deprecated_reason', values: [{ text: 'The channel of PRD-0002 was closed' }] },
+    ]);
+    expect(notices()).toEqual(['No longer trueThe channel of PRD-0002 was closed']);
+    const note = screen.getByRole('note');
+    expect(note).toHaveClass('alert-error');
+    expect(within(note).getByRole('button', { name: 'PRD-0002' })).toBeInTheDocument();
+  });
+
+  it('says so when a deprecated document has no reason', async () => {
+    await openWith('deprecated', [{ key: 'superseded_by', values: [] }]);
+    expect(notices()).toEqual(['No longer trueNo reason recorded']);
+  });
+
+  it('says nothing under the title of a document with no link and no reason', async () => {
+    await openWith('approved', [{ key: 'superseded_by', values: [] }]);
+    expect(notices()).toEqual([]);
+  });
+
   it('replaces the document on a link, and walks the history with Back and Forward', async () => {
     const sheet = await openSheet('PRD-0001');
     const back = () => screen.getByRole('button', { name: 'Back' });

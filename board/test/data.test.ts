@@ -186,6 +186,25 @@ describe('toBoardModel', () => {
     ]);
   });
 
+  it('keeps only the ID, name and status of a cited document, its links left out', () => {
+    const [ticket] = toBoardModel({
+      columns: [
+        {
+          status: 'Pending',
+          tickets: [
+            {
+              ...TICKET,
+              cited: [
+                { id: 'PRD-0001', name: 'Opt-in', status: 'amended', amendedBy: ['PRD-0002'] },
+              ],
+            },
+          ],
+        },
+      ],
+    }).columns[0].tickets;
+    expect(ticket.cited).toEqual([{ id: 'PRD-0001', name: 'Opt-in', status: 'amended' }]);
+  });
+
   it('has no cited documents when the answer carries none or not a list', () => {
     for (const cited of [undefined, null, 'PRD-0001', { id: 'PRD-0001' }, 3]) {
       const [ticket] = toBoardModel({
@@ -349,6 +368,46 @@ describe('loading from the kodi server', () => {
     expect(await loadArtifact('shop', 'HLD-0009')).toEqual({
       error: 'no document "HLD-0009" in this project',
     });
+  });
+
+  it('gives each correction of a document its own status, and none to one it cannot read', async () => {
+    const known = ['PRD-0001', 'PRD-0002', 'PRD-0003', 'PRD-0004'];
+    const linked = (id: string) => ({ text: id, id });
+    const served: Record<string, unknown> = {
+      'PRD-0001': {
+        id: 'PRD-0001',
+        status: 'amended',
+        known,
+        frontMatter: [
+          { key: 'supersedes', values: [linked('PRD-0004')] },
+          {
+            key: 'amended_by',
+            values: [linked('PRD-0002'), linked('PRD-0003'), linked('PRD-0004'), { text: 'PRD-0099' }],
+          },
+        ],
+      },
+      'PRD-0002': { id: 'PRD-0002', status: 'approved', known },
+      'PRD-0003': { id: 'PRD-0003', status: 'draft', known },
+    };
+    const fetchMock = vi.fn(async (url: string) => {
+      const body = served[/([A-Z]+-\d+)\.json$/.exec(url)![1]];
+      return new Response(JSON.stringify(body ?? { error: 'gone' }), { status: body ? 200 : 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await loadArtifact('shop', 'PRD-0001');
+    expect('artifact' in result && result.artifact.frontMatter).toEqual([
+      { key: 'supersedes', values: [linked('PRD-0004')] },
+      {
+        key: 'amended_by',
+        values: [
+          { ...linked('PRD-0002'), status: 'approved' },
+          { ...linked('PRD-0003'), status: 'draft' },
+          linked('PRD-0004'),
+          { text: 'PRD-0099' },
+        ],
+      },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('asks the server that owns the board for the project', async () => {

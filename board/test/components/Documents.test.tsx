@@ -10,7 +10,9 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { Documents } from '@/app/components/Documents';
 import { LoadError } from '@/app/components/Nav';
 import { Shell } from '@/app/components/Shell';
-import type { DocumentNode, DocumentsModel } from '@/lib/tickets/types';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DOCUMENT_STATUSES, type DocumentNode, type DocumentsModel } from '@/lib/tickets/types';
 
 vi.mock('@/app/actions/board', () => ({
   getDocuments: vi.fn(),
@@ -143,6 +145,43 @@ describe('Documents', () => {
     expect(within(hld).queryByText(/open$/)).toBeNull();
     expect(screen.getByText('3 tickets')).toBeInTheDocument();
     expect(screen.getByText('0 tickets')).toBeInTheDocument();
+  });
+
+  it('names the six statuses in the legend and on each dot', () => {
+    const children = DOCUMENT_STATUSES.map((status, i) =>
+      node({ id: `PRD-000${i + 1}`, status }),
+    );
+    const { container } = render(
+      <Documents
+        model={{ hlds: [{ ...node({ id: 'HLD-0001', children }), tickets: 0 }] }}
+        onOpen={() => {}}
+      />,
+    );
+    const legend = Array.from(container.querySelectorAll('.kd-status:not(.kd-dot-only)'));
+    const names = ['draft', 'review', 'approved', 'amended', 'superseded', 'deprecated'];
+    expect(legend.map((s) => s.textContent)).toEqual(names);
+    expect(legend.map((s) => s.getAttribute('data-status'))).toEqual(names);
+    names.forEach((status, i) => {
+      const line = screen.getByRole('button', { name: new RegExp(`^Open PRD-000${i + 1}`) });
+      const dot = line.querySelector('.kd-status')!;
+      expect(dot).toHaveAttribute('data-status', status);
+      expect(dot).toHaveAttribute('title', status);
+      expect(dot).toHaveTextContent(status);
+    });
+  });
+
+  it('gives each of the six statuses a color of its own', () => {
+    const css = readFileSync(resolve(process.cwd(), '../assets/shell/shell.css'), 'utf-8');
+    const colorOf = (status: string) => {
+      const rule = css
+        .split('}')
+        .find((r) => r.includes(`.kd-status[data-status='${status}']`) && r.includes('--kd-dot-color:'));
+      const name = /--kd-dot-color: var\((--[a-z-]+)\)/.exec(rule ?? '')?.[1] ?? '--kd-draft';
+      return new RegExp(`${name}: (#[0-9a-f]{6});`).exec(css)?.[1];
+    };
+    const colors = DOCUMENT_STATUSES.map(colorOf);
+    expect(colors).not.toContain(undefined);
+    expect(new Set(colors).size).toBe(DOCUMENT_STATUSES.length);
   });
 
   it('keeps the ticket and document counts on the line of its HLD', () => {

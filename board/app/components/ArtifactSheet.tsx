@@ -14,9 +14,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getArtifact } from '@/app/actions/board';
-import type { ArtifactBlock, ArtifactResult, ArtifactView } from '@/lib/tickets/types';
+import type {
+  ArtifactBlock,
+  ArtifactResult,
+  ArtifactView,
+  FrontMatterValue,
+} from '@/lib/tickets/types';
 import { MermaidDiagram } from './MermaidDiagram';
 import { SheetHistoryBar } from './SheetHistoryBar';
+import { isInForce } from './ui';
 import type { ArtifactHistory } from './useArtifactHistory';
 import { usePageScrollLock } from './usePageScrollLock';
 
@@ -207,9 +213,104 @@ function Block({
   }
 }
 
+/** Front matter keys that hold one value; an empty one is drawn as a dash, not a list. */
+const SINGLE_VALUE_KEYS = new Set(['superseded_by', 'amends', 'deprecated_reason']);
+
+const NOTICE_TONE = { error: 'alert-error', warning: 'alert-warning', info: 'alert-info' };
+
+/** A line under the title: words, then the documents they are about, each a link. */
+function Notice({
+  tone,
+  words,
+  documents = [],
+  onGo,
+  children,
+}: {
+  tone: keyof typeof NOTICE_TONE;
+  words: string;
+  documents?: FrontMatterValue[];
+  onGo: (id: string) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      role="note"
+      className={`alert alert-soft ${NOTICE_TONE[tone]} flex flex-wrap items-center gap-2 py-2 text-sm`}
+    >
+      <span>{words}</span>
+      {documents.map((d, i) =>
+        d.id ? (
+          <IdLink key={i} id={d.id} onGo={onGo} />
+        ) : (
+          <span key={i} className="font-mono">
+            {d.text}
+          </span>
+        ),
+      )}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * What became of a document, or is about to: replaced, corrected, or no longer true.
+ * Only a document in force has corrections or a replacement to wait for.
+ */
+function Notices({
+  artifact,
+  known,
+  onGo,
+}: {
+  artifact: ArtifactView;
+  known: Set<string>;
+  onGo: (id: string) => void;
+}) {
+  const { status } = artifact;
+  const values = (key: string) => artifact.frontMatter.find((l) => l.key === key)?.values ?? [];
+  const replacement = values('superseded_by').slice(0, 1);
+  const replaced = replacement.length > 0;
+  const inForce = isInForce(status);
+  // A correction whose status could not be read counts as in force on an amended
+  // document, and as waiting on an approved one.
+  const corrections = (inForce ? values('amended_by') : []).map((c) => ({
+    ...c,
+    status: c.status ?? (status === 'amended' ? 'approved' : 'draft'),
+  }));
+  const corrected = corrections.filter((c) => isInForce(c.status));
+  const waiting = corrections.filter((c) => c.status === 'draft' || c.status === 'review');
+  const corrects = values('amends').slice(0, 1);
+  const reason = values('deprecated_reason')[0]?.text;
+  const notice = (
+    tone: keyof typeof NOTICE_TONE,
+    words: string,
+    documents: FrontMatterValue[],
+  ) => <Notice tone={tone} words={words} documents={documents} onGo={onGo} />;
+  return (
+    <>
+      {status === 'superseded' && replaced && notice('error', 'Replaced by', replacement)}
+      {status === 'deprecated' &&
+        (replaced ? (
+          notice('error', 'Deprecated: replaced by', replacement)
+        ) : (
+          <Notice tone="error" words="No longer true" onGo={onGo}>
+            <span className="min-w-0 break-words">
+              {reason ? <Inline text={reason} known={known} onGo={onGo} /> : 'No reason recorded'}
+            </span>
+          </Notice>
+        ))}
+      {inForce &&
+        replaced &&
+        notice('warning', 'Will be replaced, once it is approved, by', replacement)}
+      {corrected.length > 0 && notice('warning', 'Corrected by', corrected)}
+      {waiting.length > 0 &&
+        notice('warning', 'Will be corrected, once it is approved, by', waiting)}
+      {corrects.length > 0 && notice('info', 'Corrects', corrects)}
+    </>
+  );
+}
+
 function Document({ artifact, onGo }: { artifact: ArtifactView; onGo: (id: string) => void }) {
   const known = new Set(artifact.known);
-  const replacedBy = artifact.frontMatter.find((l) => l.key === 'superseded_by')?.values[0];
   return (
     <article className="flex max-w-4xl flex-col gap-5">
       <div className="flex flex-col gap-2">
@@ -225,19 +326,7 @@ function Document({ artifact, onGo }: { artifact: ArtifactView; onGo: (id: strin
         <h2 id="artifact-sheet-title" className="text-2xl font-semibold break-words">
           {artifact.name}
         </h2>
-        {replacedBy?.id && (
-          <div
-            role="note"
-            className={`alert alert-soft ${artifact.status === 'deprecated' ? 'alert-error' : 'alert-warning'} py-2 text-sm`}
-          >
-            <span>
-              {artifact.status === 'deprecated'
-                ? 'Deprecated: replaced by'
-                : 'Will be replaced, once it is approved, by'}
-            </span>
-            <IdLink id={replacedBy.id} onGo={onGo} />
-          </div>
-        )}
+        <Notices artifact={artifact} known={known} onGo={onGo} />
       </div>
 
       <section
@@ -255,7 +344,7 @@ function Document({ artifact, onGo }: { artifact: ArtifactView; onGo: (id: strin
               </dt>
               <dd className="flex flex-wrap items-center gap-1.5 border-b border-base-200 px-3 py-1.5 break-words">
                 {line.values.length === 0 ? (
-                  <span className="opacity-40">{line.key === 'superseded_by' ? '—' : '[]'}</span>
+                  <span className="opacity-40">{SINGLE_VALUE_KEYS.has(line.key) ? '—' : '[]'}</span>
                 ) : (
                   line.values.map((v, i) =>
                     v.id ? <IdLink key={i} id={v.id} onGo={onGo} /> : <span key={i}>{v.text}</span>,

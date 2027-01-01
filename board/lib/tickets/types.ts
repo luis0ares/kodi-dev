@@ -71,7 +71,14 @@ export interface BoardModel {
 }
 
 /** The statuses a planning document moves through. */
-export const DOCUMENT_STATUSES = ['draft', 'review', 'approved', 'deprecated'] as const;
+export const DOCUMENT_STATUSES = [
+  'draft',
+  'review',
+  'approved',
+  'amended',
+  'superseded',
+  'deprecated',
+] as const;
 
 /** One document of a planning, with what derives from it beneath it. */
 export interface DocumentNode {
@@ -106,10 +113,19 @@ export type ArtifactBlock =
   | { type: 'code'; lang: string; code: string }
   | { type: 'text'; text: string };
 
-/** One line of a document's front matter. `id` is set on a value that names a document. */
+/** One value of a front matter line. */
+export interface FrontMatterValue {
+  text: string;
+  /** Set when the value names a document. */
+  id?: string;
+  /** The status of the document named; set only on the corrections of a document. */
+  status?: string;
+}
+
+/** One line of a document's front matter. */
 export interface FrontMatterLine {
   key: string;
-  values: Array<{ text: string; id?: string }>;
+  values: FrontMatterValue[];
 }
 
 /** One document whole, as the sheet shows it. */

@@ -27,6 +27,7 @@
   --kd-ok: #10b981;
   --kd-bad: #ef4444;
   --kd-progress: #3b82f6;
+  --kd-superseded: #8b5cf6;
   --kd-warn-bg: #fffbeb;
   --kd-warn-line: #fde68a;
   --kd-warn-fg: #92400e;
@@ -376,6 +377,10 @@
 .kd-status[data-status='deprecated'] {
   --kd-dot-color: var(--kd-bad);
 }
+.kd-status[data-status='superseded'] {
+  --kd-dot-color: var(--kd-superseded);
+}
+.kd-status[data-status='amended'],
 .kd-status[data-status='In progress'] {
   --kd-dot-color: var(--kd-progress);
 }
