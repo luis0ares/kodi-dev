@@ -5,8 +5,9 @@ description: >-
   ADRs, tickets with their sub tasks, and pull requests, across the active provider
   (local / Azure DevOps). Use this whenever you need to create, fill, link, lint or
   change the status of an HLD, PRD, FDD or ADR; to create, list, update or transition a
-  ticket or a sub task; to check whether an HLD is ready for tickets; or to open, edit,
-  list or abandon a pull request. kodi is the sanctioned path: the CLI creates every
+  ticket or a sub task; to cut, merge or remove the worktree of a sub task; to record or
+  read task memory; to check whether an HLD is ready for tickets; or to open, edit, list
+  or abandon a pull request. kodi is the sanctioned path: the CLI creates every
   artifact file, and raw `az repos pr` and `az boards` are denied.
 ---
 
@@ -160,7 +161,8 @@ All paths are relative to this skill's folder.
 | Create or fill an FDD, or decide whether a PRD topic needs one | `references/fdd.md` |
 | Create or fill an ADR | `references/adr.md` |
 | Correct, replace or deprecate a PRD, FDD or ADR | `references/lifecycle.md` |
-| Create, start, update or hand off a ticket, or work with sub tasks | `references/tickets.md` |
+| Create, start, update or hand off a ticket, or work with sub tasks and their worktrees | `references/tickets.md` |
+| Record or read what the agents of one build share | `references/task-memory.md` |
 | Run the project's checks | `references/gate.md` |
 | Open, edit, list or abandon a pull request | `references/pull-requests.md` |
 | List or open a design artifact | `references/design-artifacts.md` |

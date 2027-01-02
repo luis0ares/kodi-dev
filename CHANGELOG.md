@@ -3,24 +3,46 @@
 Versions before 2.0.0 are described by their commits (`git log`, one `X.Y.Z: …` commit
 per release).
 
-## Unreleased
+## 2.2.0
 
 Run `kodi upgrade` in every project. It installs the skills that match this version and
 updates your documents (see [Upgrading from 2.1](#upgrading-from-21)).
 
-**Breaking, about sub tasks:**
+**Breaking in a minor release:**
 
 | What stops working                                                                           | What to do instead                                                                                    |
 | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `kodi tickets subtask promote` is removed                                                    | Decide what is a ticket of its own in `/kodi-tasks`                                                   |
 | A new or edited ticket with no sub task is refused, and so is a sub task with no `dependsOn` | Give the draft at least one sub task, each with `dependsOn`: the IDs it depends on, or `[]`           |
 | `parallel:` in the notes of a sub task has no effect                                         | Say what each sub task depends on: the ones that do not depend on each other can run at the same time |
+| The `reviewer` agent is removed from your project by `kodi upgrade`                          | `judge` takes its place. Move any change you made to `.claude/agents/reviewer.md` before you upgrade  |
 
 Existing tickets keep working as they are: with no sub task, with the old table, or with a
 sub task promoted before, which counts as done.
 
 ### What changed
 
+- **`/kodi-build` builds sub tasks at the same time.** Every sub task that is ready gets an
+  engineer of its own, three at a time unless you set another number. One that depends on
+  others starts once they are on the ticket branch.
+- **Each sub task is built in its own worktree** and enters the ticket branch as one commit.
+  Then its worktree and its temporary branch are removed. On a conflict, the engineer of
+  that sub task resolves it, and it is checked again.
+- **The `judge` replaces the `reviewer`.** It checks each sub task before it enters the
+  ticket branch and returns it to the same engineer at most twice; after that, you decide. A
+  new `judge`, which sees only the diff and the criteria, always reviews the whole ticket at
+  the end.
+- **You are asked less during a build.** The `judge` answers the doubts that are not
+  critical, and the report lists what it decided. You still decide what would contradict an
+  ADR, change the scope or a criterion, bring a security or data-loss risk, or cannot be
+  undone.
+- **A security finding always blocks.** It is never accepted as it is.
+- **The agents of a ticket share a task memory:** decisions, contracts, doubts and answers.
+  It stays on your machine, is never committed, and is deleted when the ticket is `Done`.
+- **An interrupted build resumes.** Run `/kodi-build` on the ticket again: what is finished
+  is not built again.
+- **Three new keys in `.claude/kodi-dev.yaml`**, all optional, set by hand and kept by
+  `kodi init` and `kodi upgrade` (see [New settings](#new-settings)).
 - **Sub tasks say what they depend on.** The table of a ticket has a **Depends on** column,
   and kodi refuses an unknown sub task or a cycle. A sub task cannot go `in progress` while
   one it depends on is not `done`.
@@ -60,27 +82,43 @@ sub task promoted before, which counts as done.
 - **The board shows the new statuses**, the links between documents and the reason of a
   deprecation.
 
+### New settings
+
+| Key in `.claude/kodi-dev.yaml` | What it sets                                                        | When it is absent |
+| ------------------------------ | ------------------------------------------------------------------- | ----------------- |
+| `engineers`                    | how many engineers build at the same time                           | 3                 |
+| `worktreeLinks`                | the files and folders linked from your checkout into a new worktree | `.env`            |
+| `worktreeCommands`             | the commands that make a new worktree ready, run in order           | none              |
+
 ### New commands
 
-| Command                                 | What it does                                                                                  |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `kodi spec amend <ID> --by <ID>`        | names the document that corrects another; `--cancel` withdraws it                             |
-| `kodi spec deprecate <ID> --reason "…"` | deprecates a document after your answer, and lists what is still in force and derives from it |
-| `kodi tickets subtask list-ready <key>` | lists the sub tasks that can start, then what each of the others waits on                     |
+| Command                                                    | What it does                                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `kodi tickets worktree add <key> <ST-NN>`                  | cuts the worktree of a sub task from the ticket branch and prepares it, or reuses it                          |
+| `kodi tickets worktree merge <key> <ST-NN> --commit <sha>` | puts the approved commit on the ticket branch as one commit and removes the worktree; needs git 2.38 or later |
+| `kodi tickets worktree remove <key> <ST-NN>`               | removes a worktree; refuses while work would be lost, unless `--discard`                                      |
+| `kodi tickets worktree list <key>`                         | lists the worktrees of a ticket and what is already on its branch                                             |
+| `kodi task-memory <key> add`, `list`, `escalate`           | records and reads what the agents of a ticket share                                                           |
+| `kodi spec amend <ID> --by <ID>`                           | names the document that corrects another; `--cancel` withdraws it                                             |
+| `kodi spec deprecate <ID> --reason "…"`                    | deprecates a document after your answer, and lists what is still in force and derives from it                 |
+| `kodi tickets subtask list-ready <key>`                    | lists the sub tasks that can start, then what each of the others waits on                                     |
 
 `kodi spec amend` is not `kodi tickets amend`, which edits a ticket.
 
 ### Changed commands
 
-| Command                              | What it does now                                                                                |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `kodi spec supersede <ID> --by <ID>` | refuses a replacement that is already approved: name it before its approval                     |
-| `kodi spec set-status <ID> approved` | its `--json` output lists what changed in `superseded` and `amended`, no longer in `deprecated` |
-| `kodi spec get <ID>`                 | also prints what the document replaces, corrects and takes along                                |
-| `kodi spec context <ticket>`         | also names the corrections of each amended document the ticket cites                            |
-| `kodi tickets subtask add <key> "…"` | takes `--depends-on <ST-NN>`, repeatable                                                        |
-| `kodi tickets subtask set`           | refuses `in progress` while a sub task it depends on is not done                                |
-| `kodi upgrade`                       | also updates the statuses and links of your documents, as its last step                         |
+| Command                                                    | What it does now                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `kodi spec supersede <ID> --by <ID>`                       | refuses a replacement that is already approved: name it before its approval                     |
+| `kodi spec set-status <ID> approved`                       | its `--json` output lists what changed in `superseded` and `amended`, no longer in `deprecated` |
+| `kodi spec get <ID>`                                       | also prints what the document replaces, corrects and takes along                                |
+| `kodi spec context <ticket>`                               | also names the corrections of each amended document the ticket cites                            |
+| `kodi tickets subtask add <key> "…"`                       | takes `--depends-on <ST-NN>`, repeatable                                                        |
+| `kodi tickets subtask set`                                 | refuses `in progress` while a sub task it depends on is not done                                |
+| `kodi tickets start --worktree`                            | also links files and runs commands in the new worktree, before the ticket moves                 |
+| `kodi tickets start`, `kodi tickets set-status <key> Done` | also delete the task memory of finished tickets                                                 |
+| `kodi gate --scoped`                                       | in the worktree of a sub task, checks only what changed since the ticket branch                 |
+| `kodi upgrade`                                             | also updates the statuses and links of your documents, as its last step                         |
 
 ### Upgrading from 2.1
 

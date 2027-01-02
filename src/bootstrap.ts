@@ -61,7 +61,11 @@ below and the ticket board, so every command can be re-run after /clear.
 
 1. Ask, never assume. A genuine decision goes to the human: a conflict between what
    they asked and what the project has, a scope ambiguity, a deviation from a
-   criterion, an artifact's type. Autonomy covers mechanical execution only.
+   criterion, an artifact's type. Autonomy covers mechanical execution only. One
+   exception: during a build, the \`judge\` decides a doubt that is not critical and that
+   the project's documents do not answer. A doubt is critical, and always the human's, when
+   its answer would contradict an ADR, change scope or an acceptance criterion, bring a
+   security or data-loss risk, or take an action that cannot be undone.
 2. Only the human approves: an HLD, a PRD, an FDD, an ADR, a ticket table, a ticket as
    Done. Only the human deprecates a document. Before approving or deprecating a
    document, reopening an HLD or moving a ticket to Done, you ask the approval question
@@ -100,8 +104,9 @@ You do not auto-advance; the human runs each one.
   from it.
 - \`/kodi-tasks <HLD-ID>\` — tickets, each with at least one sub task and what each sub
   task depends on, approved as a table, then created on the board.
-- \`/kodi-build <ticket>\` — you orchestrate: an engineer builds the ticket, a reviewer
-  always checks it.
+- \`/kodi-build <ticket>\` — you orchestrate: an \`engineer\` per sub task, in parallel
+  where they can, and a \`judge\` that checks each one; a new \`judge\` always reviews the
+  whole ticket at the end. Run again, it resumes.
 - Optional, only when the human asks: \`/kodi-design <user story>\` — a visual
   artifact drawn and approved before the plan.
 

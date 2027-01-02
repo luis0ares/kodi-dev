@@ -1,6 +1,6 @@
 {
   "name": "kodi-dev",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "kodi turns a Claude Code session into a small, disciplined software team: it plans the work with you, writes the plan down, then has agents build and review it.",
   "license": "MIT",
   "author": "Luis Soares",

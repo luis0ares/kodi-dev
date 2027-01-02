@@ -162,7 +162,9 @@ describe('upgrade', () => {
 
   it('reinstalls everything, keeps the config and records the new version', async () => {
     seed('provider: local\nkodiVersion: 2.0.0\nworktreesDir: wt\npaths:\n  hld: specs\n');
-    writeFileSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'), 'old\n');
+    for (const retired of ['build-orchestrator', 'reviewer']) {
+      writeFileSync(join(dir, '.claude', 'agents', `${retired}.md`), 'changed by hand\n');
+    }
     const { prompter, asked } = scripted();
     const out = await upgradeProject(dir, '9.9.9', prompter, { assetsDir: ASSETS });
     expect(out).toMatchObject({ kind: 'upgraded', from: '2.0.0', to: '9.9.9' });
@@ -179,7 +181,11 @@ describe('upgrade', () => {
       'paths.design: docs/artifacts (new folder, default)',
     );
     expect(existsSync(join(dir, '.claude', 'agents', 'engineer.md'))).toBe(true);
-    expect(existsSync(join(dir, '.claude', 'agents', 'build-orchestrator.md'))).toBe(false);
+    expect(existsSync(join(dir, '.claude', 'agents', 'judge.md'))).toBe(true);
+    for (const retired of ['build-orchestrator', 'reviewer']) {
+      expect(existsSync(join(dir, '.claude', 'agents', `${retired}.md`))).toBe(false);
+    }
+    expect(out.kind === 'upgraded' && out.lines).toContain('.claude/agents/reviewer.md (removed)');
     expect(existsSync(join(dir, '.claude', 'settings.json'))).toBe(true);
   });
 

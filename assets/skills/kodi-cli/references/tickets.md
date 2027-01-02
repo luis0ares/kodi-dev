@@ -102,6 +102,52 @@ kodi tickets subtask set TASK-0012 ST-02 done --yes
 - A ticket with no sub task can still be started, handed off and closed.
 - A sub task `promoted to TASK-NNNN` counts as done; its status is that ticket's.
 
+## Sub task worktrees
+
+Each sub task is built in a worktree of its own, cut from the ticket branch, and enters that
+branch as one commit. `/kodi-build` is what runs these.
+
+```bash
+kodi tickets worktree add TASK-0012 ST-02 --yes                     # cut, or reuse, and prepare; prints path and branch
+kodi tickets worktree merge TASK-0012 ST-02 --commit 4f2a9c1 --yes  # one commit on slice/<key>, then removes the worktree
+kodi tickets worktree remove TASK-0012 ST-02 --yes                  # refuses while work would be lost
+kodi tickets worktree list TASK-0012                                # reference, state, branch, path; --json too
+```
+
+- **The reference** is `ST-NN`, `FIX-NN` for a fix of the final review, or `WHOLE` for an
+  old ticket with no sub task. `FIX-NN` takes the next number after the last one merged, and
+  only once every sub task is done.
+- **Where:** `add`, `merge` and `remove` run in the checkout of `slice/<key>`; `list` runs
+  anywhere in the repository. Without `--yes` the three only print what they would do.
+- **`add`** needs a started ticket, and refuses a sub task whose dependencies are not
+  `done`. A worktree that could not be prepared stays, and the next `add` tries again.
+- **`merge`** takes the exact commit that was approved, which must be the last one of the
+  temporary branch. It needs git 2.38 or later, and nothing uncommitted in the ticket
+  checkout other than the ticket file. On a conflict it exits 1, names the files and
+  changes nothing. Run again on merged work, it only removes what is left.
+- **A sub task with no net change** is refused with `has nothing to merge`: remove its
+  worktree instead.
+- **`remove --discard`** loses the work for good: only on the human's word.
+- **States:** `open`, ready to work in; `unprepared`, its preparation did not finish;
+  `detached`, a branch whose folder is gone; `merged`, on the ticket branch.
+- The worktree is `.claude/worktrees/subtask-<key>-<ref>` in the main checkout, and its
+  branch `subtask/<key>-<ref>`, both in lower case. The branch is never pushed.
+- In a sub task worktree every `kodi tickets` command that writes is refused: only the
+  session writes the ticket, in the checkout of `slice/<key>`.
+
+**Three keys of `.claude/kodi-dev.yaml`**, set by hand and kept by `kodi init` and
+`kodi upgrade`:
+
+| Key | What it sets | When absent |
+|---|---|---|
+| `engineers` | How many engineers build at the same time; a whole number, 1 or more | 3 |
+| `worktreeLinks` | Files or folders linked from the main checkout into a new worktree | `.env`, when there is one |
+| `worktreeCommands` | Commands run in order, at the project root of a new worktree | none |
+
+They also prepare the ticket's own worktree, of `kodi tickets start --worktree`. A path
+that does not exist or a command that fails stops the preparation, and the command says
+which. kodi installs nothing by itself.
+
 ## Transition
 
 ```bash
@@ -129,7 +175,10 @@ kodi tickets delete TASK-0012 --yes
   (`slice/task-0012`).
 - `start` cuts or reuses a `slice/<key>` branch; pass that name to
   `kodi pr create --source`. `--worktree` creates it as an isolated worktree at
-  `.claude/worktrees/slice-<key>`.
+  `.claude/worktrees/slice-<key>`, prepared as a sub task's. Commit the ticket file before
+  it: a worktree holds only what is committed.
+- **Task memory is deleted with the ticket's work:** moving a ticket to `Done` deletes its
+  memory, and `start` deletes the memory of every ticket already `Done`.
 - One ticket, one branch. Several tickets are never bundled on one branch; what used to
   be bundled is now sub tasks of one ticket.
 - **Local provider:** the ticket's `status` and each sub task's status live in the ticket

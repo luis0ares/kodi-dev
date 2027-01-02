@@ -481,7 +481,7 @@ describe('session laws, the README and the changelog', () => {
 
   it('the changelog opens with what changes, the refused questions and the upgrade', () => {
     const top = readFileSync(CHANGELOG, 'utf-8').split(/\n## /)[1].replace(/\s+/g, ' ');
-    expect(top).toMatch(/^Unreleased/);
+    expect(top).toMatch(/^2\.2\.0 /);
     for (const text of ['`amended`', '`superseded`', '`kodi spec amend', '`kodi spec deprecate']) {
       expect(top).toContain(text);
     }

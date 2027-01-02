@@ -10,6 +10,7 @@ import { registerInitCommand } from '../src/commands/init.js';
 import { registerPrCommand } from '../src/commands/pr.js';
 import { registerServerCommand } from '../src/commands/server.js';
 import { registerSpecCommand } from '../src/commands/spec.js';
+import { registerTaskMemoryCommand } from '../src/commands/task-memory.js';
 import { registerTicketsCommand } from '../src/commands/tickets.js';
 import { registerUpdateCommand } from '../src/commands/update.js';
 import { registerUpgradeCommand } from '../src/commands/upgrade.js';
@@ -23,6 +24,7 @@ function program(): Command {
   const p = new Command().name('kodi');
   registerSpecCommand(p);
   registerTicketsCommand(p);
+  registerTaskMemoryCommand(p);
   registerPrCommand(p);
   registerArtifactsCommand(p, '0.0.0');
   registerServerCommand(p, '0.0.0');
@@ -127,7 +129,7 @@ describe('every kodi command a skill, agent or reference shows', () => {
   it('finds the commands to check', () => {
     expect(all.length).toBeGreaterThan(80);
     const groups = new Set(all.map((c) => c.words[0]));
-    for (const group of ['spec', 'tickets', 'pr', 'gate', 'artifacts', 'server']) {
+    for (const group of ['spec', 'tickets', 'task-memory', 'pr', 'gate', 'artifacts', 'server']) {
       expect(groups).toContain(group);
     }
   });

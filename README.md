@@ -7,8 +7,8 @@ kodi turns a Claude Code session into a small, disciplined software team: it pla
 kodi is a command-line tool that adds a way of working to
 [Claude Code](https://claude.com/claude-code). You describe what you want in your own
 words. kodi looks at what your project already has, asks you the questions that matter,
-writes a plan, splits it into tickets, and has one agent build each ticket and another
-one review it.
+writes a plan, splits it into tickets, and has agents build each ticket, several at a time
+where the work allows, while another one judges what they built.
 
 Coding agents are fast, but left alone they guess what you meant, forget what was decided
 last week, and call their own work finished. kodi fixes that by putting the thinking
@@ -43,7 +43,7 @@ project up. Open the project in Claude Code and run your first command:
 - **The `/kodi-…` commands** are what you type in Claude Code. Each one runs one step of
   the work and then stops, so nothing moves on without you.
 - **The agents** do the work inside a step: one investigates the code, one writes the
-  documents, one builds, one reviews.
+  documents, several build, and one judges what they built.
 - **The `kodi` CLI** does the bookkeeping. It creates and checks the documents, updates
   the ticket board and opens pull requests. The agents call it for you.
 - **Your repository** holds the results: the plans, the decisions and the tickets.
@@ -61,13 +61,42 @@ project up. Open the project in Claude Code and run your first command:
    missing. A document with open questions can't be approved.
 4. **Tasks.** `/kodi-tasks HLD-0002` turns the approved plan into tickets. You see them in
    a table before any is created.
-5. **Build.** `/kodi-build TASK-0001` has an engineer agent write the code and its tests,
-   then a reviewer agent check the result against the ticket. On Azure DevOps it also
-   opens a pull request.
+5. **Build.** `/kodi-build TASK-0001` has an engineer agent write the code and tests of
+   each sub task, several at the same time when they don't depend on each other. A judge
+   agent checks each one before it joins the ticket's branch, and a new judge reviews the
+   whole ticket at the end. On Azure DevOps it also opens a pull request.
 6. **Done.** You look at the result and approve the ticket, or say what to change.
 
 To follow the work in your browser, run `kodi server`: it shows the tickets and documents
 of every kodi project on your machine.
+
+### While a ticket is being built
+
+Once you pick `Start`, you can leave the build running. Each engineer works in a folder of
+its own (a git worktree), so the engineers don't get in each other's way. What they decide and ask is kept in the ticket's **task memory**, on your
+machine only.
+
+The judge answers the small questions. You are asked only when it matters: a question that
+would change what you approved or that carries a risk, work the judge sent back three times,
+something that blocks the build, or a result that differs from what the ticket says.
+
+If the session closes or crashes, run `/kodi-build` on the same ticket again: it goes on
+from where it stopped.
+
+Three optional settings in `.claude/kodi-dev.yaml` fit the build to your project:
+
+```yaml
+engineers: 2 # how many engineers work at once; 3 when not set
+worktreeLinks: # files or folders each new worktree shares with your checkout; .env when not set
+  - .env
+  - config/local.json
+worktreeCommands: # commands that make a new worktree ready; none when not set
+  - npm ci
+```
+
+Fewer engineers use fewer tokens at a time. With `engineers: 1`, sub tasks are built one by
+one. kodi installs nothing by itself in a new worktree, so if your project needs its
+dependencies installed to run its tests, say how in `worktreeCommands`.
 
 ### Approving
 

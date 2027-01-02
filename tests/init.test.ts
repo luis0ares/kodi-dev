@@ -362,10 +362,10 @@ describe('installHarness (files only)', () => {
     expect(settings.env).toBeUndefined();
     // the SessionStart hook is wired
     expect(settings.hooks.SessionStart[0].hooks[0].command).toBe('kodi hook session-start');
-    for (const a of ['discover-writer', 'plan-writer', 'tasks-writer', 'engineer', 'reviewer']) {
+    for (const a of ['discover-writer', 'plan-writer', 'tasks-writer', 'engineer', 'judge']) {
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(true);
     }
-    for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa', 'ui-designer'])
+    for (const a of ['build-orchestrator', 'backend-engineer', 'frontend-qa', 'reviewer'])
       expect(existsSync(join(dir, '.claude/agents', `${a}.md`))).toBe(false);
     for (const sk of [
       'kodi-discover',
@@ -394,19 +394,19 @@ describe('installHarness (files only)', () => {
     installHarness(dir, { assetsDir: REPO_ASSETS });
     const agent = join(dir, '.claude/agents/plan-writer.md');
     const skill = join(dir, '.claude/skills/kodi-tasks/SKILL.md');
-    const reviewer = join(dir, '.claude/agents/reviewer.md');
-    const pristine = [agent, skill, reviewer].map((f) => readFileSync(f, 'utf-8'));
-    for (const f of [agent, skill, reviewer]) writeFileSync(f, 'stale local edit\n', 'utf-8');
+    const judge = join(dir, '.claude/agents/judge.md');
+    const pristine = [agent, skill, judge].map((f) => readFileSync(f, 'utf-8'));
+    for (const f of [agent, skill, judge]) writeFileSync(f, 'stale local edit\n', 'utf-8');
 
     const changed = installHarness(dir, { assetsDir: REPO_ASSETS });
 
     // every packaged asset is copied again, whatever was in its place
-    expect([agent, skill, reviewer].map((f) => readFileSync(f, 'utf-8'))).toEqual(pristine);
+    expect([agent, skill, judge].map((f) => readFileSync(f, 'utf-8'))).toEqual(pristine);
     expect(changed).toEqual(
       expect.arrayContaining([
         '.claude/agents/plan-writer.md (updated)',
         join('.claude/skills/kodi-tasks', 'SKILL.md') + ' (updated)',
-        '.claude/agents/reviewer.md (updated)',
+        '.claude/agents/judge.md (updated)',
       ]),
     );
     // …and only those three moved — untouched files are not re-reported

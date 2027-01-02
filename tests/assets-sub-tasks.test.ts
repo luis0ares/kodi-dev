@@ -170,7 +170,7 @@ describe('what the texts say about sub tasks', () => {
 describe('the changelog', () => {
   it('announces what breaks about sub tasks, with what to do instead', () => {
     const top = raw('CHANGELOG.md').split(/\n## /)[1].replace(/\s+/g, ' ');
-    expect(top).toMatch(/^Unreleased/);
+    expect(top).toMatch(/^2\.2\.0 /);
     const breaks = top.slice(top.indexOf('**Breaking'), top.indexOf('### What changed'));
     expect(breaks).toContain('What to do instead');
     expect(breaks).toContain('`kodi tickets subtask promote` is removed');

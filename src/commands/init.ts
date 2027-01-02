@@ -389,6 +389,8 @@ export const RETIRED_ASSETS = [
   '.claude/skills/kodi-autopilot',
   '.claude/skills/kodi-security',
   '.claude/skills/kodi-refactor',
+  // 2.2.0: each sub task is checked before it enters the ticket branch.
+  '.claude/agents/reviewer.md', // replaced by judge
 ];
 
 /** Delete every retired asset still installed under `root`; returns the report lines. */
