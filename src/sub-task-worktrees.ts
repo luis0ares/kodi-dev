@@ -1,8 +1,10 @@
 import {
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
+  rmdirSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -58,6 +60,7 @@ const TRAILER = 'Kodi-Subtask';
 
 const ABSENT_MODE = '000000';
 const SYMLINK_MODE = '120000';
+const GITLINK_MODE = '160000';
 
 export type PieceState = 'unprepared' | 'open' | 'detached' | 'merged';
 
@@ -245,9 +248,11 @@ function allUncommitted(top: string, gitDir?: string): StatusEntry[] {
 /** Whether `path` of a worktree is a link to the same path of the main checkout. */
 function isLinkHere(repo: Repo, top: string, path: string): boolean {
   const at = join(top, path);
-  if (!lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  if (!somethingAt(at) || !lstatSync(at).isSymbolicLink()) return false;
   return resolve(dirname(at), readlinkSync(at)) === join(repo.mainTop, path);
 }
+
+const isFolder = (path: string) => somethingAt(path) && lstatSync(path).isDirectory();
 
 interface Change {
   path: string;
@@ -620,44 +625,59 @@ const headOf = (repo: Repo) => git(repo.top, ['rev-parse', 'HEAD']).trim();
 /**
  * Put the index and every file the merge wrote back to what HEAD holds. With `careful`, or
  * when HEAD is no longer where the merge started, a file that holds what neither side has
- * stays as it is, uncommitted.
+ * stays as it is, uncommitted. What the merge did not write always stays.
  */
 function undoMerge(repo: Repo, { head: start, tree }: MergeJournal, careful: boolean): void {
   const head = headOf(repo);
-  let paths = changesBetween(repo, start, tree).map((c) => c.path);
-  const edited = new Set<string>();
   if (head === start) git(repo.top, ['read-tree', '-m', tree]);
-  else {
-    // Someone committed meanwhile: their index entries stay, and only known paths go back.
-    const known = (args: string[]) => list0(git(repo.top, [...args, '-z']));
-    const here = new Set([
-      ...known(['ls-files']),
-      ...known(['ls-tree', '-r', '--name-only', head]),
-    ]);
-    paths = paths.filter((p) => here.has(p));
-  }
-  if (careful || head !== start) {
-    const differs = (from: string) =>
-      new Set(list0(git(repo.top, ['diff', '--name-only', '--no-renames', '-z', from])));
-    const [fromTree, fromHead] = [differs(tree), differs(head)];
-    for (const p of paths) {
-      if (fromTree.has(p) && fromHead.has(p) && somethingAt(join(repo.top, p))) edited.add(p);
-    }
-  }
-  const restore = (what: string[], where: string[]) => {
-    if (!what.length) return;
-    const from = ['--pathspec-from-file=-', '--pathspec-file-nul'];
-    git(
-      repo.top,
-      ['--literal-pathspecs', 'restore', `--source=${head}`, ...where, ...from],
-      what.join('\0'),
+  const inTree = filesOf(repo, tree);
+  const inHead = filesOf(repo, head);
+  const at = (path: string) => join(repo.top, path);
+  const differs = (from: string) =>
+    new Set(list0(git(repo.top, ['diff', '--name-only', '--no-renames', '-z', from])));
+  const [fromTree, fromHead] = [differs(tree), differs(head)];
+  const kept = (path: string): boolean => {
+    const parent = parentInTheWay(repo, path);
+    // A parent the merge itself wrote goes away first.
+    if (parent) return inHead.has(parent) || !inTree.has(parent) || kept(parent);
+    if (!somethingAt(at(path)) || isFolder(at(path))) return false;
+    if (!inTree.has(path)) return true;
+    return (
+      (careful || head !== start) && fromTree.has(path) && (fromHead.has(path) || !inHead.has(path))
     );
   };
-  restore([...edited], ['--staged']);
-  restore(
-    paths.filter((p) => !edited.has(p)),
-    ['--staged', '--worktree'],
+  const all = changesBetween(repo, start, tree).map((c) => c.path);
+  const back = all.filter((path) => !kept(path));
+
+  for (const path of back.filter((each) => !inHead.has(each))) {
+    if (somethingAt(at(path)) && !isFolder(at(path))) unlinkSync(at(path));
+    removeEmptyFolders(repo, isFolder(at(path)) ? path : dirname(path));
+  }
+  const gone = all.map((path) => `0 ${'0'.repeat(head.length)}\t${path}`);
+  const entries = all.flatMap((path) => inHead.get(path) ?? []);
+  git(repo.top, ['update-index', '-z', '--index-info'], [...gone, ...entries, ''].join('\0'));
+  // A folder still there holds something else, so the file that was in its place waits.
+  const write = back.filter(
+    (path) => inHead.has(path) && !parentInTheWay(repo, path) && !isFolder(at(path)),
   );
+  git(repo.top, ['checkout-index', '-f', '-u', '-z', '--stdin'], write.join('\0'));
+}
+
+/** The entries of a tree by path, each as git lists it and reads it back. */
+function filesOf(repo: Repo, tree: string): Map<string, string> {
+  const entries = list0(git(repo.top, ['ls-tree', '-r', '-z', '--full-tree', tree]));
+  return new Map(entries.map((entry) => [entry.slice(entry.indexOf('\t') + 1), entry]));
+}
+
+/** Remove `folder` and the ones above it, up to the first that holds something. */
+function removeEmptyFolders(repo: Repo, folder: string): void {
+  for (let at = folder; at !== '.'; at = dirname(at)) {
+    try {
+      rmdirSync(join(repo.top, at));
+    } catch {
+      return;
+    }
+  }
 }
 
 /** Undo what a merge that was interrupted before its commit left in this checkout. */
@@ -808,6 +828,45 @@ function cleanUp(
   }
 }
 
+/** The first folder above `path` that is a file or a link here, when there is one. */
+function parentInTheWay(repo: Repo, path: string): string | undefined {
+  const parts = path.split('/').slice(0, -1);
+  return parts
+    .map((_, i) => parts.slice(0, i + 1).join('/'))
+    .find((parent) => somethingAt(join(repo.top, parent)) && !isFolder(join(repo.top, parent)));
+}
+
+/**
+ * A path of this checkout that git does not hold, an ignored file for example, and that
+ * bringing in `changes` would write over.
+ */
+function coveredBy(repo: Repo, changes: Change[]): string | undefined {
+  const written = changes.filter((c) => c.newMode !== ABSENT_MODE);
+  const repository = changes.find(
+    ({ path, oldMode, newMode }) =>
+      oldMode === GITLINK_MODE &&
+      newMode !== GITLINK_MODE &&
+      isFolder(join(repo.top, path)) &&
+      readdirSync(join(repo.top, path)).length > 0 &&
+      written.some((c) => c.path === path || c.path.startsWith(`${path}/`)),
+  );
+  if (repository) return repository.path;
+  const others = ['--literal-pathspecs', 'ls-files', '--others', '-z', '--'];
+  for (const { path, oldMode } of written) {
+    const parent = parentInTheWay(repo, path);
+    if (parent) {
+      if (!indexEntry(repo, parent)) return parent;
+    } else if (
+      oldMode === ABSENT_MODE &&
+      somethingAt(join(repo.top, path)) &&
+      git(repo.top, [...others, path])
+    ) {
+      return path;
+    }
+  }
+  return undefined;
+}
+
 /** The tree of the ticket branch with the piece of work in it, tried apart from any checkout. */
 function mergedTree(
   repo: Repo,
@@ -834,18 +893,9 @@ function mergedTree(
   if (tried.code !== 0) throw new Refused(`${m.ref} was not merged: ${reasonOf(tried)}`);
   const entering = changesBetween(repo, m.head, tree);
   if (!entering.length) throw new Refused(`${m.ref} has nothing to merge`);
-  // An ignored file of this checkout is not in git: writing over it would lose it.
-  const others = ['--literal-pathspecs', 'ls-files', '--others', '-z', '--'];
-  const covered = entering.find(
-    (c) =>
-      c.oldMode === ABSENT_MODE &&
-      somethingAt(join(repo.top, c.path)) &&
-      git(repo.top, [...others, c.path]),
-  );
-  if (covered) {
-    throw new Refused(
-      `${m.ref} was not merged: ${covered.path} is here and not in git; move it away`,
-    );
+  const lost = coveredBy(repo, entering);
+  if (lost) {
+    throw new Refused(`${m.ref} was not merged: ${lost} is here and not in git; move it away`);
   }
   return tree;
 }

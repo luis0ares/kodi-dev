@@ -71,7 +71,8 @@ Settle these before the go-ahead:
   in the summary and, on `Start`, make it first, with those files and nothing else.
 - **Other uncommitted changes in this checkout.** With `Branch` they come along and stop
   every merge: ask the human to commit or set them aside, or to take a worktree. Never do
-  either for them.
+  either for them. In a worktree, a `?? <path>` that is a link named by `worktreeLinks`
+  does not count.
 
 **The go-ahead** is the last question, options `Start` and `Change it`. Write this summary
 in your message right before it, and repeat in the question the ticket, the branch or
@@ -278,7 +279,7 @@ kodi task-memory <key> add --as session --type answer --answers 7 --about ST-02 
 | Option | Then |
 |---|---|
 | `Fix another way` | Ask how. Record it, and wake the `engineer` to read the ruling. The count of returns starts again |
-| `Accept as is` | Record it, write it beside the criterion (step 6), merge the commit the entry names on its first line (`Checked <commit>`), and set the sub task `done` |
+| `Accept as is` | Record it, write it beside the criterion (step 6), merge the commit the entry names on its first line (`Checked <commit>`, the tip after the `judge`'s own commit), and set the sub task `done` |
 | `Stop` | Record it. The sub task stays `in progress`, with its worktree and its work. What depends on it does not start, and the ticket does not reach `To review`. The rest goes on |
 
 **While a security finding is open, `Accept as is` is not offered**: only

@@ -133,7 +133,8 @@ You get its reference (`ST-NN` or `WHOLE`), its worktree, the commit, and the nu
 the criteria it serves. In the worktree:
 
 1. `git status --porcelain` is empty and `git rev-parse HEAD` is the commit you were
-   given. Otherwise return it.
+   given. Otherwise return it. A `?? <path>` that is a link named by `worktreeLinks` in
+   `.claude/kodi-dev.yaml` does not count: it was linked into the worktree.
 2. Read what it changed, whole: `git diff slice/<key>...HEAD`.
 3. Check it as "How to check" says, against the criteria it serves. A criterion that only
    the finished ticket can meet waits for the final review: check the part this sub task
@@ -171,9 +172,10 @@ kodi task-memory <key> add --as judge --type notice --about ST-02 -f <file>
 ```
 
 The entry stands alone, because the engineer and the human read it without you. Its first
-line is `Checked <commit>`. Then each thing to fix, with file:line and the change, and the
-security findings under a line `SECURITY:`. Write the file outside the worktree, for
-example with `mktemp`.
+line is `Checked <commit>`, the full ID of the tip after your own commit: it is what
+merges if the human accepts the work as is. Then each thing to fix, with file:line and the
+change, and the security findings under a line `SECURITY:`. Write the file outside the
+worktree, for example with `mktemp`.
 
 - **A `notice` of yours about a piece of work is always a return.** They are counted, so
   record anything else as a `decision`.

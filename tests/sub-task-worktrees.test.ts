@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   lstatSync,
@@ -490,6 +491,134 @@ describe('merging', { timeout: 60_000 }, () => {
       'ST-01 was not merged: notes.local is here and not in git; move it away\n',
     );
     expect(p.read('notes.local')).toBe('mine\n');
+  });
+
+  /** Change the worktree of ST-01 with a shell script, and commit; returns the commit. */
+  function shape(script: string): string {
+    const at = p.pathOf('ST-01');
+    execFileSync('sh', ['-ec', script], { cwd: at, stdio: 'pipe' });
+    p.gitIn(at, 'add', '-A', '-f', '.', ':!.env');
+    p.gitIn(at, 'commit', '-q', '-m', 'shape');
+    return p.gitIn(at, 'rev-parse', 'HEAD').trim();
+  }
+
+  it.each([
+    ['a file where a folder comes', 'echo mine > local', 'mkdir local; echo x > local/x', 'local'],
+    [
+      'a link where a folder comes',
+      'mkdir ../out; echo mine > ../out/kept; ln -s ../out local',
+      'mkdir local; echo x > local/x',
+      'local',
+    ],
+    [
+      'a link to a folder that holds the same name',
+      'mkdir ../out; echo mine > ../out/x; ln -s ../out local',
+      'mkdir -p local/x; echo x > local/x/y',
+      'local',
+    ],
+    [
+      'a folder where a file comes',
+      'mkdir -p local/a; echo mine > local/a/b',
+      'echo x > local',
+      'local',
+    ],
+    [
+      'a file in a folder that becomes a file',
+      'echo mine > folder/local',
+      'rm -r folder; echo x > folder',
+      'folder',
+    ],
+    [
+      'a repository where a file comes',
+      'echo mine > nested/mine; echo mine >> nested/.git/info/exclude',
+      'rmdir nested; echo x > nested',
+      'nested',
+    ],
+  ])('never destroys %s', (_, mine, theirs, named) => {
+    project();
+    p.write(join(p.top, '.git', 'info', 'exclude'), 'local\n');
+    p.write(join(p.root, 'folder', 'tracked'), 'x\n');
+    const nested = join(p.root, 'nested');
+    mkdirSync(nested);
+    p.gitIn(nested, 'init', '-q');
+    p.gitIn(
+      nested,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-qm',
+      'x',
+      '--allow-empty',
+    );
+    p.git('add', '.');
+    p.git('commit', '-q', '-m', 'more');
+    p.add('ST-01');
+    const sha = shape(theirs);
+    execFileSync('sh', ['-ec', mine], { cwd: p.root });
+    const files = () =>
+      execFileSync('sh', ['-c', 'grep -r mine . ../out --exclude-dir=.git 2>/dev/null || true'], {
+        cwd: p.root,
+        encoding: 'utf-8',
+      });
+    const [before, held] = [p.snapshot(), files()];
+    expect(held).not.toBe('');
+    expect(p.merge('ST-01', sha)).toMatchObject({
+      code: 1,
+      stderr: `ST-01 was not merged: ${named} is here and not in git; move it away\n`,
+    });
+    expect(p.snapshot()).toBe(before);
+    expect(files()).toBe(held);
+  });
+
+  it('turns a tracked file into a folder, and a tracked folder into a file', () => {
+    project();
+    p.write(join(p.root, 'folder', 'tracked'), 'x\n');
+    p.git('add', '.');
+    p.git('commit', '-q', '-m', 'more');
+    p.add('ST-01');
+    const sha = shape('rm -r folder app.txt; echo x > folder; mkdir app.txt; echo y > app.txt/y');
+    p.hook('pre-commit', 'exit 1');
+    const before = p.snapshot();
+    expect(p.merge('ST-01', sha).code).toBe(1);
+    expect(p.snapshot()).toBe(before);
+    expect([p.read('folder/tracked'), p.read('app.txt')]).toEqual(['x\n', 'one\ntwo\nthree\n']);
+    rmSync(join(p.top, '.git', 'hooks', 'pre-commit'));
+    expect(p.merge('ST-01', sha)).toMatchObject({ code: 0, stderr: '' });
+    expect([p.read('folder'), p.read('app.txt/y')]).toEqual(['x\n', 'y\n']);
+  });
+
+  it.each([
+    ['a file it had deleted', 'rm app.txt', 'echo mine > app.txt', 'app.txt'],
+    [
+      'a folder where it had deleted a file',
+      'rm app.txt',
+      'mkdir app.txt; echo mine > app.txt/a',
+      'app.txt/a',
+    ],
+    [
+      'a file beside what it had added',
+      'rm app.txt; mkdir app.txt; echo x > app.txt/x',
+      'echo mine > app.txt/local',
+      'app.txt/local',
+    ],
+    ['a file where it had deleted a folder', 'rm -r folder', 'echo mine > folder', 'folder'],
+  ])('undoes a killed merge without destroying %s, written since', (_, theirs, mine, kept) => {
+    project();
+    p.write(join(p.top, '.git', 'info', 'exclude'), 'local\n');
+    p.write(join(p.root, 'folder', 'tracked'), 'x\n');
+    p.git('add', '.');
+    p.git('commit', '-q', '-m', 'more');
+    p.add('ST-01');
+    const sha = shape(theirs);
+    const args = ['worktree', 'merge', 'TASK-0001', 'ST-01', '--commit', sha, '--yes'];
+    expect(p.crash('after', 'read-tree -m -u', ...args).signal).toBe('SIGKILL');
+    execFileSync('sh', ['-ec', mine], { cwd: p.root });
+    const again = p.merge('ST-01', sha);
+    expect(p.read(kept)).toBe('mine\n');
+    expect(again.code).toBe(1);
+    expect(again.stderr).toContain('slice/task-0001 has uncommitted changes: ');
   });
 
   it('refuses commits that change the ticket file', () => {

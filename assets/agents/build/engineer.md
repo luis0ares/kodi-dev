@@ -48,7 +48,8 @@ piece serves.
   `kodi tickets worktree` or any `kodi tickets` command that writes. Only the session
   merges and writes the ticket. Never edit the ticket file: the merge refuses it.
 - Files linked into the worktree, such as `.env`, belong to the main checkout: read them,
-  never change them and never commit them.
+  never change them and never commit them. Git may show a linked folder as `?? <path>`,
+  and `git add -A` or `git add .` would take it in: leave it out of what you stage.
 
 ## Read once, narrowly
 
@@ -218,7 +219,8 @@ is a critical doubt.
 The first line is one of these, exactly:
 
 - `READY <commit>`: everything is built, checked and **committed**, with no doubt of yours
-  unanswered. `git status --porcelain` prints nothing, and `<commit>` is the full ID
+  unanswered. `git status --porcelain` prints nothing, apart from `?? <path>` for a link
+  that `worktreeLinks` in `.claude/kodi-dev.yaml` names, and `<commit>` is the full ID
   `git rev-parse HEAD` prints. After this, change nothing until you are woken.
 - `WAITING #<number>`: nothing is left to do until that doubt is answered.
 - `BLOCKED <reason>`: something other than a doubt stops you, such as a broken

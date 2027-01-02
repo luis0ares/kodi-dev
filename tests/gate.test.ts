@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -129,6 +129,7 @@ describe('the one queue of a repository', { timeout: 30_000 }, () => {
   let built: BuiltCli;
   let dir: string;
   let other: string;
+  let running: ChildProcess[] = [];
   const log = () => join(dir, '.git', 'log');
   const logged = () => (existsSync(log()) ? readFileSync(log(), 'utf-8').split('\n') : []);
   const lock = () => join(dir, '.git', 'kodi-gate.lock');
@@ -139,7 +140,10 @@ describe('the one queue of a repository', { timeout: 30_000 }, () => {
       cwd,
       env: { ...process.env, LOG: log(), NAME: name, KODI_NO_AUTO_UPDATE: '1' },
       stdio: 'ignore',
+      // Its own process group, so that what it started can be stopped with it.
+      detached: true,
     });
+    running.push(child);
     const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
     return { child, code };
   }
@@ -152,7 +156,10 @@ describe('the one queue of a repository', { timeout: 30_000 }, () => {
   }, 60_000);
   afterAll(() => built?.clean());
   beforeEach(() => {
-    const wait = 'until [ -e "$LOG.$NAME.go" ]; do sleep 0.05; done';
+    // Gives up when the folder is gone, or after some 20 seconds, whoever is left to stop it.
+    const wait =
+      'n=0; until [ -e "$LOG.$NAME.go" ]; do n=$((n+1)); ' +
+      '[ -d "$(dirname "$LOG")" ] && [ $n -lt 400 ] || exit 1; sleep 0.05; done';
     const run = `echo "$NAME starts" >> "$LOG"; ${wait}; echo "$NAME ends" >> "$LOG"`;
     dir = gitRepo(
       `# P\n\n\`\`\`kodi-gate\nscoped:\n  - paths: ['*.md']\n    run: '${run}'\n\`\`\`\n`,
@@ -160,7 +167,17 @@ describe('the one queue of a repository', { timeout: 30_000 }, () => {
     other = join(dir, 'wt');
     execFileSync('git', ['-C', dir, 'worktree', 'add', '-q', '-b', 'other', other]);
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => {
+    for (const { pid } of running) {
+      try {
+        if (pid) process.kill(-pid, 'SIGKILL');
+      } catch {
+        // The whole group had ended.
+      }
+    }
+    running = [];
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it('holds the check of one worktree until the check of another ends', async () => {
     const first = check(dir, 'first');
