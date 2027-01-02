@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { approvalStoreDir } from './approval.js';
@@ -377,6 +377,15 @@ export function listNewEntries(
     return fresh.filter(matches).map(shown);
   });
   return read ?? [];
+}
+
+/** The key of every ticket that has a memory in the repository `root` is in, in order. */
+export function ticketsWithMemory(root: string): string[] {
+  const dir = taskMemoryDir(root);
+  if (!dir || !existsSync(dir)) return [];
+  return readdirSync(dir)
+    .flatMap((name) => /^(task-\d{4})\.sqlite$/.exec(name)?.[1].toUpperCase() ?? [])
+    .sort();
 }
 
 /**

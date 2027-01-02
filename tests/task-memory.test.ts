@@ -15,7 +15,13 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'tsup';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { addEntry, deleteTaskMemory, listEntries, type MemoryEntry } from '../src/task-memory.js';
+import {
+  addEntry,
+  deleteTaskMemory,
+  listEntries,
+  ticketsWithMemory,
+  type MemoryEntry,
+} from '../src/task-memory.js';
 import { gitRepo } from './helpers/git-repo.js';
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
@@ -644,6 +650,17 @@ describe('deleting a memory', { timeout: 30_000 }, () => {
     expect(deleteTaskMemory(dir, '../task-memory/task-0001')).toBe(false);
     expect(deleteTaskMemory(resolve(built), 'TASK-0001')).toBe(false);
     expect(numbers()).toEqual([1]);
+  });
+
+  it('knows which tickets have a memory, and takes no other file for one', () => {
+    expect(ticketsWithMemory(dir)).toEqual([]);
+    for (const key of ['TASK-0002', 'TASK-0001']) {
+      kodiIn(dir, [key, 'add', '--as', 'judge', '--type', 'notice', 'x']);
+    }
+    writeFileSync(`${file()}-wal`, '');
+    writeFileSync(join(file(), '..', 'notes.txt'), '');
+    expect(ticketsWithMemory(dir)).toEqual(['TASK-0001', 'TASK-0002']);
+    expect(ticketsWithMemory(resolve(built))).toEqual([]);
   });
 
   it('names a memory that cannot be deleted', () => {

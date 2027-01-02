@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { createDocument, deprecate, Refused, setStatus } from '../src/spec/lifec
 import { fixArtifact } from '../src/spec/lint.js';
 import { defOf } from '../src/spec/artifacts.js';
 import { hldRoot } from '../src/spec/store.js';
+import { addEntry } from '../src/task-memory.js';
 import { renderArtifact, type ArtifactDocument } from '../src/templates/render.js';
 import { gitRepo } from './helpers/git-repo.js';
 import { sample } from './helpers/sample.js';
@@ -332,13 +333,17 @@ describe('kodi tickets, from the command line', () => {
     });
   });
 
-  /** TASK-0001 created, started, every sub task done, and handed off for review. */
+  /** A ticket started, every sub task done, and handed off for review. */
+  async function handOff(key: string) {
+    await tickets('start', key, '--yes');
+    await tickets('subtask', 'set', key, 'ST-01', 'done', '--yes');
+    await tickets('subtask', 'set', key, 'ST-02', 'done', '--yes');
+    await tickets('hand-off', key, '--yes');
+  }
+  /** TASK-0001 created, and taken to review. */
   async function toReview() {
     await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
-    await tickets('start', 'TASK-0001', '--yes');
-    await tickets('subtask', 'set', 'TASK-0001', 'ST-01', 'done', '--yes');
-    await tickets('subtask', 'set', 'TASK-0001', 'ST-02', 'done', '--yes');
-    await tickets('hand-off', 'TASK-0001', '--yes');
+    await handOff('TASK-0001');
   }
   const frontMatter = async () =>
     JSON.parse((await tickets('get', 'TASK-0001', '--json')).stdout).frontMatter;
@@ -421,6 +426,123 @@ describe('kodi tickets, from the command line', () => {
     await tickets('set-status', 'TASK-0001', 'To review', '--yes');
     expect(await frontMatter()).not.toHaveProperty('approved_by');
     expect(await frontMatter()).not.toHaveProperty('approved_at');
+  });
+
+  describe('the memory of a ticket', () => {
+    const file = (key: string) =>
+      join(dir, '.git', 'kodi', 'task-memory', `${key.toLowerCase()}.sqlite`);
+    const remember = (key: string) =>
+      addEntry(dir, key, { author: 'judge', type: 'notice', text: 'Returned' });
+    /** Write the status by hand, as a merge that brings the ticket file in does. */
+    async function setByHand(key: string, status: string) {
+      const { path } = JSON.parse((await tickets('get', key, '--json')).stdout);
+      writeFileSync(path, readFileSync(path, 'utf-8').replace(/^status: .*$/m, status));
+    }
+    async function createTickets(count: number) {
+      for (let i = 0; i < count; i++) {
+        await tickets('create', '-f', draft, '--hld', 'HLD-0001', '--yes');
+      }
+    }
+
+    it('goes when the ticket moves to Done, not on another move or a refusal', async () => {
+      await createTickets(1);
+      remember('TASK-0001');
+      await handOff('TASK-0001');
+      await tickets('set-status', 'TASK-0001', 'Done', '--yes');
+      expect(existsSync(file('TASK-0001'))).toBe(true);
+
+      grantApproval(dir, 'TASK-0001', 'done');
+      expect(await tickets('set-status', 'task-1', 'Done', '--yes')).toEqual({
+        stdout: 'TASK-0001 → Done\ndeleted the memory of TASK-0001\n',
+        stderr: '',
+        code: 0,
+      });
+      expect(existsSync(file('TASK-0001'))).toBe(false);
+
+      await tickets('set-status', 'TASK-0001', 'To review', '--yes');
+      grantApproval(dir, 'TASK-0001', 'done');
+      const json = await tickets('set-status', 'TASK-0001', 'Done', '--yes', '--json');
+      expect(JSON.parse(json.stdout)).toMatchObject({ status: 'Done', memoryDeleted: [] });
+    });
+
+    it('that cannot be deleted is named, and the move to Done stands', async () => {
+      await createTickets(2);
+      await handOff('TASK-0001');
+      mkdirSync(join(file('TASK-0001'), 'held'), { recursive: true });
+      grantApproval(dir, 'TASK-0001', 'done');
+      const moved = await tickets('set-status', 'TASK-0001', 'Done', '--yes');
+      expect(moved).toMatchObject({ stdout: 'TASK-0001 → Done\n', code: 0 });
+      expect(moved.stderr).toMatch(/^the memory of TASK-0001 could not be deleted: .+\n$/);
+      expect(await statusOfTicket()).toBe('Done');
+
+      // The start stands too, and the one after it succeeds.
+      const failed = await tickets('start', 'TASK-0002', '--yes');
+      expect(failed.code).toBe(0);
+      expect(failed.stdout).toContain('TASK-0002 → In progress');
+      expect(failed.stderr).toMatch(/^the memory of TASK-0001 could not be deleted: .+\n$/);
+      rmSync(join(file('TASK-0001'), 'held'), { recursive: true });
+      rmSync(file('TASK-0001'), { recursive: true });
+      writeFileSync(file('TASK-0001'), '');
+      expect((await tickets('start', 'TASK-0002', '--yes')).stdout).toContain(
+        'deleted the memory of TASK-0001',
+      );
+    });
+
+    it('goes at the next start when its ticket became Done another way', async () => {
+      await createTickets(6);
+      for (const n of [1, 2, 3, 4, 5, 6]) remember(`TASK-000${n}`);
+      await setByHand('TASK-0001', 'status: Done');
+      await setByHand('TASK-0002', 'status: Done');
+      await setByHand('TASK-0003', 'status: To review');
+      await setByHand('TASK-0004', 'state: Done');
+      await tickets('delete', 'TASK-0005', '--yes');
+
+      // Neither a dry run nor a refusal cleans up.
+      await tickets('start', 'TASK-0006');
+      await tickets('start', 'TASK-0009', '--yes');
+      expect(existsSync(file('TASK-0001'))).toBe(true);
+
+      const started = await tickets('start', 'TASK-0006', '--yes');
+      expect(started.code).toBe(0);
+      expect(started.stdout).toBe(
+        'TASK-0006 → In progress\nbranch: slice/task-0006\n' +
+          '(local only — push it before `kodi pr create`, or re-run with --push)\n' +
+          'deleted the memory of TASK-0001\ndeleted the memory of TASK-0002\n',
+      );
+      expect(started.stderr).toBe(
+        'kept the memory of TASK-0004: its status cannot be read\n' +
+          'kept the memory of TASK-0005: there is no such ticket here\n',
+      );
+      const left = [1, 2, 3, 4, 5, 6].filter((n) => existsSync(file(`TASK-000${n}`)));
+      expect(left).toEqual([3, 4, 5, 6]);
+
+      remember('TASK-0001');
+      const json = await tickets('start', 'TASK-0006', '--yes', '--json');
+      expect(JSON.parse(json.stdout).memoryDeleted).toEqual(['TASK-0001']);
+    });
+
+    it('is kept when the board cannot say where its ticket stands', async () => {
+      await createTickets(2);
+      remember('TASK-0001');
+      await setByHand('TASK-0001', 'status: Done');
+      const list = vi.spyOn(LocalTicketProvider.prototype, 'list');
+      list.mockRejectedValueOnce(new Error('out of reach'));
+      expect(await tickets('start', 'TASK-0002', '--yes')).toMatchObject({
+        code: 0,
+        stderr:
+          'the memory of tickets that are Done was not looked for, so it is kept ' +
+          '(TASK-0001): out of reach\n',
+      });
+      // A remote board that answers, but does not hold that ticket.
+      list.mockImplementationOnce(async function (this: LocalTicketProvider) {
+        Object.assign(this, { name: 'azure' });
+        return [];
+      });
+      expect((await tickets('start', 'TASK-0002', '--yes')).stderr).toBe(
+        'kept the memory of TASK-0001: its status cannot be read\n',
+      );
+      expect(existsSync(file('TASK-0001'))).toBe(true);
+    });
   });
 
   it('no longer has the commands and flags that left', async () => {

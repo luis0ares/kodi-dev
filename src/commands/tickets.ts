@@ -43,6 +43,7 @@ import {
   type SubTaskStatus,
   type TicketStatus,
 } from '../templates/ticket.js';
+import { deleteTaskMemory, ticketsWithMemory } from '../task-memory.js';
 import { prepareWorktree } from '../worktree-preparation.js';
 import { gitAuthor } from './spec.js';
 
@@ -192,6 +193,58 @@ async function startCopy(root: string, worktreePath: string, key: string): Promi
     const reason = e instanceof Error ? e.message : String(e);
     process.stderr.write(`warning: ${key} was not moved in ${at}: ${reason}\n`);
   }
+}
+
+const memoryGone = (key: string) => `deleted the memory of ${key}`;
+
+/**
+ * Delete the memory of a ticket; returns whether there was one. A memory that cannot be
+ * deleted is named, and undoes nothing: the next start tries again.
+ */
+function forgetTicket(root: string, key: string): boolean {
+  try {
+    return deleteTaskMemory(root, key);
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    return false;
+  }
+}
+
+/**
+ * Delete the memory of every ticket known to be Done, except the one that just started;
+ * returns their keys. A memory whose ticket cannot be read is kept and named.
+ */
+async function forgetDoneTickets(
+  root: string,
+  provider: TicketProvider,
+  started: string,
+): Promise<string[]> {
+  const deleted: string[] = [];
+  let keys: string[] = [];
+  try {
+    keys = ticketsWithMemory(root).filter((key) => key !== started);
+    if (!keys.length) return [];
+    const files = new Map(provider.fileViews().map((t) => [t.key, t]));
+    const board = new Map(
+      (await provider.list({ includeDone: true, allIterations: true })).map((t) => [t.key, t]),
+    );
+    for (const key of keys) {
+      const file = files.get(key);
+      // A local file without a status would pass for a ticket that is still open.
+      const status = provider.name === 'local' ? file?.frontMatter.status : board.get(key)?.status;
+      if (!file) process.stderr.write(`kept the memory of ${key}: there is no such ticket here\n`);
+      else if (!(TICKET_STATUSES as readonly unknown[]).includes(status)) {
+        process.stderr.write(`kept the memory of ${key}: its status cannot be read\n`);
+      } else if (status === 'Done' && forgetTicket(root, key)) deleted.push(key);
+    }
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    process.stderr.write(
+      'the memory of tickets that are Done was not looked for, so it is kept ' +
+        `(${keys.join(', ') || 'all'}): ${reason}\n`,
+    );
+  }
+  return deleted;
 }
 
 /** One line per piece of work: reference, state, branch, path. */
@@ -364,8 +417,15 @@ export function registerTicketsCommand(program: Command) {
         const done = status === 'Done';
         const approver = done ? assertDoneApproved(cwd, key, provider.name) : undefined;
         const t = await provider.setStatus(key, status as TicketStatus, approver);
-        if (done && !provider.dryRun) consumeApproval(cwd, key, 'done');
-        out(t, o.json, () => `${t.key} → ${t.status}`);
+        if (!done || provider.dryRun) {
+          out(t, o.json, () => `${t.key} → ${t.status}`);
+          return;
+        }
+        consumeApproval(cwd, key, 'done');
+        const memoryDeleted = forgetTicket(cwd, t.key) ? [t.key] : [];
+        out({ ...t, memoryDeleted }, o.json, () =>
+          [`${t.key} → ${t.status}`, ...memoryDeleted.map(memoryGone)].join('\n'),
+        );
       }),
     );
 
@@ -427,8 +487,15 @@ export function registerTicketsCommand(program: Command) {
         if (o.yes && git.worktreePath && provider.name === 'local') {
           await startCopy(root, git.worktreePath, before.key);
         }
+        const memoryDeleted = o.yes ? await forgetDoneTickets(root, provider, t.key) : [];
         out(
-          { ...t, branch: git.branch, worktreePath: git.worktreePath, pushed: git.pushed },
+          {
+            ...t,
+            branch: git.branch,
+            worktreePath: git.worktreePath,
+            pushed: git.pushed,
+            memoryDeleted,
+          },
           o.json,
           () =>
             [
@@ -439,6 +506,7 @@ export function registerTicketsCommand(program: Command) {
               git.pushed
                 ? undefined
                 : `(local only — push it before \`kodi pr create\`, or re-run with --push)`,
+              ...memoryDeleted.map(memoryGone),
             ]
               .filter(Boolean)
               .join('\n'),
