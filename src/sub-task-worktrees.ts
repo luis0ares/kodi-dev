@@ -15,6 +15,7 @@ import {
   type BoardConfig,
   type WorktreeSettings,
 } from './config.js';
+import { withFileLock } from './checkout-lock.js';
 import { execTry, type TriedCommand } from './exec.js';
 import {
   assertGitRepo,
@@ -34,7 +35,6 @@ import {
   type PieceOfWork,
   type WorktreeEntry,
 } from './git.js';
-import { pidAlive } from './gate.js';
 import { isSettled, subTaskId, unsettledDependencies } from './providers/sub-tasks.js';
 import type { TicketView } from './providers/types.js';
 import { writeFileAtomic } from './spec/files.js';
@@ -51,6 +51,8 @@ import {
 const REMOVING_MARK = 'kodi-removing';
 /** In the ticket checkout's git directory: the merge under way, to undo it after a crash. */
 const MERGE_JOURNAL = 'kodi-merge.json';
+/** In the same directory: held by the one merge that runs in the checkout. */
+const MERGE_LOCK = join('kodi', 'merge.lock');
 /** The trailer of a squash commit: `<key>/<ref> <merged commit>`. */
 const TRAILER = 'Kodi-Subtask';
 
@@ -573,7 +575,6 @@ export function removeWork(
 type IndexEntry = string | null;
 
 interface MergeJournal {
-  pid: number;
   /** The ticket branch before the merge. */
   head: string;
   /** What the merge makes of it. */
@@ -614,15 +615,28 @@ function closeMerge(repo: Repo, journal: MergeJournal): void {
   rmSync(journalPath(repo), { force: true });
 }
 
+const headOf = (repo: Repo) => git(repo.top, ['rev-parse', 'HEAD']).trim();
+
 /**
- * Put the index and every file the merge wrote back to the ticket branch as it was. With
- * `careful`, a file that holds what neither side has stays as it is, uncommitted.
+ * Put the index and every file the merge wrote back to what HEAD holds. With `careful`, or
+ * when HEAD is no longer where the merge started, a file that holds what neither side has
+ * stays as it is, uncommitted.
  */
-function undoMerge(repo: Repo, { head, tree }: MergeJournal, careful: boolean): void {
-  const paths = changesBetween(repo, head, tree).map((c) => c.path);
+function undoMerge(repo: Repo, { head: start, tree }: MergeJournal, careful: boolean): void {
+  const head = headOf(repo);
+  let paths = changesBetween(repo, start, tree).map((c) => c.path);
   const edited = new Set<string>();
-  git(repo.top, ['read-tree', '-m', tree]);
-  if (careful) {
+  if (head === start) git(repo.top, ['read-tree', '-m', tree]);
+  else {
+    // Someone committed meanwhile: their index entries stay, and only known paths go back.
+    const known = (args: string[]) => list0(git(repo.top, [...args, '-z']));
+    const here = new Set([
+      ...known(['ls-files']),
+      ...known(['ls-tree', '-r', '--name-only', head]),
+    ]);
+    paths = paths.filter((p) => here.has(p));
+  }
+  if (careful || head !== start) {
     const differs = (from: string) =>
       new Set(list0(git(repo.top, ['diff', '--name-only', '--no-renames', '-z', from])));
     const [fromTree, fromHead] = [differs(tree), differs(head)];
@@ -656,16 +670,10 @@ function recoverMerge(repo: Repo, dryRun: boolean): void {
   } catch {
     throw new Refused(`${path} cannot be read: see what the last merge left, then delete it`);
   }
-  if (journal.pid !== process.pid && pidAlive(journal.pid)) {
-    throw new Refused(
-      `another merge runs in this checkout (process ${journal.pid}); ` +
-        `if it does not, delete ${path} once the checkout is clean`,
-    );
-  }
   if (dryRun) {
     throw new Refused('the last merge was interrupted: run this with --yes to undo it and merge');
   }
-  if (git(repo.top, ['rev-parse', 'HEAD']).trim() === journal.head) undoMerge(repo, journal, true);
+  undoMerge(repo, journal, true);
   closeMerge(repo, journal);
 }
 
@@ -693,7 +701,10 @@ export interface MergeResult {
   warning?: string;
 }
 
-/** Put a piece of work on the ticket branch as one commit, then remove what it leaves. */
+/**
+ * Put a piece of work on the ticket branch as one commit, then remove what it leaves. One
+ * merge runs at a time in a checkout; the lock is taken before anything is read.
+ */
 export function mergePiece(
   repo: Repo,
   t: TicketView,
@@ -703,6 +714,19 @@ export function mergePiece(
 ): MergeResult {
   const ref = pieceRef(t.key, given);
   assertTicketCheckout(repo, t.key);
+  const merge = () => mergeAlone(repo, t, ref, commit, opts);
+  const ran = withFileLock(join(repo.gitDir, MERGE_LOCK), merge, { peek: opts.dryRun });
+  if (!ran) throw new Refused('another merge runs in this checkout: wait for it to end');
+  return ran.result;
+}
+
+function mergeAlone(
+  repo: Repo,
+  t: TicketView,
+  ref: string,
+  commit: string,
+  opts: MutateOptions,
+): MergeResult {
   const slice = sliceBranchName(t.key);
   const merged = mergedPieces(repo, t.key).get(ref);
   const subTask = t.subTasks.find((s) => s.id === ref);
@@ -750,7 +774,7 @@ export function mergePiece(
   const stray = strayChanges(repo, ticket);
   if (stray.length) throw new Refused(`${slice} has uncommitted changes: ${stray.join(', ')}`);
 
-  const head = git(repo.top, ['rev-parse', 'HEAD']).trim();
+  const head = headOf(repo);
   const tree = mergedTree(repo, { ref, slice, head, tip, ticket });
   if (opts.dryRun) return { ref, merged: tip, already: false, removed: leftoversOf(piece) };
 
@@ -842,7 +866,6 @@ function commitMerge(
   const entry = indexEntry(repo, ticket);
   const committed = treeEntry(repo, head, ticket);
   const journal: MergeJournal = {
-    pid: process.pid,
     head,
     tree,
     ticket,
@@ -850,21 +873,23 @@ function commitMerge(
   };
   writeFileAtomic(journalPath(repo), JSON.stringify(journal), { create: true });
   let written = false;
+  let made: string | undefined;
   try {
     if (journal.staged) setIndexEntry(repo, ticket, committed);
     tryGit(repo.top, ['update-index', '-q', '--refresh']);
     git(repo.top, ['read-tree', '-m', '-u', head, tree]);
     written = true;
-    git(repo.top, ['commit', '--quiet', ...m.message.flatMap((text) => ['-m', text])]);
-    const made = git(repo.top, ['rev-parse', 'HEAD']).trim();
-    assertWhatEntered(repo, key, ref, head, made, ticket);
+    made = commitStaged(repo, m.message);
+    assertWhatEntered(repo, key, ref, made, ticket);
     closeMerge(repo, journal);
     return made;
   } catch (e) {
-    const reason = messageOf(e);
+    let reason = messageOf(e);
     try {
-      const now = git(repo.top, ['rev-parse', 'HEAD']).trim();
-      if (now !== head) git(repo.top, ['update-ref', 'HEAD', head, now]);
+      // Git moves HEAD back only from the commit made here, so nobody else's is undone.
+      if (made && tryGit(repo.top, ['update-ref', 'HEAD', `${made}^`, made]).code !== 0) {
+        reason += `\ncommit ${short(made)} stays on ${sliceBranchName(key)}, which moved after it`;
+      }
       undoMerge(repo, journal, !written);
       if (content && !(existsSync(file) && readFileSync(file).equals(content))) {
         writeFileAtomic(file, content);
@@ -884,12 +909,23 @@ function commitMerge(
   }
 }
 
+/** Commit what is staged; returns the commit, as git itself names it. */
+function commitStaged(repo: Repo, message: string[]): string {
+  const printed = git(repo.top, [
+    ...['-c', 'core.abbrev=no', 'commit', '--no-status'],
+    ...message.flatMap((text) => ['-m', text]),
+  ]);
+  // HEAD may already hold a later commit of someone else. Hooks print on stderr.
+  const made = /^\[[^\]]*\b([0-9a-f]{40,64})\]/m.exec(printed)?.[1];
+  if (!made) throw new Error(`git did not name its commit: ${printed.trim()}`);
+  return made;
+}
+
 /** Refuse a commit whose hooks dropped its trailer, or put in what must stay out. */
 function assertWhatEntered(
   repo: Repo,
   key: string,
   ref: string,
-  head: string,
   made: string,
   ticket: string,
 ): void {
@@ -897,9 +933,9 @@ function assertWhatEntered(
   if (!trailersIn(message, key).some(([r]) => r === ref)) {
     throw new Error(`a commit hook took out the line "${TRAILER}: ${key}/${ref}"`);
   }
-  const changes = changesBetween(repo, head, made);
+  const changes = changesBetween(repo, `${made}^`, made);
   const intruder = changes.some((c) => c.path === ticket)
     ? ticket
-    : linkedPathIn(repo, changes, head);
+    : linkedPathIn(repo, changes, `${made}^`);
   if (intruder) throw new Error(`a commit hook put ${intruder} in the commit`);
 }

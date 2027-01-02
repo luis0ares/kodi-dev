@@ -143,7 +143,7 @@ function memoryOf(root: string, ref: string): Memory {
 }
 
 /** Node's SQLite, loaded without the notice some versions print that it is experimental. */
-function loadSqlite(): typeof import('node:sqlite') {
+export function loadSqlite(): typeof import('node:sqlite') {
   const emitWarning = process.emitWarning;
   process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
     if (rest[0] === 'ExperimentalWarning') return;

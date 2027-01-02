@@ -265,8 +265,7 @@ export const runShell: ShellRunner = (command, cwd, env) => {
 
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
-/** Whether a process runs, whoever owns it. */
-export function pidAlive(pid: number): boolean {
+function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

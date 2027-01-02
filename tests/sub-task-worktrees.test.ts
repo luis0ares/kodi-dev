@@ -2,20 +2,16 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'tsup';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { buildCli, type BuiltCli } from './helpers/built-cli.js';
 import {
   ticketTemplate,
   worktreeProject,
@@ -23,35 +19,23 @@ import {
   type WorktreeProject,
 } from './helpers/worktree-project.js';
 
-const REPO = fileURLToPath(new URL('..', import.meta.url));
-
-let built: string;
+let built: BuiltCli;
 let template: string;
 let p: WorktreeProject;
 
 /** A started ticket in a repository of its own. */
 function project(options: Partial<ProjectOptions> = {}): WorktreeProject {
-  p = worktreeProject({ template, cli: join(built, 'dist', 'index.mjs'), ...options });
+  p = worktreeProject({ template, cli: built.cli, ...options });
   return p;
 }
 
 beforeAll(async () => {
-  built = mkdtempSync(join(tmpdir(), 'kodi-worktrees-cli-'));
-  symlinkSync(join(REPO, 'node_modules'), join(built, 'node_modules'), 'junction');
-  await build({
-    config: false,
-    silent: true,
-    entry: { index: join(REPO, 'src', 'index.ts') },
-    format: ['esm'],
-    target: 'node24',
-    external: ['node:sqlite'],
-    outDir: join(built, 'dist'),
-    outExtension: () => ({ js: '.mjs' }),
-  });
+  built = await buildCli();
   template = await ticketTemplate();
 }, 60_000);
 afterAll(() => {
-  for (const dir of [built, template]) rmSync(dir, { recursive: true, force: true });
+  built?.clean();
+  if (template) rmSync(template, { recursive: true, force: true });
 });
 afterEach(() => p.clean());
 
@@ -610,8 +594,110 @@ describe('merging', { timeout: 60_000 }, () => {
   });
 });
 
+describe('a merge that is not alone in the checkout', { timeout: 60_000 }, () => {
+  const mergeOf = (ref: string, commit: string) => [
+    'worktree',
+    'merge',
+    'TASK-0001',
+    ref,
+    '--commit',
+    commit,
+    '--yes',
+  ];
+  const commitMine = (file: string) =>
+    `git add ${file} && git commit -q --no-verify -m mine --only ${file}`;
+
+  it.each(['rev-parse HEAD', 'merge-tree', 'read-tree -m -u', 'commit --no-status'])(
+    'never loses what another merge put on the branch before its "%s"',
+    (step) => {
+      project();
+      p.add('ST-01');
+      p.add('ST-02');
+      const one = p.work('ST-01', 'app.txt', 'FIRST\n');
+      const two = p.work('ST-02', 'app.txt', 'SECOND\n');
+      const before = commits();
+      const inner = join(p.base, 'inner');
+      const other = `"${process.execPath}" "${built.cli}" tickets ${mergeOf('ST-01', one).join(' ')}`;
+      const r = p.meanwhile(step, `${other} > "${inner}" 2>&1`, ...mergeOf('ST-02', two));
+
+      expect(commits()).toBe(before + 1);
+      expect(p.git('log', '-1', '--format=%s')).toBe('TASK-0001 ST-02: Build part 02');
+      expect(r).toMatchObject({ code: 0, stderr: '' });
+      expect(readFileSync(inner, 'utf-8')).toBe(
+        'another merge runs in this checkout: wait for it to end\n',
+      );
+      expect(p.git('status', '--porcelain')).toBe('');
+      expect(p.list()).toMatchObject([
+        { ref: 'ST-01', state: 'open', tip: one },
+        { ref: 'ST-02', state: 'merged' },
+      ]);
+      expect(p.merge('ST-01', one).stderr).toContain('ST-01 conflicts with slice/task-0001');
+    },
+  );
+
+  it.each([
+    ['fails', 'pre-commit', 'exit 1'],
+    ['drops the trailer', 'commit-msg', 'echo only this > "$1"'],
+  ])('keeps a commit the human made meanwhile when its own %s', (_, hook, script) => {
+    project();
+    p.add('ST-01');
+    p.work('ST-01', 'app.txt', 'changed\n');
+    const sha = p.work('ST-01');
+    const before = commits();
+    p.hook(hook, `git log -1 --format=%s | grep -q mine || exit 0\n${script}`);
+    const r = p.meanwhile(
+      'commit --no-status',
+      `echo mine > mine.txt && ${commitMine('mine.txt')}`,
+      ...mergeOf('ST-01', sha),
+    );
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('ST-01 was not merged: ');
+    expect(commits()).toBe(before + 1);
+    expect(p.git('log', '-1', '--format=%s')).toBe('mine');
+    expect(p.git('log', '-1', '--name-only', '--format=')).toBe('mine.txt');
+    expect(p.git('status', '--porcelain')).toBe('');
+    expect([p.read('mine.txt'), p.read('app.txt')]).toEqual(['mine\n', 'one\ntwo\nthree\n']);
+    rmSync(join(p.top, '.git', 'hooks', hook));
+    expect(p.merge('ST-01', sha).code).toBe(0);
+  });
+
+  it('keeps a commit the human made on top of one it takes back', () => {
+    project();
+    p.add('ST-01');
+    const sha = p.work('ST-01');
+    const before = commits();
+    p.hook('commit-msg', 'echo only this > "$1"');
+    const r = p.meanwhile(
+      'log -1',
+      `echo mine > mine.txt && ${commitMine('mine.txt')}`,
+      ...mergeOf('ST-01', sha),
+    );
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/commit [0-9a-f]{7} stays on slice\/task-0001, which moved after it/);
+    expect(commits()).toBe(before + 2);
+    expect(p.git('log', '-1', '--format=%s')).toBe('mine');
+    expect(p.git('status', '--porcelain')).toBe('');
+  });
+
+  it('goes on when the human committed the ticket file meanwhile', () => {
+    project();
+    p.add('ST-01');
+    const sha = p.work('ST-01');
+    p.ok('subtask', 'set', 'TASK-0001', 'ST-01', 'in progress', '--yes');
+    const before = commits();
+    const r = p.meanwhile('commit --no-status', commitMine(p.ticketFile), ...mergeOf('ST-01', sha));
+    expect(r).toMatchObject({ code: 0, stderr: '' });
+    expect(commits()).toBe(before + 2);
+    expect(p.git('log', '-2', '--format=%s').split('\n')).toEqual([
+      'TASK-0001 ST-01: Build part 01',
+      'mine',
+    ]);
+    expect(p.git('status', '--porcelain')).toBe('');
+  });
+});
+
 describe('a run that is killed', { timeout: 120_000 }, () => {
-  const steps = ['read-tree -m -u', 'commit --quiet', 'worktree remove', 'update-ref -d'];
+  const steps = ['read-tree -m -u', 'commit --no-status', 'worktree remove', 'update-ref -d'];
   it.each(steps.flatMap((s) => [['before', s] as const, ['after', s] as const]))(
     'a merge killed %s "%s" ends the same when it runs again',
     (when, step) => {
@@ -652,14 +738,19 @@ describe('a run that is killed', { timeout: 120_000 }, () => {
     expect(p.merge('ST-01', sha).code).toBe(0);
   });
 
-  it('refuses while another merge runs in the checkout', () => {
+  it('is taken over by one of the merges that find it, and by that one only', () => {
     project();
     p.add('ST-01');
+    p.work('ST-01', 'app.txt', 'changed\n');
     const sha = p.work('ST-01');
-    const journal = join(p.top, '.git', 'kodi-merge.json');
-    writeFileSync(journal, JSON.stringify({ pid: process.pid }));
-    expect(p.merge('ST-01', sha).stderr).toContain('another merge runs in this checkout');
-    unlinkSync(journal);
+    const before = commits();
+    const args = ['worktree', 'merge', 'TASK-0001', 'ST-01', '--commit', sha, '--yes'];
+    expect(p.crash('after', 'read-tree -m -u', ...args).signal).toBe('SIGKILL');
+    for (const stderr of p.together(args, args, args, args)) {
+      expect(['', 'another merge runs in this checkout: wait for it to end\n']).toContain(stderr);
+    }
+    expectMerged('ST-01', ['ST-01.txt', 'app.txt'], before);
+    expect(p.git('status', '--porcelain')).toBe('');
   });
 
   it('finishes a worktree whose removal stopped halfway, and brings no work back', () => {

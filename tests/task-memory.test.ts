@@ -7,13 +7,11 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { build } from 'tsup';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   addEntry,
@@ -22,10 +20,10 @@ import {
   ticketsWithMemory,
   type MemoryEntry,
 } from '../src/task-memory.js';
+import { buildCli, type BuiltCli } from './helpers/built-cli.js';
 import { gitRepo } from './helpers/git-repo.js';
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
-const REPO = fileURLToPath(new URL('..', import.meta.url));
 const TICKETS = join('docs', 'hld', '0001-notifications', 'tickets');
 
 interface Ran {
@@ -35,7 +33,7 @@ interface Ran {
 }
 
 // The CLI is built once from the sources, so every command below is a real process.
-let built: string;
+let built: BuiltCli;
 let cli: string;
 let dir: string;
 
@@ -89,24 +87,10 @@ function list(...args: string[]): MemoryEntry[] {
 const numbers = (...args: string[]) => list(...args).map((e) => e.number);
 
 beforeAll(async () => {
-  built = mkdtempSync(join(tmpdir(), 'kodi-task-memory-cli-'));
-  symlinkSync(join(REPO, 'node_modules'), join(built, 'node_modules'), 'junction');
-  await build({
-    config: false,
-    silent: true,
-    entry: {
-      index: join(REPO, 'src', 'index.ts'),
-      'task-memory': join(REPO, 'src', 'task-memory.ts'),
-    },
-    format: ['esm'],
-    target: 'node24',
-    external: ['node:sqlite'],
-    outDir: join(built, 'dist'),
-    outExtension: () => ({ js: '.mjs' }),
-  });
-  cli = join(built, 'dist', 'index.mjs');
+  built = await buildCli('task-memory');
+  cli = built.cli;
 }, 60_000);
-afterAll(() => rmSync(built, { recursive: true, force: true }));
+afterAll(() => built?.clean());
 
 beforeEach(() => {
   dir = realpathSync(gitRepo('# Project\n'));
@@ -481,7 +465,7 @@ describe('where the memory lives', { timeout: 30_000 }, () => {
 
   it('--json stays clean when the runtime warns that SQLite is experimental', () => {
     add('judge', 'notice', 'a');
-    const preload = join(built, 'warns.mjs');
+    const preload = join(built.dir, 'warns.mjs');
     writeFileSync(
       preload,
       `const load = process.getBuiltinModule;
@@ -532,11 +516,11 @@ describe('several processes at once', { timeout: 120_000 }, () => {
   it('loses no entry, and a reader beside the writers sees each one once', async () => {
     const WRITERS = 6;
     const EACH = 25;
-    const script = join(built, 'agent.mjs');
+    const script = join(built.dir, 'agent.mjs');
     writeFileSync(
       script,
       `import { addEntry, listNewEntries } from ${JSON.stringify(
-        pathToFileURL(join(built, 'dist', 'task-memory.mjs')).href,
+        pathToFileURL(built.file('task-memory')).href,
       )};
        const [root, role, count] = process.argv.slice(2);
        if (role === 'reader') {
@@ -576,13 +560,11 @@ describe('several processes at once', { timeout: 120_000 }, () => {
   });
 
   it('a writer killed at any moment loses no entry it had printed, and leaves none cut', async () => {
-    const script = join(built, 'killed.mjs');
+    const script = join(built.dir, 'killed.mjs');
     writeFileSync(
       script,
       `import { writeSync } from 'node:fs';
-       import { addEntry } from ${JSON.stringify(
-         pathToFileURL(join(built, 'dist', 'task-memory.mjs')).href,
-       )};
+       import { addEntry } from ${JSON.stringify(pathToFileURL(built.file('task-memory')).href)};
        const text = 'x'.repeat(200000);
        for (;;) {
          const e = addEntry(process.argv[2], 'TASK-0001', { author: 'judge', type: 'notice', text });
@@ -648,7 +630,7 @@ describe('deleting a memory', { timeout: 30_000 }, () => {
   it('does nothing for a key that is no ticket, or outside a repository', () => {
     add('judge', 'notice', 'a');
     expect(deleteTaskMemory(dir, '../task-memory/task-0001')).toBe(false);
-    expect(deleteTaskMemory(resolve(built), 'TASK-0001')).toBe(false);
+    expect(deleteTaskMemory(built.dir, 'TASK-0001')).toBe(false);
     expect(numbers()).toEqual([1]);
   });
 
@@ -660,7 +642,7 @@ describe('deleting a memory', { timeout: 30_000 }, () => {
     writeFileSync(`${file()}-wal`, '');
     writeFileSync(join(file(), '..', 'notes.txt'), '');
     expect(ticketsWithMemory(dir)).toEqual(['TASK-0001', 'TASK-0002']);
-    expect(ticketsWithMemory(resolve(built))).toEqual([]);
+    expect(ticketsWithMemory(built.dir)).toEqual([]);
   });
 
   it('names a memory that cannot be deleted', () => {

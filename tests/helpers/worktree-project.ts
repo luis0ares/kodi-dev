@@ -2,7 +2,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -69,6 +68,14 @@ esac
 exec "$REAL_GIT" "$@"
 `;
 
+/** A git that runs a script once, right before the first step it is told. */
+const INTERRUPTED_GIT = `#!/bin/sh
+case " $* " in
+  *"$STEP"*) [ -e "$ONCE" ] || { : > "$ONCE"; sh -c "$MEANWHILE"; } ;;
+esac
+exec "$REAL_GIT" "$@"
+`;
+
 export interface ProjectOptions {
   template: string;
   /** The built kodi. */
@@ -94,6 +101,19 @@ export function worktreeProject({ template, cli, config = '', folder = '' }: Pro
   const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8', env: env(), stdio: 'pipe' });
   const git = (...args: string[]) => gitIn(top, ...args).trim();
+  /** Run kodi with `script` in place of git; the real one is `$REAL_GIT`. */
+  const kodiWithGit = (script: string, args: string[], over: NodeJS.ProcessEnv): Ran => {
+    const bin = mkdtempSync(join(base, 'bin-'));
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+    write(join(bin, 'git'), script);
+    chmodSync(join(bin, 'git'), 0o755);
+    return kodiIn(root, args, {
+      PATH: `${bin}:${process.env.PATH}`,
+      REAL_GIT: real,
+      ONCE: join(bin, 'once'),
+      ...over,
+    });
+  };
   const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
@@ -169,19 +189,19 @@ export function worktreeProject({ template, cli, config = '', folder = '' }: Pro
       chmodSync(path, 0o755);
     },
     /** Run kodi and kill it right before or after the git call holding `step`. */
-    crash: (when: 'before' | 'after', step: string, ...args: string[]): Ran => {
-      const bin = join(base, 'bin');
-      const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
-      if (!existsSync(bin)) {
-        write(join(bin, 'git'), CRASHING_GIT);
-        chmodSync(join(bin, 'git'), 0o755);
-      }
-      return kodiIn(root, args, {
-        PATH: `${bin}:${process.env.PATH}`,
-        REAL_GIT: real,
-        CRASH_STEP: step,
-        CRASH_WHEN: when,
-      });
+    crash: (when: 'before' | 'after', step: string, ...args: string[]): Ran =>
+      kodiWithGit(CRASHING_GIT, args, { CRASH_STEP: step, CRASH_WHEN: when }),
+    /** Run kodi, and a shell script once, in the project, before the git call holding `step`. */
+    meanwhile: (step: string, script: string, ...args: string[]): Ran =>
+      kodiWithGit(INTERRUPTED_GIT, args, { STEP: step, MEANWHILE: script }),
+    /** Run several kodi commands at once, and wait for all; returns what each printed on stderr. */
+    together: (...runs: string[][]): string[] => {
+      const out = mkdtempSync(join(base, 'out-'));
+      const line = (args: string[], i: number) =>
+        `"${process.execPath}" "${cli}" tickets ${args.join(' ')} >/dev/null 2>"${out}/${i}" &`;
+      const script = `${runs.map(line).join('\n')}\nwait`;
+      execFileSync('sh', ['-c', script], { cwd: root, env: env() });
+      return runs.map((_, i) => readFileSync(join(out, String(i)), 'utf-8'));
     },
     /** What nothing may change: branches, worktrees, index, files and the ticket branch. */
     snapshot: () =>

@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerGateCommand } from '../src/commands/gate.js';
 import {
   changedFiles,
@@ -15,6 +15,7 @@ import {
   runChecks,
   truncate,
 } from '../src/gate.js';
+import { buildCli, type BuiltCli } from './helpers/built-cli.js';
 import { GATE_CLAUDE_MD, gitRepo } from './helpers/git-repo.js';
 
 describe('kodi-gate block', () => {
@@ -121,6 +122,81 @@ describe('what a sub task worktree is measured against', () => {
     } finally {
       process.chdir(cwd);
     }
+  });
+});
+
+describe('the one queue of a repository', { timeout: 30_000 }, () => {
+  let built: BuiltCli;
+  let dir: string;
+  let other: string;
+  const log = () => join(dir, '.git', 'log');
+  const logged = () => (existsSync(log()) ? readFileSync(log(), 'utf-8').split('\n') : []);
+  const lock = () => join(dir, '.git', 'kodi-gate.lock');
+
+  /** A scoped check in its own process: it logs its start, waits for `<name>.go`, then logs its end. */
+  function check(cwd: string, name: string) {
+    const child = spawn(process.execPath, [built.cli, 'gate', '--scoped', 'CLAUDE.md'], {
+      cwd,
+      env: { ...process.env, LOG: log(), NAME: name, KODI_NO_AUTO_UPDATE: '1' },
+      stdio: 'ignore',
+    });
+    const code = new Promise<number | null>((resolve) => child.on('exit', resolve));
+    return { child, code };
+  }
+  const go = (name: string) => writeFileSync(`${log()}.${name}.go`, '');
+  const started = (name: string) =>
+    vi.waitFor(() => expect(logged()).toContain(`${name} starts`), { timeout: 10_000 });
+
+  beforeAll(async () => {
+    built = await buildCli();
+  }, 60_000);
+  afterAll(() => built?.clean());
+  beforeEach(() => {
+    const wait = 'until [ -e "$LOG.$NAME.go" ]; do sleep 0.05; done';
+    const run = `echo "$NAME starts" >> "$LOG"; ${wait}; echo "$NAME ends" >> "$LOG"`;
+    dir = gitRepo(
+      `# P\n\n\`\`\`kodi-gate\nscoped:\n  - paths: ['*.md']\n    run: '${run}'\n\`\`\`\n`,
+    );
+    other = join(dir, 'wt');
+    execFileSync('git', ['-C', dir, 'worktree', 'add', '-q', '-b', 'other', other]);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('holds the check of one worktree until the check of another ends', async () => {
+    const first = check(dir, 'first');
+    await started('first');
+    go('second');
+    const second = check(other, 'second');
+    try {
+      // Long enough for the second to start and look at the lock more than once.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(second.child.exitCode).toBeNull();
+      expect(logged().filter(Boolean)).toEqual(['first starts']);
+      expect(readFileSync(lock(), 'utf-8')).toBe(String(first.child.pid));
+    } finally {
+      go('first');
+    }
+    expect(await Promise.all([first.code, second.code])).toEqual([0, 0]);
+    expect(logged().filter(Boolean)).toEqual([
+      'first starts',
+      'first ends',
+      'second starts',
+      'second ends',
+    ]);
+    expect(existsSync(lock())).toBe(false);
+  });
+
+  it('goes on after a check whose process died', async () => {
+    const first = check(dir, 'first');
+    await started('first');
+    first.child.kill('SIGKILL');
+    await first.code;
+    expect(existsSync(lock())).toBe(true);
+    go('first');
+    go('second');
+    expect(await check(other, 'second').code).toBe(0);
+    expect(logged()).toContain('second ends');
+    expect(existsSync(lock())).toBe(false);
   });
 });
 

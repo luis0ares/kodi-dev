@@ -3,21 +3,18 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'tsup';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { ORCHESTRATOR_BOOTSTRAP } from '../src/bootstrap.js';
+import { buildCli, type BuiltCli } from './helpers/built-cli.js';
 import {
   ticketTemplate,
   worktreeProject,
@@ -183,6 +180,8 @@ describe('what the texts say', () => {
         'No ticket key, no summary, no reasons, no task memory, no earlier verdict',
         'one more than the last `FIX-NN`',
         '**Two rounds at most.** A round is one fix and the review after it',
+        'entries of `session` about a `FIX-NN` that hold `VERDICT: blocking`',
+        'What the human said on a `BLOCKED` fix is a `notice` about it too, and is no round',
         '**Not offered while a security finding is open.**',
         '**A security finding blocks** a sub task and the ticket like any unmet criterion',
         '`kodi gate --full` is not run here',
@@ -239,7 +238,7 @@ describe('what the texts say', () => {
         '| `in progress` | nothing |',
         'do not run `start`, the ticket is not moved',
         'pass it only when they say so',
-        'the rounds already done still count',
+        'the rounds already done still count, as step 5 counts them',
       ],
     ],
     [
@@ -378,38 +377,27 @@ describe('what the texts say', () => {
 });
 
 describe('the commands the texts show', { timeout: 60_000 }, () => {
-  let built: string;
+  let built: BuiltCli;
   let template: string;
   let p: WorktreeProject;
   let bin: string;
 
   beforeAll(async () => {
-    built = mkdtempSync(join(tmpdir(), 'kodi-build-texts-'));
-    symlinkSync(join(ROOT, 'node_modules'), join(built, 'node_modules'), 'junction');
-    await build({
-      config: false,
-      silent: true,
-      entry: { index: join(ROOT, 'src', 'index.ts') },
-      format: ['esm'],
-      target: 'node24',
-      external: ['node:sqlite'],
-      outDir: join(built, 'dist'),
-      outExtension: () => ({ js: '.mjs' }),
-    });
-    bin = join(built, 'bin');
+    built = await buildCli();
+    bin = join(built.dir, 'bin');
     mkdirSync(bin);
-    const cli = join(built, 'dist', 'index.mjs');
-    writeFileSync(join(bin, 'kodi'), `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`);
+    writeFileSync(join(bin, 'kodi'), `#!/bin/sh\nexec "${process.execPath}" "${built.cli}" "$@"\n`);
     chmodSync(join(bin, 'kodi'), 0o755);
     template = await ticketTemplate();
   }, 60_000);
   afterAll(() => {
-    for (const dir of [built, template]) rmSync(dir, { recursive: true, force: true });
+    built?.clean();
+    if (template) rmSync(template, { recursive: true, force: true });
   });
   afterEach(() => p.clean());
 
   const start = () => {
-    p = worktreeProject({ template, cli: join(built, 'dist', 'index.mjs') });
+    p = worktreeProject({ template, cli: built.cli });
   };
 
   /** Run a script of a text in a shell, its placeholders filled in. */
@@ -465,6 +453,20 @@ describe('the commands the texts show', { timeout: 60_000 }, () => {
   };
 
   const ticketFile = () => p.ticketFile.split('/').pop()!;
+
+  it('count the findings of a final review, and not the ruling on a blocked fix', () => {
+    start();
+    const add = 'kodi task-memory <key> add --as session --type notice --about FIX-01';
+    expect(raw(BUILD)).toContain(`${add} -f <file>`);
+    const verdict = 'VERDICT: blocking';
+    expect(raw(JUDGE)).toContain('VERDICT: pass | blocking');
+    sh(p.root, `${add} -f ${note(`DEFECTS:\n- app.txt:1 wrong\n${verdict}`)}`);
+    sh(p.root, `${add} "Use npm"`);
+    const list = sh(p.root, 'kodi task-memory <key> list --type notice --about FIX-01 --json').out;
+    const entries = JSON.parse(list) as Array<{ text: string }>;
+    expect(entries).toHaveLength(2);
+    expect(entries.filter((e) => e.text.includes(verdict))).toHaveLength(1);
+  });
 
   it('take a sub task from its worktree to the ticket branch, doubts and a return included', () => {
     start();

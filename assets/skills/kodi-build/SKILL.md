@@ -296,7 +296,7 @@ always a ruling:
 | What the go-ahead settled | `notice` |
 | The ruling on a critical doubt | `answer`, with `--answers` |
 | The ruling on a third rejection | `decision` about that piece |
-| The findings of a final review | `notice` about `FIX-NN` |
+| The findings of a final review, its `VERDICT: blocking` line included | `notice` about `FIX-NN` |
 | The ruling on a blocked final review | `decision` about the last `FIX-NN` |
 | A ticket sent back by the human | `decision`, about nothing |
 | The ruling on a deviation, or on a `BLOCKED` piece | `notice`; about the piece only when it is blocked |
@@ -344,10 +344,12 @@ enters as one more commit:
    round still counts.
 5. Review again from the start of this step: a new diff and another new `judge`.
 
-**Two rounds at most.** A round is one fix and the review after it. Count the `notice`
-entries of `session` about a `FIX-NN`, recorded after the last `decision` of `session` that
-is not about a sub task. When there are two and the review still blocks, the human decides.
-Show what still fails, with the output and your diagnosis:
+**Two rounds at most.** A round is one fix and the review after it. Count the findings you
+recorded: the `notice` entries of `session` about a `FIX-NN` that hold `VERDICT: blocking`,
+after the last `decision` of `session` that is not about a sub task. What the human said on a
+`BLOCKED` fix is a `notice` about it too, and is no round. When there are two rounds and the
+review still blocks, the human decides. Show what still fails, with the output and your
+diagnosis:
 
 - `Fix another way`: ask how; it opens two more rounds.
 - `Accept as is`: write each thing accepted beside its criterion (step 6), and go on to
@@ -531,8 +533,9 @@ Done question. Nothing finished is built again.
    - a `FIX-NN` that is not `merged`, with its findings or a `Build as worded` and no later
      ruling → go on with that fix (step 5).
 7. **Every sub task `done`** → the build stopped in the final review or after it. A new
-   `judge` reviews again (step 5); the rounds already done still count. When the last ruling
-   on the review is `Stop` and it still blocks, ask the human instead of opening a round.
+   `judge` reviews again (step 5); the rounds already done still count, as step 5 counts them.
+   When the last ruling on the review is `Stop` and it still blocks, ask the human instead of
+   opening a round.
 
 The agents are new: the `judge` and each `engineer` read task memory whole. Then go on with
 the loop of step 2.

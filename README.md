@@ -73,8 +73,8 @@ of every kodi project on your machine.
 ### While a ticket is being built
 
 Once you pick `Start`, you can leave the build running. Each engineer works in a folder of
-its own (a git worktree), so the engineers don't get in each other's way. What they decide and ask is kept in the ticket's **task memory**, on your
-machine only.
+its own (a git worktree), so the engineers don't get in each other's way. What they decide
+and ask is kept in the ticket's **task memory**, on your machine only.
 
 The judge answers the small questions. You are asked only when it matters: a question that
 would change what you approved or that carries a risk, work the judge sent back three times,
