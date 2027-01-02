@@ -4,13 +4,15 @@ slug: everything-derives-from-an-approved-hld
 name: Everything derives from an approved HLD
 artifact: adr
 type: lightweight
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 23:38 (UTC-03:00)
 open_questions: 0
 derived_from:
   - HLD-0009
 superseded_by: ADR-0022
+supersedes:
+  - ADR-0006
 ---
 
 # Everything derives from an approved HLD

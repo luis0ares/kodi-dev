@@ -4,7 +4,7 @@ slug: document-lifecycle
 name: Document lifecycle
 artifact: fdd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 23:53 (UTC-03:00)
 open_questions: 0
@@ -16,6 +16,8 @@ related_adrs:
   - ADR-0005
   - ADR-0016
 superseded_by: FDD-0023
+supersedes:
+  - FDD-0001
 ---
 
 # Document lifecycle

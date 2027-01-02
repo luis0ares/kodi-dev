@@ -4,7 +4,7 @@ slug: ticket-lifecycle-slice-branches-and-listings
 name: Ticket lifecycle, slice branches and listings
 artifact: fdd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 21:06 (UTC-03:00)
 open_questions: 0

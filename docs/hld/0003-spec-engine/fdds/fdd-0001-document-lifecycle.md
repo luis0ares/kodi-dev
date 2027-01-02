@@ -4,7 +4,7 @@ slug: document-lifecycle
 name: Document lifecycle
 artifact: fdd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 19:48 (UTC-03:00)
 open_questions: 0

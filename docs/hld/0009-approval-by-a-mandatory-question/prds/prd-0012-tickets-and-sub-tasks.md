@@ -4,7 +4,7 @@ slug: tickets-and-sub-tasks
 name: Tickets and sub tasks
 artifact: prd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 23:38 (UTC-03:00)
 open_questions: 0
@@ -18,6 +18,8 @@ related_adrs:
   - ADR-0008
   - ADR-0009
 superseded_by: PRD-0016
+supersedes:
+  - PRD-0004
 ---
 
 # Tickets and sub tasks

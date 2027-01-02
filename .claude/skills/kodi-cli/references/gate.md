@@ -16,3 +16,7 @@ The checks come from the ` ```kodi-gate ` block in `CLAUDE.md`: `scoped` entries
 paths and `{tests}` the matched test files; `format`, the formatter per path. One test
 process runs at a time across every worktree of the repository; a second waits. Output
 is cut to the tail of each failure. Exit 1 on any red.
+
+**What counts as changed** is measured against the branch the work is based on. In the
+worktree of a sub task that is the ticket branch, `slice/<key>`, so what was already merged
+is not checked again. Everywhere else it is the project's source branch.

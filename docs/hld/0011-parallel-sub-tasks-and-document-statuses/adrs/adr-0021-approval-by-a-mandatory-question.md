@@ -13,6 +13,8 @@ open_questions: 0
 derived_from:
   - HLD-0011
 superseded_by:
+supersedes:
+  - ADR-0015
 ---
 
 # Approval by a mandatory question

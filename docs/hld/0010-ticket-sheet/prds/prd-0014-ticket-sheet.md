@@ -4,7 +4,7 @@ slug: ticket-sheet
 name: Ticket sheet
 artifact: prd
 type: enhancement
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 16:32 (UTC-03:00)
 approved_by: LuisMSoares <luisedu.soares@outlook.com>

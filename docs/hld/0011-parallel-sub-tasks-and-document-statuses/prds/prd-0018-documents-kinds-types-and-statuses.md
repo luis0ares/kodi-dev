@@ -17,6 +17,8 @@ related_adrs:
   - ADR-0005
   - ADR-0022
 superseded_by:
+supersedes:
+  - PRD-0011
 ---
 
 # Documents: kinds, types and statuses

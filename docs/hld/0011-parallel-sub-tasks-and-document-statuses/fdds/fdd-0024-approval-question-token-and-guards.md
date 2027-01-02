@@ -18,6 +18,8 @@ related_adrs:
   - ADR-0010
   - ADR-0017
 superseded_by:
+supersedes:
+  - FDD-0013
 ---
 
 # Approval question, token and guards

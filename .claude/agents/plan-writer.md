@@ -74,7 +74,8 @@ are filling, once.
 
 Read the files the brief names, and nothing else. For neighbouring artifacts, `Grep`
 first and `Read` with `offset`/`limit` around the hit; never a directory, never a whole
-big file. For an ADR, read its decision only.
+big file. For an ADR, read its decision only. Read an `amended` document together with
+the documents in force in its `amended_by`: where they differ, the correction holds.
 
 ## Mode HLD
 
@@ -86,6 +87,7 @@ User story (verbatim): <text>
 Grilling answers (verbatim): - Q: … → A: …
 Discovery (brownfield): <findings: what exists, where, what constrains the story>
 Disagreements settled: - <discovery finding> vs <owner's request> → <what the human decided>
+Documents to change: - <ID> → correct | replace | deprecate: <reason>, or none
 HLD: <ID> <path>
 Neighbours (read nothing else): <paths>
 Design artifact: <design>/<slug>/ (Approved <date>), or none
@@ -101,17 +103,20 @@ Design artifact: <design>/<slug>/ (Approved <date>), or none
 - **Key Decisions:** list each decision the work forces. Mark `Needs ADR = yes` only
   when it binds code outside the feature: a shared table, a new dependency, a new
   queue, a boundary change, a new external service.
+- **Each document to change is a Key Decision too:** its ID, whether it is corrected,
+  replaced or deprecated, and the human's reason.
 - **Derived Artifacts** is your plan for what comes next. One row per PRD, ADR and FDD
   you expect, with artifact, type and name. **Leave the ID column empty**; the CLI fills
   it. Choose each PRD type and ADR type deliberately: the type decides the sections and
-  cannot be changed later.
+  cannot be changed later. A correction or a replacement is a row, of the same kind as the
+  document it changes. A deprecation has none.
 - **A design artifact is the source of truth for everything visible.** Describe what it
   shows; do not redesign it. Where the artifact and the owner's words cannot both hold,
   raise an open question that quotes both.
 - **Diagrams** are optional: C4 Level 1 and Level 2 when they help.
 
-When an `approved` ADR forbids what the story asks, fill nothing further: quote the ADR
-line in your output and stop.
+When an ADR in force forbids what the story asks and the brief does not list it under
+`Documents to change`, fill nothing further: quote the ADR line in your output and stop.
 
 ## Mode DERIVE
 
@@ -122,12 +127,22 @@ Brief:
 ```
 MODE: DERIVE
 HLD: <ID> <path> (approved)
-Artifacts to fill: - <ID> <kind> <type> <path>
+Artifacts to fill: - <ID> <kind> <type> <path>   replaces <ID> <path> | corrects <ID> <path>
+Corrections taken along: - <ID> <path>, or none
 Neighbours (read nothing else): <paths>
 Design artifact: <design>/<slug>/ (Approved <date>), or none
 ```
 
 Fill each artifact from the approved HLD. The HLD is the source; do not widen its scope.
+
+### A document that corrects or replaces another
+
+- **A correction holds only what it corrects.** Name the part of the other document it
+  changes (`PRD-0003#FR-02`, or the decision) and say what holds now. Every other section
+  is `N/A` with the reason.
+- **A replacement stands on its own.** Carry over everything of the old document that
+  still holds, and of the corrections taken along: they leave force with it.
+- Never edit the document being corrected or replaced.
 
 ### PRD
 
@@ -193,7 +208,8 @@ option and why.
 3. Carry it to every other artifact in the chain the answer changes.
 
 Validate before returning: no duplicate requirement, no answered row left in Open
-Questions, no contradiction with an approved ADR's decision.
+Questions, no contradiction with the decision of an ADR in force or its
+corrections.
 
 ## Output
 

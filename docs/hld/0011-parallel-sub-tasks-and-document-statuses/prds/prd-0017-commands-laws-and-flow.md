@@ -23,6 +23,8 @@ related_adrs:
   - ADR-0019
   - ADR-0020
 superseded_by:
+supersedes:
+  - PRD-0013
 ---
 
 # Commands, laws and flow

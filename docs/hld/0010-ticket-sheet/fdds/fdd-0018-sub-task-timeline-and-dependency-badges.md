@@ -4,7 +4,7 @@ slug: sub-task-timeline-and-dependency-badges
 name: Sub task timeline and dependency badges
 artifact: fdd
 type: feature
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-30 16:39 (UTC-03:00)
 approved_by: LuisMSoares <luisedu.soares@outlook.com>

@@ -18,6 +18,8 @@ related_adrs:
   - ADR-0005
   - ADR-0022
 superseded_by:
+supersedes:
+  - FDD-0014
 ---
 
 # Document lifecycle

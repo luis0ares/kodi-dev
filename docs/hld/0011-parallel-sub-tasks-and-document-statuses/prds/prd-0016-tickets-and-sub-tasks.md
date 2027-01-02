@@ -21,6 +21,8 @@ related_adrs:
   - ADR-0009
   - ADR-0020
 superseded_by:
+supersedes:
+  - PRD-0012
 ---
 
 # Tickets and sub tasks

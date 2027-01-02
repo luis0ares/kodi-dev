@@ -4,7 +4,7 @@ slug: documents-kinds-types-and-statuses
 name: "Documents: kinds, types and statuses"
 artifact: prd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 19:34 (UTC-03:00)
 open_questions: 0

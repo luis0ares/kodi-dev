@@ -21,6 +21,8 @@ related_adrs:
   - ADR-0011
   - ADR-0013
 superseded_by:
+supersedes:
+  - FDD-0016
 ---
 
 # Planning chain: plan, clarify, tasks

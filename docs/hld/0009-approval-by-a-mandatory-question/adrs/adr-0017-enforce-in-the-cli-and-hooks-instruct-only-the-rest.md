@@ -11,6 +11,8 @@ open_questions: 0
 derived_from:
   - HLD-0009
 superseded_by:
+supersedes:
+  - ADR-0014
 ---
 
 # Enforce in the CLI and hooks, instruct only the rest

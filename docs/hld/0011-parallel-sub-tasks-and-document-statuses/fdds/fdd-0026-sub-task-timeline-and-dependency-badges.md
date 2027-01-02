@@ -14,6 +14,8 @@ derived_from:
   - PRD-0019
 related_adrs: []
 superseded_by:
+supersedes:
+  - FDD-0018
 ---
 
 # Sub task timeline and dependency badges

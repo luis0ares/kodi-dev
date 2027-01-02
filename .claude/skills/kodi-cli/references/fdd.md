@@ -30,7 +30,8 @@ kodi spec new fdd --type feature --name "Opt-in flow" --from PRD-0003
 kodi spec new fdd --type integration --name "SMS gateway" --from PRD-0003 --adr ADR-0007
 ```
 
-- `--from` is required and names PRDs only; each must be `approved`.
+- `--from` is required and names PRDs only; each must be in force, `approved` or
+  `amended`.
 - The file lands in `fdds/` of the HLD's folder, in `draft`.
 
 ## Fill
@@ -54,15 +55,19 @@ kodi spec set-status FDD-0002 review
 ```
 
 Approval is the human's, by answering the FDD's approval question, and needs every PRD
-in `derived_from` and every ADR in `related_adrs` to be `approved`.
+in `derived_from` and every ADR in `related_adrs` to be in force.
 
-## Replace it
+## Change one in force
 
-Create the replacement FDD, then name it:
+Create the new FDD, then name what it does to the old one:
 
 ```bash
-kodi spec supersede FDD-0003 --by FDD-0009
+kodi spec supersede FDD-0003 --by FDD-0009   # FDD-0009 replaces it
+kodi spec amend FDD-0003 --by FDD-0009       # or corrects it, and both stay in force
 ```
 
-The old one records `superseded_by: FDD-0009` and stays `approved`; it becomes
-`deprecated` when the human approves FDD-0009.
+FDD-0003 keeps its status until the human approves FDD-0009; then it becomes `superseded` or
+`amended`. One that stopped being true, with nothing in its place, is deprecated. See
+`references/lifecycle.md`, "Change a document in force".
+
+A correction holds only what it corrects: every other section says `N/A` and why.

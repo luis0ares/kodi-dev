@@ -15,6 +15,8 @@ derived_from:
 related_adrs:
   - ADR-0018
 superseded_by:
+supersedes:
+  - PRD-0014
 ---
 
 # Ticket sheet

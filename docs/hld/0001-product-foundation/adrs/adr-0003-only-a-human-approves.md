@@ -4,7 +4,7 @@ slug: only-a-human-approves
 name: Only a human approves
 artifact: adr
 type: lightweight
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 19:22 (UTC-03:00)
 open_questions: 0

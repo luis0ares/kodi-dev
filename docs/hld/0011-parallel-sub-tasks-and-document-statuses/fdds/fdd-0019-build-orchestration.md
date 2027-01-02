@@ -22,6 +22,8 @@ related_adrs:
   - ADR-0017
   - ADR-0021
 superseded_by:
+supersedes:
+  - FDD-0012
 ---
 
 # Build orchestration

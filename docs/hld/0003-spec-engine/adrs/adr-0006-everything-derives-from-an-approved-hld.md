@@ -4,7 +4,7 @@ slug: everything-derives-from-an-approved-hld
 name: Everything derives from an approved HLD
 artifact: adr
 type: lightweight
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 19:34 (UTC-03:00)
 open_questions: 0

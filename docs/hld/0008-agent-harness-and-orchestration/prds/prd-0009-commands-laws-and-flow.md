@@ -4,7 +4,7 @@ slug: commands-laws-and-flow
 name: Commands, laws and flow
 artifact: prd
 type: module
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 21:55 (UTC-03:00)
 open_questions: 0

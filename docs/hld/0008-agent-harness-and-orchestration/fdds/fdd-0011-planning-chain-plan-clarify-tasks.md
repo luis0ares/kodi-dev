@@ -4,7 +4,7 @@ slug: planning-chain-plan-clarify-tasks
 name: "Planning chain: plan, clarify, tasks"
 artifact: fdd
 type: feature
-status: deprecated
+status: superseded
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2026-12-29 22:03 (UTC-03:00)
 open_questions: 0

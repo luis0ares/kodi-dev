@@ -21,6 +21,8 @@ related_adrs:
   - ADR-0008
   - ADR-0009
 superseded_by:
+supersedes:
+  - FDD-0015
 ---
 
 # Ticket lifecycle, slice branches and listings
