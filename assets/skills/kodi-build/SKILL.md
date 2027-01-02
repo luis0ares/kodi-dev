@@ -73,8 +73,9 @@ Settle these before the go-ahead:
   every merge: ask the human to commit or set them aside, or to take a worktree. Never do
   either for them.
 
-**The go-ahead** is the last question, options `Start` and `Change it`, with this
-summary in the `preview` of `Start`:
+**The go-ahead** is the last question, options `Start` and `Change it`. Write this summary
+in your message right before it, and repeat in the question the ticket, the branch or
+worktree and anything that changes before the build: the human may see only the question.
 
 - the ticket: key, name, status, its acceptance criteria and its sub tasks, each with
   what it depends on;
