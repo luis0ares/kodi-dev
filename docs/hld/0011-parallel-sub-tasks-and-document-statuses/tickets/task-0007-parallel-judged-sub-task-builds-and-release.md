@@ -4,7 +4,7 @@ slug: parallel-judged-sub-task-builds-and-release
 name: Parallel, judged sub task builds and release
 artifact: ticket
 type: task
-status: Pending
+status: To review
 author: LuisMSoares <luisedu.soares@outlook.com>
 created: 2027-01-01 13:55 (UTC-03:00)
 open_questions: 0
@@ -115,7 +115,7 @@ depends_on:
 | 36 | PRD-0015#FR-25: Once every sub task is on the ticket branch, a freshly created `judge` reviews the whole ticket, seeing only the diff and the criteria. |
 | 37 | PRD-0015#FR-26: When the final review blocks, an `engineer` fixes the ticket in a new worktree, which enters as one more commit, and another fresh `judge` reviews again. |
 | 38 | PRD-0015#FR-27: After two failed rounds of the final review, the human decides. |
-| 39 | PRD-0015#FR-28: Only the session, in the ticket checkout, writes sub task status, and it marks a sub task `done` only once it is on the ticket branch. |
+| 39 | PRD-0015#FR-28: Only the session, in the ticket checkout, writes sub task status, and it marks a sub task `done` only once it is on the ticket branch. (Accepted by the human: a sub task that changed no file has nothing to merge; once the judge approved it and nothing is uncommitted, its worktree is removed and it is marked done, with a notice in the report) |
 | 40 | PRD-0015#FR-29: `kodi task-memory <ticket>` records an entry with its author, a text and one type: decision, contract, doubt, answer or notice. |
 | 41 | PRD-0015#FR-30: `kodi task-memory <ticket>` reads the entries of a ticket from any of its worktrees. |
 | 42 | PRD-0015#FR-31: Entries can be filtered, at least by unanswered doubts and by what changed since the last read. |
@@ -174,7 +174,7 @@ depends_on:
 | 95 | FDD-0019#FR-28: The session wakes the `judge` when a doubt waits and the `engineer` when an answer or a return waits; it says what to read, never the content. |
 | 96 | FDD-0019#FR-29: An `engineer` that changes a contract other sub tasks use records the new one in task memory before it hands back. |
 | 97 | FDD-0019#FR-30: On a conflict at the merge, the sub task's own `engineer` resolves it in its worktree and the `judge` checks again. |
-| 98 | FDD-0019#FR-31: The session marks a sub task `done` only after its merge succeeded. |
+| 98 | FDD-0019#FR-31: The session marks a sub task `done` only after its merge succeeded. (Accepted by the human: a sub task that changed no file has nothing to merge; once the judge approved it and nothing is uncommitted, its worktree is removed and it is marked done, with a notice in the report) |
 | 99 | FDD-0019#FR-32: Before the hand-off, the session writes into the ticket what must stay of task memory. |
 | 100 | FDD-0019#FR-33: `/kodi-build` on a started ticket resumes it: finished sub tasks are not rebuilt, and leftover worktrees are reused or removed. |
 | 101 | FDD-0019#FR-34: `kodi init` and `kodi upgrade` install the `judge` agent and remove `reviewer`. |
@@ -235,28 +235,28 @@ depends_on:
 | 156 | Prettier check passes on the changed paths: pnpm exec prettier --check --ignore-unknown |
 | 157 | The CHANGELOG has one entry for the release with what the three tickets changed, and package.json carries the version the human named at the go-ahead |
 | 158 | No test infrastructure left behind: no temporary project, worktree, temporary branch or task memory file, and no kodi server or board process still running |
-| 159 | By-hand walk of the whole feature on a real project, with the CLI built from this branch: a replacement, a correction and a deprecation approved by the human; documents migrated by the human's kodi upgrade; a ticket with a foundation and independent sub tasks planned, built in parallel, interrupted, resumed and handed off; and both seen on the board |
+| 159 | By-hand walk of the whole feature on a real project, with the CLI built from this branch: a replacement, a correction and a deprecation approved by the human; documents migrated by the human's kodi upgrade; a ticket with a foundation and independent sub tasks planned, built in parallel, interrupted, resumed and handed off; and both seen on the board (Accepted by the human: the walk was done with the human, except that nobody opened the board on that data; the statuses, links and sub tasks were checked in the files instead) |
 
 ## 4. Sub Tasks
 
 | ID | Sub task | Status | Notes |
 |---|---|---|---|
-| ST-01 | Add engineers, worktreeLinks and worktreeCommands to the configuration | todo | src/config.ts (BoardConfig, loadBoardConfig), src/commands/init.ts (runInit carries over only worktreesDir and sourceBranch today): validated, never prompted, kept on a re-run (FDD-0021#BR-07, FR-13, FR-17) |
-| ST-02 | Store and read the memory of a ticket | todo | parallel: src/task-memory.ts (new), src/commands/task-memory.ts (new), src/index.ts: node:sqlite file in the common git directory, found as approvalStoreDir in src/approval.ts does; add, escalate, list with its filters, no runtime warning in --json (FDD-0020#BR-01 to BR-11) |
-| ST-03 | Cut, prepare and list sub task worktrees | todo | src/sub-task-worktrees.ts (new), src/git.ts (worktreePathFor, branchExists), src/commands/tickets.ts (worktree add, worktree list): names, main checkout root, prepared mark, reuse, dry run (FDD-0021#BR-01 to BR-09, BR-19) |
-| ST-04 | Merge and remove sub task worktrees | todo | src/sub-task-worktrees.ts (new, from ST-03), src/commands/tickets.ts (worktree merge, worktree remove): merge tried apart, squash commit with its trailer, ticket file and linked paths kept out, rollback on a failed commit, no lost work (FDD-0021#BR-10 to BR-18) |
-| ST-05 | Prepare the ticket's own worktree on start | todo | src/commands/tickets.ts (start), src/git.ts (startSliceGit): prepared before the ticket moves; a failure leaves the status as it was (FDD-0021#BR-20, FDD-0022#BR-29) |
-| ST-06 | Refuse ticket writes from a sub task worktree and measure the gate there | todo | src/commands/tickets.ts, src/gate.ts (diffBase, withGateLock unchanged): base slice/<key> in a sub task worktree only (FDD-0021#FR-14, FR-15) |
-| ST-07 | Delete task memory on Done and on start | todo | src/commands/tickets.ts (set-status, start), src/task-memory.ts (new, from ST-02): never on a dry run or a refusal; only a ticket known to be Done; a failure is named and undoes nothing (FDD-0020#BR-12 to BR-14) |
-| ST-08 | Replace the reviewer agent with the judge | todo | assets/agents/build/judge.md (new), assets/agents/build/reviewer.md (deleted), src/commands/init.ts (RETIRED_ASSETS gains .claude/agents/reviewer.md; the agents installed): the build judge and the final judge, critical doubts, returns, artifact comments removed (FDD-0019#BR-04 to BR-07, BR-20 to BR-22) |
-| ST-09 | Rewrite the engineer for one sub task in its own worktree | todo | assets/agents/build/engineer.md: absolute path, own checks, commit before READY, doubts and contracts in task memory, stubs only in the foundation, conflict resolution (FDD-0019#BR-14 to BR-19) |
-| ST-10 | Rewrite kodi-build as the parallel, judged build | todo | assets/skills/kodi-build/SKILL.md: questions and go-ahead kept; slots, wake-ups, returns, critical doubts, merge, final review, resume, what stays in the ticket, closing report (FDD-0019 UC-01 to UC-05, BR-01 to BR-30) |
-| ST-11 | Update the CLI skill, the session laws and the README | todo | assets/skills/kodi-cli/SKILL.md and references/tickets.md, references/gate.md; src/bootstrap.ts (law 1 and its one exception, the kodi-build line); README.md (Build step, agents, the three keys). No artifact ID in any of them |
-| ST-12 | Test task memory and its cleanup | todo | tests/task-memory.test.ts (new), tests/tickets-commands.test.ts: several processes writing at once, a worktree reading the same file, each refusal, --new per author, JSON clean of warnings |
-| ST-13 | Test worktrees, the merge, the guards and the gate base | todo | tests/sub-task-worktrees.test.ts (new), tests/git.test.ts, tests/gate.test.ts, tests/config.test.ts, tests/helpers/git-repo.ts: conflict, rerun after each interrupted step, linked .env kept out, work not lost, a project root inside a repository |
-| ST-14 | Test that init and upgrade install the judge and keep the keys | todo | tests/init.test.ts (names reviewer today), tests/upgrade.test.ts, tests/assets-cli-surface.test.ts, tests/assets-approval-question.test.ts |
-| ST-15 | Finish the CHANGELOG entry and set the version | todo | CHANGELOG.md (the Unreleased entry of the earlier tickets gets its number and the lines of this one), package.json. The human names the version at the go-ahead; removing promote is a break. Published entries are never changed |
-| ST-16 | Walk the three tickets by hand on a real project | todo | pnpm build, then a project outside this repository. The human runs kodi init or kodi upgrade there: agents are denied both. Remove the project, its worktrees and any running server afterwards |
+| ST-01 | Add engineers, worktreeLinks and worktreeCommands to the configuration | done | src/config.ts (BoardConfig, loadBoardConfig), src/commands/init.ts (runInit carries over only worktreesDir and sourceBranch today): validated, never prompted, kept on a re-run (FDD-0021#BR-07, FR-13, FR-17) |
+| ST-02 | Store and read the memory of a ticket | done | parallel: src/task-memory.ts (new), src/commands/task-memory.ts (new), src/index.ts: node:sqlite file in the common git directory, found as approvalStoreDir in src/approval.ts does; add, escalate, list with its filters, no runtime warning in --json (FDD-0020#BR-01 to BR-11) |
+| ST-03 | Cut, prepare and list sub task worktrees | done | src/sub-task-worktrees.ts (new), src/git.ts (worktreePathFor, branchExists), src/commands/tickets.ts (worktree add, worktree list): names, main checkout root, prepared mark, reuse, dry run (FDD-0021#BR-01 to BR-09, BR-19) |
+| ST-04 | Merge and remove sub task worktrees | done | src/sub-task-worktrees.ts (new, from ST-03), src/commands/tickets.ts (worktree merge, worktree remove): merge tried apart, squash commit with its trailer, ticket file and linked paths kept out, rollback on a failed commit, no lost work (FDD-0021#BR-10 to BR-18) |
+| ST-05 | Prepare the ticket's own worktree on start | done | src/commands/tickets.ts (start), src/git.ts (startSliceGit): prepared before the ticket moves; a failure leaves the status as it was (FDD-0021#BR-20, FDD-0022#BR-29) |
+| ST-06 | Refuse ticket writes from a sub task worktree and measure the gate there | done | src/commands/tickets.ts, src/gate.ts (diffBase, withGateLock unchanged): base slice/<key> in a sub task worktree only (FDD-0021#FR-14, FR-15) |
+| ST-07 | Delete task memory on Done and on start | done | src/commands/tickets.ts (set-status, start), src/task-memory.ts (new, from ST-02): never on a dry run or a refusal; only a ticket known to be Done; a failure is named and undoes nothing (FDD-0020#BR-12 to BR-14) |
+| ST-08 | Replace the reviewer agent with the judge | done | assets/agents/build/judge.md (new), assets/agents/build/reviewer.md (deleted), src/commands/init.ts (RETIRED_ASSETS gains .claude/agents/reviewer.md; the agents installed): the build judge and the final judge, critical doubts, returns, artifact comments removed (FDD-0019#BR-04 to BR-07, BR-20 to BR-22) |
+| ST-09 | Rewrite the engineer for one sub task in its own worktree | done | assets/agents/build/engineer.md: absolute path, own checks, commit before READY, doubts and contracts in task memory, stubs only in the foundation, conflict resolution (FDD-0019#BR-14 to BR-19) |
+| ST-10 | Rewrite kodi-build as the parallel, judged build | done | assets/skills/kodi-build/SKILL.md: questions and go-ahead kept; slots, wake-ups, returns, critical doubts, merge, final review, resume, what stays in the ticket, closing report (FDD-0019 UC-01 to UC-05, BR-01 to BR-30) |
+| ST-11 | Update the CLI skill, the session laws and the README | done | assets/skills/kodi-cli/SKILL.md and references/tickets.md, references/gate.md; src/bootstrap.ts (law 1 and its one exception, the kodi-build line); README.md (Build step, agents, the three keys). No artifact ID in any of them |
+| ST-12 | Test task memory and its cleanup | done | tests/task-memory.test.ts (new), tests/tickets-commands.test.ts: several processes writing at once, a worktree reading the same file, each refusal, --new per author, JSON clean of warnings |
+| ST-13 | Test worktrees, the merge, the guards and the gate base | done | tests/sub-task-worktrees.test.ts (new), tests/git.test.ts, tests/gate.test.ts, tests/config.test.ts, tests/helpers/git-repo.ts: conflict, rerun after each interrupted step, linked .env kept out, work not lost, a project root inside a repository |
+| ST-14 | Test that init and upgrade install the judge and keep the keys | done | tests/init.test.ts (names reviewer today), tests/upgrade.test.ts, tests/assets-cli-surface.test.ts, tests/assets-approval-question.test.ts |
+| ST-15 | Finish the CHANGELOG entry and set the version | done | CHANGELOG.md (the Unreleased entry of the earlier tickets gets its number and the lines of this one), package.json. The human names the version at the go-ahead; removing promote is a break. Published entries are never changed |
+| ST-16 | Walk the three tickets by hand on a real project | done | pnpm build, then a project outside this repository. The human runs kodi init or kodi upgrade there: agents are denied both. Remove the project, its worktrees and any running server afterwards |
 
 ## 5. Technical Notes
 
